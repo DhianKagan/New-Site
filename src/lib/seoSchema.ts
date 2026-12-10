@@ -360,6 +360,7 @@ export function buildRouteJsonLdGraph(input: RouteJsonLdInput): unknown[] {
   const pageTypeMap: Partial<Record<BreadcrumbView, string>> = {
     projects: 'CollectionPage',
     contacts: 'ContactPage',
+    'credit-terms': 'WebPage',
     'payment-delivery': 'WebPage',
     offer: 'WebPage',
     privacy: 'WebPage',
@@ -650,6 +651,22 @@ export function buildLongTailSolarKeywords(input: {
             'гібридна СЕС для приватного будинку 6-15 кВт кейси',
           ]),
     );
+  } else if (input.view === 'credit-terms') {
+    collected.push(
+      ...(isRu
+        ? [
+            'рассрочка Ощадбанк 0% на солнечные электростанции',
+            'кредит энергонезависимость домохозяйств КМУ 673',
+            'купить гибридный инвертор Deye LiFePO4 в рассрочку 120 месяцев',
+            'программа Моя новая энергия и 5-7-9% для СЭС',
+          ]
+        : [
+            'розстрочка Ощадбанк 0% на сонячні електростанції',
+            'кредит енергонезалежність домогосподарств КМУ 673',
+            'купити гібридний інвертор Deye LiFePO4 у розстрочку 120 місяців',
+            'програма Моя нова енергія та 5-7-9% для СЕС',
+          ]),
+    );
   } else {
     collected.push(...CATEGORY_LONG_TAIL_KEYWORDS.all[loc]);
   }
@@ -744,6 +761,14 @@ export function buildDynamicSeoMeta(input: DynamicSeoMetaInput): ResolvedSeoMeta
     description =
       'Офіс та склад Energo Comfort: м. Одеса, вул. Європейська 93. Телефони +38 (050) 777-71-72, +38 (098) 152-32-61. Графік Пн–Сб 09:00–18:00.';
     canonicalPath = canonicalPath ?? '/contacts';
+  } else if (input.view === 'credit-terms') {
+    title = isRu
+      ? 'Условия рассрочки и кредита 0% Ощадбанк — Energo Comfort'
+      : 'Умови розстрочки та кредиту 0% Ощадбанк — Energo Comfort';
+    description = isRu
+      ? 'Госпрограмма Ощадбанка на СЭС и ИБП 1–10 кВт: до 480 000 ₴ без залога, 0% в 1-й год до 120 месяцев, пакеты G/GB/SGB, калькулятор и предупреждения банка.'
+      : 'Держпрограма Ощадбанку на СЕС і ДБЖ 1–10 кВт: до 480 000 ₴ без застави, 0% у 1-й рік до 120 місяців, пакети G/GB/SGB, калькулятор і попередження банку.';
+    canonicalPath = canonicalPath ?? '/credit-terms';
   } else if (input.view === 'payment-delivery') {
     title = 'Оплата і доставка обладнання — Energo Comfort Одеса';
     description =

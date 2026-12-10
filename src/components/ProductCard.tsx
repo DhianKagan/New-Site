@@ -3,6 +3,8 @@ import { ShoppingBag, ArrowUpRight, Eye, Heart, Calculator, Scale } from 'lucide
 import type { Product } from '../types.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { formatUahFromUsd } from '../lib/currency.ts';
+import { formatPlainUah, getProductMonthlyAnchor } from '../lib/installment.ts';
+import { isFullSolarKit } from '../lib/calculators.ts';
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
 import { cn } from '../lib/utils.ts';
 
@@ -36,6 +38,7 @@ interface ProductCardProps {
   onAddToCart: (product: Product) => void;
   onRequestQuote: (product: Product) => void;
   onCalculatePayback?: (product: Product) => void;
+  onNavigateCreditTerms?: () => void;
   usdUahRate: number | null;
   className?: string;
   style?: CSSProperties;
@@ -52,6 +55,7 @@ export const ProductCard = memo(function ProductCard({
   onAddToCart,
   onRequestQuote,
   onCalculatePayback,
+  onNavigateCreditTerms,
   usdUahRate,
   className,
   style,
@@ -63,6 +67,7 @@ export const ProductCard = memo(function ProductCard({
   const localizedTitle = isRussian ? product.titleRu ?? localizeCatalogText(product.title) : product.title;
   const canBuyDirect = !product.isKit && product.price > 0;
   const isKitProduct = product.isKit || product.cat === 'kits';
+  const isBackupOnlyProduct = (!isFullSolarKit(product) && isKitProduct) || product.cat === 'batteries';
   const showPaybackButton = Boolean(onCalculatePayback && product.cat !== 'parts');
   const wishlistLabel = isWishlisted
     ? tr('Прибрати зі списку бажань', 'Убрать из списка желаний')
@@ -72,6 +77,7 @@ export const ProductCard = memo(function ProductCard({
     : tr('Додати до порівняння', 'Добавить к сравнению');
 
   const useCoverImage = product.isKit && product.id !== 'vysokovoltna-sistema-solax-x3-ies-p15b15';
+  const installment = getProductMonthlyAnchor(product.price, usdUahRate);
 
   return (
     <article
@@ -209,9 +215,41 @@ export const ProductCard = memo(function ProductCard({
                 )}
               </div>
               {product.price > 0 ? (
-                <div className="font-mono text-[16px] sm:text-[17px] leading-tight font-bold text-[#061c36] tabular-nums whitespace-nowrap">
-                  {formatUahFromUsd(product.price, usdUahRate)}
-                </div>
+                installment.eligibleForInstallment && installment.monthlyUah ? (
+                  <div>
+                    <div className="font-mono text-[16px] sm:text-[17px] leading-tight font-extrabold text-[#0b66b2] tabular-nums whitespace-nowrap">
+                      {tr('Від', 'От')} {installment.monthlyUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
+                    </div>
+                    <div className="text-[11px] leading-snug font-medium text-[#133659] tabular-nums mt-0.5">
+                      {tr('0% · 120 міс.', '0% · 120 мес.')}{' '}
+                      <span className="text-[#061c36] font-semibold">
+                        ({tr('повна', 'полная')}: {formatUahFromUsd(product.price, usdUahRate)})
+                      </span>
+                      {installment.overMaxLimit && installment.overLimitDownPaymentUah ? (
+                        <span className="block text-[10.5px] font-semibold text-amber-800">
+                          + {tr('внесок понад 480к', 'взнос свыше 480к')}: {formatPlainUah(installment.overLimitDownPaymentUah)}
+                        </span>
+                      ) : null}
+                      <a
+                        href="/credit-terms"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (onNavigateCreditTerms && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                            e.preventDefault();
+                            onNavigateCreditTerms();
+                          }
+                        }}
+                        className="mt-0.5 inline-block text-[10.5px] font-bold text-[#0b66b2] hover:underline"
+                      >
+                        {tr('Умови 0% →', 'Условия 0% →')}
+                      </a>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="font-mono text-[16px] sm:text-[17px] leading-tight font-bold text-[#061c36] tabular-nums whitespace-nowrap">
+                    {formatUahFromUsd(product.price, usdUahRate)}
+                  </div>
+                )
               ) : (
                 <div className="font-mono text-sm leading-tight font-bold text-[#0b66b2] whitespace-nowrap">
                   {tr('За запитом')}
@@ -247,7 +285,7 @@ export const ProductCard = memo(function ProductCard({
                 onClick={() => onRequestQuote(product)}
                 className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg bg-[#0b66b2] hover:bg-[#08508e] text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
-                {tr('Розрахунок', 'Расчёт')}
+                {tr('Розстрочка 0%', 'Рассрочка 0%')}
                 <ArrowUpRight className="w-3.5 h-3.5" />
               </button>
             )}
@@ -264,7 +302,11 @@ export const ProductCard = memo(function ProductCard({
               }`}
             >
               <Calculator className={`w-3.5 h-3.5 shrink-0 ${isKitProduct ? 'text-[#d97706]' : 'text-[#0b66b2]'}`} />
-              <span>{tr('Розрахунок окупності', 'Расчёт окупаемости')}</span>
+              <span>
+                {isBackupOnlyProduct
+                  ? tr('Графік 0% і резерв', 'График 0% и резерв')
+                  : tr('Розстрочка 0% та окупність', 'Рассрочка 0% и окупаемость')}
+              </span>
             </button>
           )}
         </div>

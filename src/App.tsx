@@ -21,6 +21,7 @@ import {
   LogIn,
   ChevronRight,
   Calculator,
+  Landmark,
 } from 'lucide-react';
 import type {
   AdminAuthStatus,
@@ -60,6 +61,7 @@ import {
   type BreadcrumbItem,
 } from './lib/breadcrumbs.ts';
 import { buildPageJsonLdDocument, updateSiteMetaTags } from './lib/seoSchema.ts';
+import type { ExchangeRateDisplayMeta } from './lib/currency.ts';
 import { getSavedLocale, setActiveLocale, tr, type Locale } from './lib/i18n.ts';
 import {
   mergeWishlistIds,
@@ -122,6 +124,10 @@ const InfoPage = lazyWithRetry(
   () => import('./components/InfoPage.tsx').then((m) => ({ default: m.InfoPage })),
   { componentName: 'InfoPage' },
 );
+const CreditTermsView = lazyWithRetry(
+  () => import('./components/CreditTermsView.tsx').then((m) => ({ default: m.CreditTermsView })),
+  { componentName: 'CreditTermsView' },
+);
 const ProductModal = lazyWithRetry(
   () => import('./components/ProductModal.tsx').then((m) => ({ default: m.ProductModal })),
   { componentName: 'ProductModal' },
@@ -161,6 +167,7 @@ type AppView =
   | 'services'
   | 'projects'
   | 'contacts'
+  | 'credit-terms'
   | 'payment-delivery'
   | 'offer'
   | 'privacy'
@@ -173,6 +180,7 @@ const CART_STORAGE_KEY = 'ec_cart_v1';
 const OFFLINE_CATALOG_STORAGE_KEY = 'ec_offline_catalog_v1';
 const OFFLINE_PROJECTS_STORAGE_KEY = 'ec_offline_projects_v1';
 const OFFLINE_RATE_STORAGE_KEY = 'ec_offline_rate_v1';
+const OFFLINE_NBU_RATE_STORAGE_KEY = 'ec_offline_nbu_rate_v1';
 const VALID_CATS: ProductCategory[] = ['kits', 'inverters', 'batteries', 'panels', 'parts'];
 
 const ROUTE_VIDEO_SEGMENTS: Record<AppView, { start: number; end: number }> = {
@@ -181,6 +189,7 @@ const ROUTE_VIDEO_SEGMENTS: Record<AppView, { start: number; end: number }> = {
   services: { start: 31, end: 44 },
   projects: { start: 45, end: 58 },
   contacts: { start: 8, end: 22 },
+  'credit-terms': { start: 22, end: 38 },
   'payment-delivery': { start: 20, end: 36 },
   offer: { start: 34, end: 48 },
   privacy: { start: 28, end: 42 },
@@ -235,6 +244,7 @@ function parseRouteFromLocation(): {
   if (pathname === '/services') return { view: 'services', cat: 'all', searchQuery: '', productId: null, authMode };
   if (pathname === '/projects') return { view: 'projects', cat: 'all', searchQuery: '', productId: null, authMode };
   if (pathname === '/contacts') return { view: 'contacts', cat: 'all', searchQuery: '', productId: null, authMode };
+  if (pathname === '/credit-terms') return { view: 'credit-terms', cat: 'all', searchQuery: '', productId: null, authMode };
   if (pathname === '/payment-delivery') return { view: 'payment-delivery', cat: 'all', searchQuery: '', productId: null, authMode };
   if (pathname === '/public-offer') return { view: 'offer', cat: 'all', searchQuery: '', productId: null, authMode };
   if (pathname === '/privacy-policy') return { view: 'privacy', cat: 'all', searchQuery: '', productId: null, authMode };
@@ -579,6 +589,26 @@ function AppContent() {
   const [telegramConfigured, setTelegramConfigured] = useState(false);
   const [loadingCatalog, setLoadingCatalog] = useState(!initialCatalogSnapshot.hadCache);
   const [usdUahRate, setUsdUahRate] = useState<number | null>(null);
+  const [nbuUsdRate, setNbuUsdRate] = useState<number | null>(() => {
+    try {
+      const raw = localStorage.getItem(OFFLINE_NBU_RATE_STORAGE_KEY);
+      if (!raw) return null;
+      const parsed = JSON.parse(raw) as { rate?: number };
+      return parsed?.rate && Number.isFinite(parsed.rate) && parsed.rate > 10 ? parsed.rate : null;
+    } catch {
+      return null;
+    }
+  });
+  const [nbuRateDate, setNbuRateDate] = useState<string>(() => {
+    try {
+      const raw = localStorage.getItem(OFFLINE_NBU_RATE_STORAGE_KEY);
+      if (!raw) return '';
+      const parsed = JSON.parse(raw) as { exchangeDate?: string };
+      return typeof parsed?.exchangeDate === 'string' ? parsed.exchangeDate : '';
+    } catch {
+      return '';
+    }
+  });
 
   useEffect(() => {
     if (!initialCatalogSnapshot.hadCache || hydratedDiagnosticLoggedRef.current) return;
@@ -722,6 +752,65 @@ function AppContent() {
       window.clearInterval(timer);
     };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    const persistNbu = (rate: number, exchangeDate: string) => {
+      const clean = Math.round(rate * 100) / 100;
+      setNbuUsdRate(clean);
+      setNbuRateDate(exchangeDate);
+      try {
+        localStorage.setItem(OFFLINE_NBU_RATE_STORAGE_KEY, JSON.stringify({ rate: clean, exchangeDate }));
+      } catch {
+        // ignore storage quota errors
+      }
+    };
+
+    const loadNbuRate = async () => {
+      try {
+        const resp = await fetch('/api/public/nbu-rate');
+        if (resp.ok) {
+          const data = (await resp.json()) as { available?: boolean; rate?: number | null; exchangeDate?: string };
+          if (active && data.available && data.rate && Number.isFinite(data.rate) && data.rate > 10) {
+            persistNbu(data.rate, data.exchangeDate ?? '');
+            return;
+          }
+        }
+      } catch {
+        // Fallback to direct CORS request to bank.gov.ua when local backend route is unavailable
+      }
+
+      try {
+        const directResp = await fetch('https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&json');
+        if (!directResp.ok) return;
+        const rows = (await directResp.json()) as Array<{ rate?: number; exchangedate?: string }>;
+        const row = Array.isArray(rows) ? rows[0] : null;
+        if (active && row?.rate && Number.isFinite(row.rate) && row.rate > 10) {
+          persistNbu(row.rate, String(row.exchangedate ?? ''));
+        }
+      } catch {
+        // Retain cached localStorage NBU rate if offline
+      }
+    };
+
+    void loadNbuRate();
+    const nbuTimer = window.setInterval(() => void loadNbuRate(), 15 * 60 * 1000);
+    return () => {
+      active = false;
+      window.clearInterval(nbuTimer);
+    };
+  }, []);
+
+  const effectiveUsdUahRate = useMemo(() => usdUahRate ?? nbuUsdRate, [usdUahRate, nbuUsdRate]);
+  const rateDisplayMeta = useMemo<ExchangeRateDisplayMeta>(
+    () => ({
+      rate: effectiveUsdUahRate,
+      source: usdUahRate ? 'company' : nbuUsdRate ? 'nbu' : 'fallback',
+      nbuRate: nbuUsdRate,
+      nbuDate: nbuRateDate,
+    }),
+    [effectiveUsdUahRate, usdUahRate, nbuUsdRate, nbuRateDate],
+  );
 
   useEffect(() => {
     try {
@@ -1729,6 +1818,15 @@ function AppContent() {
               {tr('Проєкти')}
             </a>
             <a
+              href="/credit-terms"
+              onClick={(e) => handleNavAnchor(e, 'credit-terms')}
+              className={`whitespace-nowrap overflow-hidden text-ellipsis max-w-full hover:text-white transition-colors ${
+                view === 'credit-terms' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
+              }`}
+            >
+              {tr('Розстрочка 0%', 'Рассрочка 0%')}
+            </a>
+            <a
               href="/contacts"
               onClick={(e) => handleNavAnchor(e, 'contacts')}
               className={`whitespace-nowrap overflow-hidden text-ellipsis max-w-full hover:text-white transition-colors ${
@@ -1927,6 +2025,13 @@ function AppContent() {
                       accent: false,
                     },
                     {
+                      v: 'credit-terms' as const,
+                      href: '/credit-terms',
+                      label: tr('Умови розстрочки та кредиту', 'Условия рассрочки и кредита'),
+                      icon: Landmark,
+                      accent: false,
+                    },
+                    {
                       v: 'payment-delivery' as const,
                       href: '/payment-delivery',
                       label: tr('Оплата і доставка'),
@@ -2048,7 +2153,8 @@ function AppContent() {
             {view === 'home' && (
               <PerformanceProfiler id="HomeView" itemCount={products.length}>
                 <HomeView
-                  usdUahRate={usdUahRate}
+                  usdUahRate={effectiveUsdUahRate}
+                  rateMeta={rateDisplayMeta}
                   products={products}
                   projects={projects}
                   telegramUrl={socialLinks.telegram}
@@ -2058,6 +2164,7 @@ function AppContent() {
                   onNavigateShop={(cat) => navigateTo('shop', cat)}
                   onNavigateServices={() => navigateTo('services')}
                   onNavigateProjects={() => navigateTo('projects')}
+                  onNavigateCreditTerms={() => navigateTo('credit-terms')}
                   onOpenLeadModal={openLeadModal}
                   onSelectProduct={handleSelectProduct}
                   onQuickViewProduct={handleQuickViewProduct}
@@ -2076,7 +2183,8 @@ function AppContent() {
               {view === 'shop' && (
                 <PerformanceProfiler id="ShopView" trackLoad itemCount={products.length}>
                   <ShopView
-                    usdUahRate={usdUahRate}
+                    usdUahRate={effectiveUsdUahRate}
+                    rateMeta={rateDisplayMeta}
                     products={products}
                     isLoading={loadingCatalog}
                     initialCategory={shopInitialCat}
@@ -2094,6 +2202,7 @@ function AppContent() {
                     onRequestQuote={(p) => openLeadModal(`Розрахунок: ${p.title}`, p.price)}
                     onCalculatePayback={setPaybackProduct}
                     onOpenCustomRequest={(topic, notes) => openLeadModal(topic, undefined, 'section', notes)}
+                    onNavigateCreditTerms={() => navigateTo('credit-terms')}
                     onBackHome={() => navigateTo('home')}
                   />
                 </PerformanceProfiler>
@@ -2102,8 +2211,9 @@ function AppContent() {
               {view === 'services' && (
                 <PerformanceProfiler id="ServicesView" trackLoad>
                   <ServicesView
-                    usdUahRate={usdUahRate}
+                    usdUahRate={effectiveUsdUahRate}
                     onBackHome={() => navigateTo('home')}
+                    onNavigateCreditTerms={() => navigateTo('credit-terms')}
                     onOrderService={(topic) => openLeadModal(topic)}
                   />
                 </PerformanceProfiler>
@@ -2124,7 +2234,27 @@ function AppContent() {
                   <ContactsView
                     socialLinks={socialLinks}
                     onBackHome={() => navigateTo('home')}
+                    onNavigateCreditTerms={() => navigateTo('credit-terms')}
                     onOpenLeadModal={(topic) => openLeadModal(topic)}
+                  />
+                </PerformanceProfiler>
+              )}
+
+              {view === 'credit-terms' && (
+                <PerformanceProfiler id="CreditTermsView" trackLoad>
+                  <CreditTermsView
+                    usdUahRate={effectiveUsdUahRate}
+                    rateMeta={rateDisplayMeta}
+                    onBackHome={() => navigateTo('home')}
+                    onNavigateShop={(cat) => navigateTo('shop', cat)}
+                    onNavigatePaymentDelivery={() => navigateTo('payment-delivery')}
+                    onOpenCalculator={() => {
+                      navigateTo('home');
+                      window.setTimeout(() => {
+                        document.getElementById('payback-calculator')?.scrollIntoView({ behavior: 'smooth' });
+                      }, 120);
+                    }}
+                    onOpenLeadModal={openLeadModal}
                   />
                 </PerformanceProfiler>
               )}
@@ -2133,8 +2263,9 @@ function AppContent() {
                 <PerformanceProfiler id="InfoPage" trackLoad>
                   <InfoPage
                     type={view}
-                    usdUahRate={usdUahRate}
+                    usdUahRate={effectiveUsdUahRate}
                     onBackHome={() => navigateTo('home')}
+                    onNavigateCreditTerms={() => navigateTo('credit-terms')}
                   />
                 </PerformanceProfiler>
               )}
@@ -2158,7 +2289,8 @@ function AppContent() {
                       clientToken={clientToken}
                       initialCustomer={clientCustomer}
                       products={products}
-                      usdUahRate={usdUahRate}
+                      usdUahRate={effectiveUsdUahRate}
+                      rateMeta={rateDisplayMeta}
                       wishlistIds={wishlistIds}
                       requestedTab={cabinetTabRequest}
                       refreshTrigger={cabinetRefreshTrigger}
@@ -2303,6 +2435,9 @@ function AppContent() {
                     className="block overflow-hidden text-ellipsis hover:text-white transition-colors"
                   >
                     {tr('Контакти')}
+                  </a>
+                  <a href="/credit-terms" onClick={(e) => handleNavAnchor(e, 'credit-terms')} className="block overflow-hidden text-ellipsis hover:text-white transition-colors">
+                    {tr('Умови розстрочки та кредиту', 'Условия рассрочки и кредита')}
                   </a>
                   <a href="/payment-delivery" onClick={(e) => handleNavAnchor(e, 'payment-delivery')} className="block overflow-hidden text-ellipsis hover:text-white transition-colors">
                     {tr('Оплата і доставка')}
@@ -2498,7 +2633,7 @@ function AppContent() {
             <CompareModal
               open={compareModalOpen}
               products={compareProducts}
-              usdUahRate={usdUahRate}
+              usdUahRate={effectiveUsdUahRate}
               onClose={() => setCompareModalOpen(false)}
               onRemoveProduct={handleRemoveCompare}
               onClearAll={handleClearCompare}
@@ -2519,7 +2654,7 @@ function AppContent() {
             <CompareDetailsModal
               open={compareDetailsModalOpen}
               products={compareProducts}
-              usdUahRate={usdUahRate}
+              usdUahRate={effectiveUsdUahRate}
               onClose={() => setCompareDetailsModalOpen(false)}
               onRemoveProduct={handleRemoveCompare}
               onClearAll={handleClearCompare}
@@ -2542,7 +2677,7 @@ function AppContent() {
               onClose={handleCloseProductModal}
               onAddToCart={handleAddToCart}
               onRequestQuote={(p) => openLeadModal(`Розрахунок: ${p.title}`, p.price)}
-              usdUahRate={usdUahRate}
+              usdUahRate={effectiveUsdUahRate}
               clientToken={clientToken}
               adminToken={adminToken}
               clientCustomerName={clientCustomer?.name ?? null}
@@ -2551,6 +2686,7 @@ function AppContent() {
               onToggleWishlist={handleToggleWishlist}
               isCompared={compareIds.includes(selectedProduct.id)}
               onToggleCompare={handleToggleCompare}
+              onNavigateCreditTerms={() => navigateTo('credit-terms')}
             />
           </PerformanceProfiler>
         )}
@@ -2570,7 +2706,7 @@ function AppContent() {
               onToggleWishlist={handleToggleWishlist}
               isCompared={compareIds.includes(quickViewProduct.id)}
               onToggleCompare={handleToggleCompare}
-              usdUahRate={usdUahRate}
+              usdUahRate={effectiveUsdUahRate}
             />
           </PerformanceProfiler>
         )}
@@ -2579,8 +2715,10 @@ function AppContent() {
           <PerformanceProfiler id="ProductPaybackModal" trackLoad>
             <ProductPaybackModal
               product={paybackProduct}
-              usdUahRate={usdUahRate}
+              usdUahRate={effectiveUsdUahRate}
+              rateMeta={rateDisplayMeta}
               onClose={() => setPaybackProduct(null)}
+              onNavigateCreditTerms={() => navigateTo('credit-terms')}
               onRequestQuote={(p, summary, capexUsd) =>
                 openLeadModal(`Розрахунок окупності: ${p.title}`, capexUsd ?? p.price, 'section', summary)
               }
@@ -2605,7 +2743,7 @@ function AppContent() {
               initialTopic={leadTopic}
               initialNotes={leadNotes}
               estimatedTotalUsd={leadEstimateUsd}
-              usdUahRate={usdUahRate}
+              usdUahRate={effectiveUsdUahRate}
               isStaff={Boolean(adminToken)}
               clientToken={clientToken}
               clientCustomer={clientCustomer}
@@ -2637,7 +2775,11 @@ function AppContent() {
                 setCabinetRefreshTrigger((n) => n + 1);
               }}
               onOpenCrm={() => navigateTo('crm')}
-              usdUahRate={usdUahRate}
+              onNavigateCreditTerms={() => {
+                setCartOpen(false);
+                navigateTo('credit-terms');
+              }}
+              usdUahRate={effectiveUsdUahRate}
             />
           </PerformanceProfiler>
         )}

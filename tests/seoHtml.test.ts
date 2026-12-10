@@ -282,6 +282,16 @@ test('renderRouteSeoHtml injects dynamic long-tail solar keywords on public rout
     rawPath: '/crm',
   });
   assert.doesNotMatch(crmHtml, /<meta name="keywords"/);
+
+  const creditHtml = renderRouteSeoHtml({
+    template,
+    baseUrl: 'https://energocomfort.shop',
+    rawPath: '/credit-terms',
+  });
+  assert.match(creditHtml, /<title>Умови розстрочки та кредиту 0% Ощадбанк — Energo Comfort<\/title>/);
+  assert.match(creditHtml, /<link rel="canonical" href="https:\/\/energocomfort\.shop\/credit-terms" \/>/);
+  assert.match(creditHtml, /"@type":"BreadcrumbList"/);
+  assert.match(creditHtml, /розстрочка Ощадбанк 0% на сонячні електростанції/);
 });
 
 

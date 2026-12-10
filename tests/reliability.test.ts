@@ -12,7 +12,7 @@ import {
   recordAnalyticsEvent,
   recordClientErrorLog,
 } from '../server/db.ts';
-import { getActiveStorefrontRate, getStoredCommercialRate } from '../server/exchangeRate.ts';
+import { getActiveStorefrontRate, getNbuUsdRate, getStoredCommercialRate } from '../server/exchangeRate.ts';
 import { evaluateHealthResponse } from '../server/health.ts';
 import {
   createLogger,
@@ -188,5 +188,33 @@ test('storefront read helpers degrade cleanly to seed/env defaults when DATABASE
     if (prevDbUrl !== undefined) {
       process.env.DATABASE_URL = prevDbUrl;
     }
+  }
+});
+
+test('getNbuUsdRate returns valid NbuUsdRateInfo shape and handles network failure gracefully', async () => {
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async () =>
+    new Response(JSON.stringify([{ cc: 'USD', rate: 41.73, exchangedate: '10.12.2026' }]), {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    })) as typeof fetch;
+
+  try {
+    const live = await getNbuUsdRate(true);
+    assert.equal(live.available, true);
+    assert.equal(live.rate, 41.73);
+    assert.equal(live.exchangeDate, '10.12.2026');
+    assert.equal(live.sourceLabel, 'НБУ (bank.gov.ua)');
+
+    // Failing fetch falls back to cached rate marked stale
+    globalThis.fetch = (async () => {
+      throw new Error('network down');
+    }) as typeof fetch;
+    const stale = await getNbuUsdRate(true);
+    assert.equal(stale.available, true);
+    assert.equal(stale.rate, 41.73);
+    assert.equal(stale.stale, true);
+  } finally {
+    globalThis.fetch = originalFetch;
   }
 });

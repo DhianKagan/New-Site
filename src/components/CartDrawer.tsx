@@ -19,6 +19,7 @@ interface CartDrawerProps {
   onClearCart: () => void;
   onOrderCreated: (deal: Deal) => void;
   onOpenCrm: () => void;
+  onNavigateCreditTerms?: () => void;
   usdUahRate: number | null;
 }
 
@@ -34,6 +35,7 @@ export function CartDrawer({
   onClearCart,
   onOrderCreated,
   onOpenCrm,
+  onNavigateCreditTerms,
   usdUahRate,
 }: CartDrawerProps) {
   const [customerName, setCustomerName] = useState('');
@@ -275,6 +277,21 @@ export function CartDrawer({
               <p className="text-[11px] text-slate-500">
                 {tr('Ціни перераховані за поточним комерційним курсом компанії. Остаточну суму в гривнях підтвердить менеджер під час узгодження замовлення.', 'Цены пересчитаны по текущему коммерческому курсу компании. Итоговую сумму в гривнах менеджер подтвердит при согласовании заказа.')}
               </p>
+              <a
+                href="/credit-terms"
+                onClick={(e) => {
+                  if (onNavigateCreditTerms && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                    e.preventDefault();
+                    onNavigateCreditTerms();
+                  }
+                }}
+                className="block rounded-lg border border-sky-200 bg-sky-50/90 px-3 py-2 text-[11px] font-bold text-[#0b66b2] hover:bg-sky-100/80 transition-colors"
+              >
+                {tr(
+                  'Замовлення від 10 000 ₴ можна оформити у держрозстрочку Ощадбанк 0% · Детальні умови →',
+                  'Заказ от 10 000 ₴ можно оформить в госрассрочку Ощадбанк 0% · Подробные условия →',
+                )}
+              </a>
 
               <form
                 onSubmit={handleCheckout}

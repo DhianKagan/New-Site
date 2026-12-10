@@ -1,0 +1,938 @@
+import { useMemo, useState } from 'react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ArrowRight,
+  Banknote,
+  BatteryCharging,
+  BookOpen,
+  Building2,
+  Calculator,
+  CheckCircle2,
+  ExternalLink,
+  FileCheck2,
+  Home,
+  Landmark,
+  Percent,
+  ShieldAlert,
+  ShieldCheck,
+  Sun,
+  Zap,
+} from 'lucide-react';
+import type { ProductCategory } from '../types.ts';
+import type { ExchangeRateDisplayMeta } from '../lib/currency.ts';
+import {
+  calculateBusiness579Financing,
+  calculateOschadbankInstallment,
+  formatPlainUah,
+  OSCHAD_MAX_LOAN_UAH,
+  OSCHAD_MAX_TERM_MONTHS,
+  OSCHAD_MIN_LOAN_UAH,
+  OSCHAD_STATE_COMPENSATION_PRESETS,
+  OSCHAD_TERM_PRESETS,
+  OSCHAD_UIRD_3M_DEFAULT_PCT,
+} from '../lib/installment.ts';
+import { VideoBackground } from './VideoBackground.tsx';
+import { tr } from '../lib/i18n.ts';
+
+interface CreditTermsViewProps {
+  usdUahRate: number | null;
+  rateMeta?: ExchangeRateDisplayMeta;
+  onBackHome: () => void;
+  onNavigateShop: (cat?: ProductCategory | 'all') => void;
+  onNavigatePaymentDelivery?: () => void;
+  onOpenCalculator: () => void;
+  onOpenLeadModal: (
+    topic: string,
+    estimatedTotalUsd?: number,
+    placement?: 'hero' | 'sticky' | 'section' | 'footer',
+    initialNotes?: string,
+  ) => void;
+}
+
+const AMOUNT_PRESETS_UAH = [120_000, 240_000, 360_000, 480_000, 650_000] as const;
+
+export function CreditTermsView({
+  usdUahRate,
+  rateMeta,
+  onBackHome,
+  onNavigateShop,
+  onNavigatePaymentDelivery,
+  onOpenCalculator,
+  onOpenLeadModal,
+}: CreditTermsViewProps) {
+  const [amountUah, setAmountUah] = useState<number>(320_000);
+  const [termMonths, setTermMonths] = useState<number>(OSCHAD_MAX_TERM_MONTHS);
+  const [compensationPct, setCompensationPct] = useState<number>(0);
+
+  const safeAmountUah = Number.isFinite(amountUah)
+    ? Math.max(OSCHAD_MIN_LOAN_UAH, Math.min(2_000_000, Math.round(amountUah)))
+    : OSCHAD_MIN_LOAN_UAH;
+
+  const creditPlan = useMemo(
+    () =>
+      calculateOschadbankInstallment({
+        priceUah: safeAmountUah,
+        termMonths,
+        stateCompensationPct: compensationPct,
+      }),
+    [safeAmountUah, termMonths, compensationPct],
+  );
+
+  const businessSample = useMemo(
+    () =>
+      calculateBusiness579Financing({
+        priceUah: Math.max(safeAmountUah, 600_000),
+        termMonths: 60,
+        annualRatePct: 7,
+      }),
+    [safeAmountUah],
+  );
+
+  const estUsdForLead =
+    usdUahRate && usdUahRate > 0 ? Math.round(safeAmountUah / usdUahRate) : undefined;
+
+  const rateLabel = usdUahRate
+    ? rateMeta?.source === 'nbu'
+      ? `1 USD = ${usdUahRate.toLocaleString('uk-UA')} ₴ (НБУ)`
+      : `1 USD = ${usdUahRate.toLocaleString('uk-UA')} ₴`
+    : tr('Курс завантажується…', 'Курс загружается…');
+
+  return (
+    <div>
+      {/* Banner Header */}
+      <section className="ec-banner text-[#07213e] break-words hyphens-none">
+        <div className="ec-container space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#0b66b2]/10 border border-[#0b66b2]/20 px-3 py-1 text-xs font-extrabold text-[#0b66b2]">
+              <Landmark className="w-3.5 h-3.5 shrink-0" />
+              {tr(
+                'Державна програма Ощадбанк · Постанова КМУ №673 (ФРП)',
+                'Государственная программа Ощадбанк · Постановление КМУ №673 (ФРП)',
+              )}
+            </span>
+            <span className="font-mono text-xs font-bold text-[#0b66b2] bg-white/80 border border-sky-200 rounded-lg px-2.5 py-1 tabular-nums">
+              {rateLabel}
+            </span>
+          </div>
+
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
+            <div className="max-w-3xl">
+              <h1 className="text-[clamp(1.35rem,4.8vw,2.15rem)] font-extrabold text-[#07213e] leading-tight mb-2">
+                {tr('Умови розстрочки та кредиту', 'Условия рассрочки и кредита')}
+              </h1>
+              <p className="text-sm sm:text-[15px] text-[#1c3d5e] font-medium leading-relaxed">
+                {tr(
+                  'Енергонезалежність тут і зараз без накопичення всієї суми: купуйте сонячні електростанції, гібридні інвертори та акумулятори LiFePO4 потужністю 1–10 кВт за держпрограмою Ощадбанку «Моя енергонезалежність» — від 10 000 до 480 000 ₴ під 0% у 1-й рік на строк до 120 місяців.',
+                  'Энергонезависимость здесь и сейчас без накопления всей суммы: приобретайте солнечные электростанции, гибридные инверторы и аккумуляторы LiFePO4 мощностью 1–10 кВт по госпрограмме Ощадбанка «Моя энергонезависимость» — от 10 000 до 480 000 ₴ под 0% в 1-й год на срок до 120 месяцев.',
+                )}
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  onOpenLeadModal(
+                    tr('Заявка на держрозстрочку Ощадбанк 0%', 'Заявка на госрассрочку Ощадбанк 0%'),
+                    estUsdForLead,
+                    'section',
+                  )
+                }
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#fbbf24] text-[#07213e] text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap shadow-sm"
+              >
+                <Zap className="w-4 h-4 shrink-0" />
+                {tr('Подати заявку на 0%', 'Подать заявку на 0%')}
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
+              <button
+                type="button"
+                onClick={onOpenCalculator}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-white/90 hover:bg-white border border-sky-300 text-[#0b66b2] text-xs sm:text-sm font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <Calculator className="w-4 h-4 shrink-0" />
+                {tr('Калькулятор окупності СЕС', 'Калькулятор окупаемости СЭС')}
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Main Content Area with Subtle Blue-Tinted Video Background */}
+      <section className="relative overflow-hidden isolate ec-section">
+        <VideoBackground position="absolute" tone="light" tint="daylight" start={20} end={36} brightness={0.55} />
+        <div className="relative ec-container space-y-8 break-words hyphens-none">
+          {/* KPI Strip */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+            {[
+              {
+                label: tr('Сума державного кредиту', 'Сумма государственного кредита'),
+                value: tr('10 000 – 480 000 ₴', '10 000 – 480 000 ₴'),
+                sub: tr('Якщо система дорожча — різниця авансом', 'Если система дороже — разница авансом'),
+              },
+              {
+                label: tr('Строк фінансування', 'Срок финансирования'),
+                value: tr('12 – 120 місяців', '12 – 120 месяцев'),
+                sub: tr('Дострокове погашення — без комісій 0%', 'Досрочное погашение — без комиссий 0%'),
+              },
+              {
+                label: tr('Пільгова ставка 1-го року', 'Льготная ставка 1-го года'),
+                value: tr('0% річних (міс. 1–12)', '0% годовых (мес. 1–12)'),
+                sub: tr('Далі 5% (2-й р.) → 7% (3-й р.) → UIRD 3м+7%', 'Далее 5% (2-й г.) → 7% (3-й г.) → UIRD 3м+7%'),
+              },
+              {
+                label: tr('Забезпечення та разова комісія', 'Обеспечение и разовая комиссия'),
+                value: tr('Без застави · 1.5%', 'Без залога · 1.5%'),
+                sub: tr('Безготівково за рахунком-фактурою', 'Безналично по счёту-фактуре'),
+              },
+            ].map((kpi) => (
+              <div key={kpi.label} className="ec-glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between">
+                <div className="text-[11px] font-bold text-[#0b66b2] mb-1">{kpi.label}</div>
+                <div className="font-mono text-base sm:text-lg font-extrabold text-[#07213e] tabular-nums leading-snug">
+                  {kpi.value}
+                </div>
+                <div className="text-[11.5px] text-[#1c3d5e] font-medium mt-1.5 leading-snug">{kpi.sub}</div>
+              </div>
+            ))}
+          </div>
+
+          {/* Interactive Oschadbank Credit Simulator */}
+          <div className="rounded-3xl bg-gradient-to-br from-[#062144]/95 via-[#0a366a]/95 to-[#062144]/95 border border-sky-300/30 shadow-2xl p-5 sm:p-7 text-white">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-sky-200/15">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#fbbf24] mb-1">
+                  <Calculator className="w-3.5 h-3.5" />
+                  {tr('Калькулятор графіка платежів за умовами Ощадбанку', 'Калькулятор графика платежей по условиям Ощадбанка')}
+                </div>
+                <h2 className="text-xl sm:text-2xl font-extrabold text-white">
+                  {tr('Розрахуйте щомісячний платіж під 0% на 12–120 міс.', 'Рассчитайте ежемесячный платёж под 0% на 12–120 мес.')}
+                </h2>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {AMOUNT_PRESETS_UAH.map((preset) => (
+                  <button
+                    key={preset}
+                    type="button"
+                    onClick={() => setAmountUah(preset)}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold cursor-pointer transition-colors ${
+                      safeAmountUah === preset
+                        ? 'bg-[#f59e0b] text-[#07213e]'
+                        : 'bg-white/10 hover:bg-white/20 text-sky-100 border border-sky-200/20'
+                    }`}
+                  >
+                    {(preset / 1000).toLocaleString('uk-UA')}к ₴
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 pt-5 items-start">
+              {/* Controls */}
+              <div className="lg:col-span-5 space-y-5">
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <label htmlFor="credit-terms-amount-input" className="font-bold text-sky-100">
+                      {tr('Вартість обладнання з монтажем (₴):', 'Стоимость оборудования с монтажом (₴):')}
+                    </label>
+                    <input
+                      id="credit-terms-amount-input"
+                      type="number"
+                      min={OSCHAD_MIN_LOAN_UAH}
+                      max={2000000}
+                      step={5000}
+                      value={safeAmountUah}
+                      onChange={(e) => setAmountUah(Number(e.target.value) || OSCHAD_MIN_LOAN_UAH)}
+                      className="w-32 rounded-lg bg-[#041731] border border-sky-300/35 px-2.5 py-1.5 text-right font-mono text-sm font-extrabold text-white focus:outline-none focus:border-[#fbbf24] tabular-nums"
+                    />
+                  </div>
+                  <input
+                    aria-label={tr('Повзунок вартості системи в гривнях', 'Ползунок стоимости системы в гривнах')}
+                    type="range"
+                    min={OSCHAD_MIN_LOAN_UAH}
+                    max={1000000}
+                    step={5000}
+                    value={Math.min(1000000, safeAmountUah)}
+                    onChange={(e) => setAmountUah(Number(e.target.value))}
+                    className="w-full accent-[#f59e0b] cursor-pointer"
+                  />
+                  <div className="flex justify-between text-[10.5px] font-mono text-sky-200/75">
+                    <span>10 000 ₴</span>
+                    <span className="text-[#fbbf24]">480 000 ₴ ({tr('ліміт позики', 'лимит займа')})</span>
+                    <span>1 000 000 ₴</span>
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-bold text-sky-100 mb-2">
+                    {tr('Строк кредитування:', 'Срок кредитования:')}
+                  </div>
+                  <div className="grid grid-cols-3 sm:grid-cols-6 gap-1.5">
+                    {OSCHAD_TERM_PRESETS.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setTermMonths(m)}
+                        className={`py-2 rounded-lg text-xs font-mono font-bold cursor-pointer transition-colors ${
+                          termMonths === m
+                            ? 'bg-[#f59e0b] text-[#07213e]'
+                            : 'bg-white/10 hover:bg-white/20 text-sky-100 border border-sky-200/20'
+                        }`}
+                      >
+                        {m} {tr('міс', 'мес')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <div className="text-xs font-bold text-sky-100 mb-2">
+                    {tr('Можлива додаткова держкомпенсація тіла (за наявності програм):', 'Возможная доп. госкомпенсация тела (при наличии программ):')}
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    {OSCHAD_STATE_COMPENSATION_PRESETS.map((pct) => (
+                      <button
+                        key={pct}
+                        type="button"
+                        onClick={() => setCompensationPct(pct)}
+                        className={`px-3 py-1.5 rounded-lg text-xs font-mono font-bold cursor-pointer transition-colors ${
+                          compensationPct === pct
+                            ? 'bg-emerald-400 text-[#061c36]'
+                            : 'bg-white/10 hover:bg-white/20 text-sky-100 border border-sky-200/20'
+                        }`}
+                      >
+                        {pct === 0 ? tr('Без дод. знижки (0%)', 'Без доп. скидки (0%)') : `-${pct}% ${tr('тіла', 'тела')}`}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              {/* Output Breakdown */}
+              <div className="lg:col-span-7 space-y-4">
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                  <div className="rounded-xl bg-white/10 border border-emerald-300/35 p-3">
+                    <div className="text-[10.5px] font-bold text-emerald-300">
+                      {tr('1-й рік · 0%', '1-й год · 0%')}
+                    </div>
+                    <div className="font-mono text-lg sm:text-xl font-extrabold text-white tabular-nums mt-0.5">
+                      {formatPlainUah(creditPlan.year1MonthlyUah)}
+                    </div>
+                    <div className="text-[10px] text-sky-200/80">{tr('на місяць', 'в месяц')}</div>
+                  </div>
+                  <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3">
+                    <div className="text-[10.5px] font-bold text-sky-200">
+                      {tr('2-й рік · 5%', '2-й год · 5%')}
+                    </div>
+                    <div className="font-mono text-lg sm:text-xl font-extrabold text-white tabular-nums mt-0.5">
+                      {creditPlan.year2MonthlyUah > 0 ? formatPlainUah(creditPlan.year2MonthlyUah) : '—'}
+                    </div>
+                    <div className="text-[10px] text-sky-200/80">{tr('середній міс.', 'средний мес.')}</div>
+                  </div>
+                  <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3">
+                    <div className="text-[10.5px] font-bold text-sky-200">
+                      {tr('3-й рік · 7%', '3-й год · 7%')}
+                    </div>
+                    <div className="font-mono text-lg sm:text-xl font-extrabold text-white tabular-nums mt-0.5">
+                      {creditPlan.year3MonthlyUah > 0 ? formatPlainUah(creditPlan.year3MonthlyUah) : '—'}
+                    </div>
+                    <div className="text-[10px] text-sky-200/80">{tr('середній міс.', 'средний мес.')}</div>
+                  </div>
+                  <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3">
+                    <div className="text-[10.5px] font-bold text-sky-200">
+                      {tr(`4+ рік · ${creditPlan.year4PlusRatePct}%`, `4+ год · ${creditPlan.year4PlusRatePct}%`)}
+                    </div>
+                    <div className="font-mono text-lg sm:text-xl font-extrabold text-white tabular-nums mt-0.5">
+                      {creditPlan.year4PlusMonthlyUah > 0 ? formatPlainUah(creditPlan.year4PlusMonthlyUah) : '—'}
+                    </div>
+                    <div className="text-[10px] text-sky-200/80">UIRD 3м ({OSCHAD_UIRD_3M_DEFAULT_PCT}%) + 7%</div>
+                  </div>
+                </div>
+
+                <div className="rounded-2xl bg-[#041731]/75 border border-sky-200/20 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <div className="text-sky-200/75">{tr('Тіло кредиту в банку', 'Тело кредита в банке')}</div>
+                    <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
+                      {formatPlainUah(creditPlan.creditPrincipalUah)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-sky-200/75">{tr('Разова комісія 1.5%', 'Разовая комиссия 1.5%')}</div>
+                    <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
+                      {formatPlainUah(creditPlan.oneTimeCommissionUah)}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-sky-200/75">
+                      {creditPlan.overMaxLimit
+                        ? tr('Власний внесок > 480 000 ₴', 'Собственный взнос > 480 000 ₴')
+                        : tr('Обов’язковий аванс', 'Обязательный аванс')}
+                    </div>
+                    <div
+                      className={`font-mono text-sm font-extrabold tabular-nums mt-0.5 ${
+                        creditPlan.overMaxLimit ? 'text-[#fbbf24]' : 'text-emerald-300'
+                      }`}
+                    >
+                      {creditPlan.overMaxLimit
+                        ? formatPlainUah(creditPlan.overLimitDownPaymentUah)
+                        : '0 ₴'}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <div className="text-xs text-sky-100/85 space-y-0.5">
+                    <div>
+                      {tr(
+                        `Нараховані відсотки за весь строк (${termMonths} міс.):`,
+                        `Начисленные проценты за весь срок (${termMonths} мес.):`,
+                      )}{' '}
+                      <strong className="font-mono text-white">~{formatPlainUah(creditPlan.totalInterestUah)}</strong>
+                      {compensationPct > 0 && (
+                        <span className="text-emerald-300 ml-2">
+                          ({tr('компенсація тіла:', 'компенсация тела:')} -{formatPlainUah(creditPlan.stateCompensationAmountUah)})
+                        </span>
+                      )}
+                    </div>
+                    <div className="text-[11px] text-sky-200/70">
+                      {tr(
+                        'Порада: можна оформити 120 міс. для мінімального обов’язкового платежу і погасити достроково за 1–3 роки без штрафів.',
+                        'Совет: можно оформить 120 мес. для минимального обязательного платежа и погасить досрочно за 1–3 года без штрафов.',
+                      )}
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onOpenLeadModal(
+                        `Рахунок-фактура Ощадбанк 0%: ${formatPlainUah(safeAmountUah)} (${termMonths} міс.)`,
+                        estUsdForLead,
+                        'section',
+                        [
+                          `${tr('Вартість системи', 'Стоимость системы')}: ${formatPlainUah(safeAmountUah)}`,
+                          `${tr('Строк', 'Срок')}: ${termMonths} міс.`,
+                          `${tr('Кредит банку', 'Кредит банка')}: ${formatPlainUah(creditPlan.creditPrincipalUah)}`,
+                          `${tr('Платіж у 1-й рік (0%)', 'Платёж в 1-й год (0%)')}: ${formatPlainUah(creditPlan.year1MonthlyUah)}/міс`,
+                          creditPlan.overMaxLimit
+                            ? `${tr('Аванс понад 480к', 'Аванс свыше 480к')}: ${formatPlainUah(creditPlan.overLimitDownPaymentUah)}`
+                            : '',
+                        ]
+                          .filter(Boolean)
+                          .join('\n'),
+                      )
+                    }
+                    className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#fbbf24] text-[#07213e] text-xs font-extrabold cursor-pointer whitespace-nowrap transition-colors"
+                  >
+                    {tr('Отримати рахунок-фактуру на цю суму', 'Получить счёт-фактуру на эту сумму')}
+                    <ArrowRight className="w-4 h-4 shrink-0" />
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Stepped Interest Rate Schedule & Limits */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <article className="lg:col-span-7 ec-glass-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
+              <div>
+                <div className="flex items-center gap-2 text-[#0b66b2] mb-2">
+                  <Percent className="w-5 h-5 shrink-0" />
+                  <h2 className="text-lg font-extrabold text-[#07213e]">
+                    {tr('Поетапна ставка та умови погашення (Ощадбанк)', 'Поэтапная ставка и условия погашения (Ощадбанк)')}
+                  </h2>
+                </div>
+                <p className="text-sm text-[#1c3d5e] font-medium leading-relaxed mb-4">
+                  {tr(
+                    'Держава компенсує відсотки за кредитом на енергообладнання: у перший рік діє нульова ставка, а далі відсоткова ставка зростає плавно. Погашення тіла кредиту — рівними частинами щомісяця на залишок заборгованості.',
+                    'Государство компенсирует проценты по кредиту на энергооборудование: в первый год действует нулевая ставка, а далее ставка растёт плавно. Погашение тела кредита — равными частями ежемесячно на остаток задолженности.',
+                  )}
+                </p>
+
+                <div className="overflow-x-auto rounded-xl border border-sky-200/80 bg-white/85">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-sky-50/90 text-[#07213e] border-b border-sky-200/80">
+                      <tr>
+                        <th className="py-2.5 px-3.5 font-extrabold">{tr('Період дії кредиту', 'Период действия кредита')}</th>
+                        <th className="py-2.5 px-3.5 font-extrabold">{tr('Річна ставка', 'Годовая ставка')}</th>
+                        <th className="py-2.5 px-3.5 font-extrabold">{tr('Особливість', 'Особенность')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-sky-100 text-[#1c3d5e]">
+                      <tr>
+                        <td className="py-2.5 px-3.5 font-bold text-[#07213e]">{tr('1-й рік (місяці 1–12)', '1-й год (месяцы 1–12)')}</td>
+                        <td className="py-2.5 px-3.5 font-mono font-extrabold text-[#0d9488]">0%</td>
+                        <td className="py-2.5 px-3.5">{tr('Сплата лише тіла кредиту без переплати за відсотками', 'Оплата только тела кредита без переплаты по процентам')}</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 px-3.5 font-bold text-[#07213e]">{tr('2-й рік (місяці 13–24)', '2-й год (месяцы 13–24)')}</td>
+                        <td className="py-2.5 px-3.5 font-mono font-extrabold text-[#0b66b2]">5%</td>
+                        <td className="py-2.5 px-3.5">{tr('Пільгова ставка на залишок тіла за підтримки ФРП', 'Льготная ставка на остаток тела при поддержке ФРП')}</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 px-3.5 font-bold text-[#07213e]">{tr('3-й рік (місяці 25–36)', '3-й год (месяцы 25–36)')}</td>
+                        <td className="py-2.5 px-3.5 font-mono font-extrabold text-[#0b66b2]">7%</td>
+                        <td className="py-2.5 px-3.5">{tr('Фіксована ставка на залишок заборгованості', 'Фиксированная ставка на остаток задолженности')}</td>
+                      </tr>
+                      <tr>
+                        <td className="py-2.5 px-3.5 font-bold text-[#07213e]">{tr('З 4-го року (місяці 37–120)', 'С 4-го года (месяцы 37–120)')}</td>
+                        <td className="py-2.5 px-3.5 font-mono font-extrabold text-[#07213e]">UIRD 3м + 7%</td>
+                        <td className="py-2.5 px-3.5">{tr('Плаваючий індекс + 7% (~20.5% за UIRD ~13.5%); переглядається кожні 3 міс.', 'Плавающий индекс + 7% (~20.5% при UIRD ~13.5%); пересмотр каждые 3 мес.')}</td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="mt-4 rounded-xl bg-sky-50/90 border border-sky-200/80 p-3.5 text-xs text-[#1c3d5e] leading-relaxed">
+                <strong className="text-[#07213e]">{tr('Реальна річна процентна ставка (РРПС):', 'Реальная годовая процентная ставка (РРПС):')}</strong>{' '}
+                {tr(
+                  'орієнтовна РРПС при максимальному строку 120 місяців становить до ~25.52% (враховуючи разову комісію 1.5% і ставку з 4-го року). Якщо закрити кредит швидше, фактична переплата суттєво менша, адже дострокове погашення безкоштовне.',
+                  'ориентировочная РРПС при максимальном сроке 120 месяцев составляет до ~25.52% (с учётом разовой комиссии 1.5% и ставки с 4-го года). При досрочном закрытии фактическая переплата заметно ниже, так как досрочное погашение бесплатно.',
+                )}
+              </div>
+            </article>
+
+            <article className="lg:col-span-5 ec-glass-card rounded-2xl p-5 sm:p-6 flex flex-col justify-between space-y-4">
+              <div className="space-y-3">
+                <div className="flex items-center gap-2 text-[#0b66b2]">
+                  <Banknote className="w-5 h-5 shrink-0" />
+                  <h2 className="text-lg font-extrabold text-[#07213e]">
+                    {tr('Ліміт 480 000 ₴ та доплата авансом', 'Лимит 480 000 ₴ и доплата авансом')}
+                  </h2>
+                </div>
+                <p className="text-sm text-[#1c3d5e] leading-relaxed">
+                  {tr(
+                    `Максимальний розмір державного кредиту на одне домогосподарство складає ${formatPlainUah(OSCHAD_MAX_LOAN_UAH)} без застави (мінімальна сума — ${formatPlainUah(OSCHAD_MIN_LOAN_UAH)}). Початковий внесок — від 0%.`,
+                    `Максимальный размер госзайма на одно домохозяйство составляет ${formatPlainUah(OSCHAD_MAX_LOAN_UAH)} без залога (минимальная сумма — ${formatPlainUah(OSCHAD_MIN_LOAN_UAH)}). Первоначальный взнос — от 0%.`,
+                  )}
+                </p>
+                <div className="rounded-xl bg-white/85 border border-sky-200/80 p-3.5 space-y-2 text-xs text-[#1c3d5e]">
+                  <div className="font-extrabold text-[#07213e]">
+                    {tr('Як купуються станції дорожче 480 000 ₴?', 'Как покупаются станции дороже 480 000 ₴?')}
+                  </div>
+                  <p className="leading-relaxed">
+                    {tr(
+                      'Якщо вартість вашого комплекту становить, наприклад, 650 000 ₴, банк фінансує рівно 480 000 ₴ за рахунком-фактурою, а різницю 170 000 ₴ ви сплачуєте постачальнику (Energo Comfort) власними коштами за тим самим замовленням.',
+                      'Если стоимость вашего комплекта составляет, например, 650 000 ₴, банк финансирует ровно 480 000 ₴ по счёту-фактуре, а разницу 170 000 ₴ вы оплачиваете поставщику (Energo Comfort) собственными средствами по тому же заказу.',
+                    )}
+                  </p>
+                </div>
+              </div>
+
+              <ul className="space-y-2 text-xs text-[#1c3d5e] border-t border-sky-200/75 pt-4">
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#07213e]">{tr('Разова комісія банку 1.5%', 'Разовая комиссия банка 1.5%')}</strong>{' '}
+                    {tr('від суми виданого кредиту сплачується власними коштами при видачі.', 'от суммы выданного кредита оплачивается собственными средствами при выдаче.')}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#07213e]">{tr('Безготівковий розрахунок:', 'Безналичный расчёт:')}</strong>{' '}
+                    {tr('кошти перераховуються виключно на розрахунковий рахунок Energo Comfort.', 'средства перечисляются исключительно на расчётный счёт Energo Comfort.')}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#07213e]">{tr('Без примусового страхування:', 'Без навязанного страхования:')}</strong>{' '}
+                    {tr('додаткові супутні платні послуги банком не нав’язуються.', 'дополнительные сопутствующие платные услуги банком не навязываются.')}
+                  </span>
+                </li>
+              </ul>
+            </article>
+          </div>
+
+          {/* Equipment Packages Covered */}
+          <div className="ec-glass-card rounded-2xl p-5 sm:p-6 space-y-5">
+            <div className="flex flex-wrap items-end justify-between gap-3">
+              <div>
+                <div className="text-xs font-extrabold uppercase tracking-wide text-[#0b66b2] mb-1">
+                  {tr('Дозволені комплектації (1–10 кВт)', 'Разрешённые комплектации (1–10 кВт)')}
+                </div>
+                <h2 className="text-xl font-extrabold text-[#07213e]">
+                  {tr('Яке обладнання фінансується за програмою Ощадбанку', 'Какое оборудование финансируется по программе Ощадбанка')}
+                </h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateShop('kits')}
+                className="text-xs font-extrabold text-[#0b66b2] hover:underline cursor-pointer"
+              >
+                {tr('Підібрати в каталозі →', 'Подобрать в каталоге →')}
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="rounded-xl bg-white/85 border border-sky-200/80 p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-2 text-[#0b66b2] font-extrabold text-sm mb-2">
+                    <Zap className="w-4 h-4 shrink-0" />
+                    <span>{tr('Пакет G — Генерація (резервна)', 'Пакет G — Генерация (резервная)')}</span>
+                  </div>
+                  <p className="text-xs text-[#1c3d5e] leading-relaxed">
+                    {tr(
+                      'Дизельні, бензинові, газові або двопаливні генератори електроенергії для автономного живлення домогосподарства, у т.ч. разом із монтажними матеріалами та проєктом.',
+                      'Дизельные, бензиновые, газовые или двухтопливные генераторы электроэнергии для автономного питания домохозяйства, в т.ч. с монтажными материалами.',
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateShop('parts')}
+                  className="mt-3 text-left text-xs font-bold text-[#0b66b2] hover:underline cursor-pointer"
+                >
+                  {tr('Комплектуючі й автоматика →', 'Комплектующие и автоматика →')}
+                </button>
+              </div>
+
+              <div className="rounded-xl bg-white/95 border-2 border-[#0b66b2]/35 p-4 flex flex-col justify-between shadow-sm">
+                <div>
+                  <div className="flex items-center gap-2 text-[#0b66b2] font-extrabold text-sm mb-2">
+                    <Sun className="w-4 h-4 shrink-0 text-[#f59e0b]" />
+                    <span>{tr('Пакет GB — СЕС / ВЕС + Гібрид + АКБ', 'Пакет GB — СЭС / ВЭС + Гибрид + АКБ')}</span>
+                  </div>
+                  <p className="text-xs text-[#1c3d5e] leading-relaxed">
+                    {tr(
+                      'Основний сценарій Energo Comfort: сонячні фотоелектричні або вітрові установки потужністю 1–10 кВт у комплекті з гібридним інвертором (Deye, SolaX, Solis), акумуляторами LiFePO4, системою кріплень, захисту та монтажем під ключ.',
+                      'Основной сценарий Energo Comfort: солнечные или ветровые установки мощностью 1–10 кВт в комплекте с гибридным инвертором (Deye, SolaX, Solis), аккумуляторами LiFePO4, креплениями, защитой и монтажом под ключ.',
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateShop('kits')}
+                  className="mt-3 text-left text-xs font-extrabold text-[#0b66b2] hover:underline cursor-pointer"
+                >
+                  {tr('Готові комплекти СЕС →', 'Готовые комплекты СЭС →')}
+                </button>
+              </div>
+
+              <div className="rounded-xl bg-white/85 border border-sky-200/80 p-4 flex flex-col justify-between">
+                <div>
+                  <div className="flex items-center gap-2 text-[#0b66b2] font-extrabold text-sm mb-2">
+                    <BatteryCharging className="w-4 h-4 shrink-0 text-[#0d9488]" />
+                    <span>{tr('Пакет SGB — Гібридний комплекс 3-в-1', 'Пакет SGB — Гибридный комплекс 3-в-1')}</span>
+                  </div>
+                  <p className="text-xs text-[#1c3d5e] leading-relaxed">
+                    {tr(
+                      'Максимальна автономність: сонячна електростанція (до 10 кВт) + система накопичення енергії LiFePO4 + резервний генератор (із підтримкою автозапуску через порт інвертора).',
+                      'Максимальная автономность: солнечная электростанция (до 10 кВт) + накопитель LiFePO4 + резервный генератор (с автозапуском через порт инвертора).',
+                    )}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onNavigateShop('batteries')}
+                  className="mt-3 text-left text-xs font-bold text-[#0b66b2] hover:underline cursor-pointer"
+                >
+                  {tr('Акумулятори LiFePO4 та інвертори →', 'Аккумуляторы LiFePO4 и инверторы →')}
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Eligibility Criteria + Alternatives */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <article className="lg:col-span-6 ec-glass-card rounded-2xl p-5 sm:p-6 space-y-3">
+              <div className="flex items-center gap-2 text-[#0b66b2]">
+                <Home className="w-5 h-5 shrink-0" />
+                <h2 className="text-lg font-extrabold text-[#07213e]">
+                  {tr('Вимоги до позичальника та будинку', 'Требования к заёмщику и дому')}
+                </h2>
+              </div>
+              <ul className="space-y-2.5 text-xs sm:text-[13px] text-[#1c3d5e] leading-relaxed">
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#07213e]">{tr('Громадянство та вік:', 'Гражданство и возраст:')}</strong>{' '}
+                    {tr('громадянин України віком від 21 року на момент видачі та до 65 років на дату остаточного погашення.', 'гражданин Украины от 21 года на момент выдачи и до 65 лет на дату окончания кредита.')}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#07213e]">{tr('Тип нерухомості (≤ 250 м²):', 'Тип недвижимости (≤ 250 м²):')}</strong>{' '}
+                    {tr('приватний житловий будинок, садовий/дачний будинок чи таунхаус (не квартира) загальною площею не більше 250 м² у власності або співвласності позичальника / подружжя.', 'частный жилой дом, садовый/дачный дом или таунхаус (не квартира) общей площадью не более 250 м² в собственности или совладении заёмщика / супруга.')}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#07213e]">{tr('Особовий рахунок ОСР:', 'Лицевой счёт ОСР:')}</strong>{' '}
+                    {tr('наявний договір на розподіл та постачання електроенергії (приватний побут) за адресою встановлення.', 'действующий договор на распределение и поставку электроэнергии по адресу установки.')}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#07213e]">{tr('1 кредит на домогосподарство:', '1 кредит на домохозяйство:')}</strong>{' '}
+                    {tr('дозволяється одночасно мати не більше одного чинного пільгового кредиту за цією постановою на одне домогосподарство/особовий рахунок.', 'допускается иметь не более одного действующего льготного кредита по постановлению на одно домохозяйство.')}
+                  </span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" />
+                  <span>
+                    <strong className="text-[#07213e]">{tr('Встановлена потужність 1–10 кВт:', 'Установленная мощность 1–10 кВт:')}</strong>{' '}
+                    {tr('генеруючі установки мають відповідати діапазону від 1 кВт до 10 кВт.', 'генерирующие установки должны соответствовать диапазону от 1 кВт до 10 кВт.')}
+                  </span>
+                </li>
+              </ul>
+            </article>
+
+            <article className="lg:col-span-6 ec-glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+              <div className="flex items-center gap-2 text-[#0b66b2]">
+                <Building2 className="w-5 h-5 shrink-0" />
+                <h2 className="text-lg font-extrabold text-[#07213e]">
+                  {tr('Альтернативи, якщо об’єкт не підпадає під КМУ №673', 'Альтернативы, если объект не подходит под КМУ №673')}
+                </h2>
+              </div>
+
+              <div className="rounded-xl bg-white/85 border border-sky-200/80 p-4 space-y-1.5 text-xs text-[#1c3d5e]">
+                <div className="font-extrabold text-[#07213e] text-sm">
+                  {tr('Програма Ощадбанку «Моя нова енергія» (квартири, ДБЖ, > 250 м²)', 'Программа Ощадбанка «Моя новая энергия» (квартиры, ИБП, > 250 м²)')}
+                </div>
+                <p className="leading-relaxed">
+                  {tr(
+                    'Спеціальна програма банку для квартир у багатоквартирних будинках, приватних будинків площею понад 250 м², а також систем безперебійного живлення (інвертор + LiFePO4) без сонячних панелей. Сума фінансування — 50 000 – 400 000 ₴ на строк до 60 місяців.',
+                    'Специальная программа банка для квартир в многоквартирных домах, домов свыше 250 м², а также ИБП (инвертор + LiFePO4) без солнечных панелей. Сумма — 50 000 – 400 000 ₴ на срок до 60 месяцев.',
+                  )}
+                </p>
+              </div>
+
+              <div className="rounded-xl bg-white/85 border border-sky-200/80 p-4 space-y-1.5 text-xs text-[#1c3d5e]">
+                <div className="font-extrabold text-[#07213e] text-sm">
+                  {tr('Держпрограма для бізнесу «Доступні кредити 5–7–9%» (ФОП та ТОВ)', 'Госпрограмма для бизнеса «Доступные кредиты 5–7–9%» (ФЛП и ООО)')}
+                </div>
+                <p className="leading-relaxed">
+                  {tr(
+                    `Для СТО, готелів, виробництв, складів і комерційних СЕС потужністю понад 10 кВт (без ліміту 480 000 ₴). Строк до 60 місяців. Наприклад, при проєкті ${formatPlainUah(businessSample.priceUah)} під ~7% орієнтовний платіж — ${formatPlainUah(businessSample.monthlyPaymentUah)}/міс.`,
+                    `Для СТО, отелей, производств, складов и коммерческих СЭС мощностью свыше 10 кВт (без лимита 480 000 ₴). Срок до 60 месяцев. Например, при проекте ${formatPlainUah(businessSample.priceUah)} под ~7% платёж — ${formatPlainUah(businessSample.monthlyPaymentUah)}/мес.`,
+                  )}
+                </p>
+              </div>
+            </article>
+          </div>
+
+          {/* 6 Documents + 4-Step Energo Comfort Workflow */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <article className="lg:col-span-6 ec-glass-card rounded-2xl p-5 sm:p-6 space-y-3">
+              <div className="flex items-center gap-2 text-[#0b66b2]">
+                <FileCheck2 className="w-5 h-5 shrink-0" />
+                <h2 className="text-lg font-extrabold text-[#07213e]">
+                  {tr('6 необхідних документів для оформлення', '6 необходимых документов для оформления')}
+                </h2>
+              </div>
+              <ol className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs text-[#1c3d5e]">
+                {[
+                  { n: '01', text: tr('Паспорт громадянина України (книжечка або ID-картка + витяг про реєстрацію)', 'Паспорт гражданина Украины (книжка или ID-карта + выписка о прописке)') },
+                  { n: '02', text: tr('Реєстраційний номер облікової картки платника податків (РНОКПП / ІПН)', 'Идентификационный налоговый код (РНОКПП / ИНН)') },
+                  { n: '03', text: tr('Документ про доходи за останні 6 місяців (довідка ОК-5/ОК-7, з Дії або від роботодавця)', 'Документ о доходах за последние 6 месяцев (справка ОК-5/ОК-7, из Дії или с работы)') },
+                  { n: '04', text: tr('Документ про право власності на житловий будинок (витяг з ДРРП із площею ≤ 250 м²)', 'Документ о праве собственности на частный дом (выписка из ДРРП с площадью ≤ 250 м²)') },
+                  { n: '05', text: tr('Договір про розподіл електроенергії або остання квитанція ОСР з ЕІС-кодом / о/р', 'Договор о распределении электроэнергии или последняя квитанция ОСР с ЕІС-кодом') },
+                  { n: '06', text: tr('Офіційний рахунок-фактура та специфікація від постачальника (готує Energo Comfort)', 'Официальный счёт-фактура и спецификация от поставщика (готовит Energo Comfort)') },
+                ].map((doc) => (
+                  <li key={doc.n} className="rounded-xl bg-white/85 border border-sky-200/80 p-3 flex items-start gap-2.5">
+                    <span className="font-mono text-xs font-extrabold text-[#0b66b2] bg-sky-100 rounded-md px-1.5 py-0.5 shrink-0">
+                      {doc.n}
+                    </span>
+                    <span className="leading-snug font-medium">{doc.text}</span>
+                  </li>
+                ))}
+              </ol>
+            </article>
+
+            <article className="lg:col-span-6 ec-glass-card rounded-2xl p-5 sm:p-6 space-y-3">
+              <div className="flex items-center gap-2 text-[#0b66b2]">
+                <ShieldCheck className="w-5 h-5 shrink-0" />
+                <h2 className="text-lg font-extrabold text-[#07213e]">
+                  {tr('Як ми оформлюємо кредит з Energo Comfort (4 кроки)', 'Как мы оформляем кредит с Energo Comfort (4 шага)')}
+                </h2>
+              </div>
+              <div className="space-y-2.5 text-xs text-[#1c3d5e]">
+                {[
+                  {
+                    step: tr('Крок 1. Аудит і специфікація', 'Шаг 1. Аудит и спецификация'),
+                    desc: tr('Інженер підбирає інвертор, АКБ LiFePO4 та панелі під ваш бюджет/прилади й перевіряє відповідність лімітам 1–10 кВт.', 'Инженер подбирает инвертор, АКБ LiFePO4 и панели под ваши приборы и проверяет соответствие лимитам 1–10 кВт.'),
+                  },
+                  {
+                    step: tr('Крок 2. Офіційний рахунок-фактура', 'Шаг 2. Официальный счёт-фактура'),
+                    desc: tr('Формуємо рахунок-фактуру з ПДВ/ФОП із правильними формулюваннями пакету G / GB / SGB для банку (включно з монтажем).', 'Формируем счёт-фактуру с правильными формулировками пакета G / GB / SGB для банка (включая монтаж).'),
+                  },
+                  {
+                    step: tr('Крок 3. Погодження та оплата в банку', 'Шаг 3. Согласование и оплата в банке'),
+                    desc: tr('Ви подаєте заявку в Ощадбанк, сплачуєте 1.5% комісії (і власний внесок, якщо сума > 480 тис. ₴), банк переказує тіло нам.', 'Вы подаёте заявку в Ощадбанк, оплачиваете 1.5% комиссии (и разницу свыше 480 тыс. ₴ при наличии), банк перечисляет нам средства.'),
+                  },
+                  {
+                    step: tr('Крок 4. Монтаж та акт для банку', 'Шаг 4. Монтаж и акт для банка'),
+                    desc: tr('Монтуємо обладнання за 2–5 днів та передаємо видаткову накладну й акт виконаних робіт для подання в банк у строк до 180 днів.', 'Монтируем оборудование за 2–5 дней и передаём накладную с актом работ для закрытия подтверждения в банке до 180 дней.'),
+                  },
+                ].map((s) => (
+                  <div key={s.step} className="rounded-xl bg-white/85 border border-sky-200/80 p-3">
+                    <div className="font-extrabold text-[#07213e] mb-0.5">{s.step}</div>
+                    <div className="leading-snug">{s.desc}</div>
+                  </div>
+                ))}
+              </div>
+            </article>
+          </div>
+
+          {/* Official Bank Warnings («Попередження») */}
+          <div role="note" aria-label={tr('Офіційні попередження банку', 'Официальные предупреждения банка')} className="rounded-2xl border-2 border-amber-300 bg-amber-50/95 p-5 sm:p-6 shadow-md text-amber-950 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-amber-200/80 text-amber-900 flex items-center justify-center shrink-0">
+                  <ShieldAlert className="w-5 h-5" />
+                </span>
+                <div>
+                  <h2 className="text-base sm:text-lg font-extrabold text-amber-950">
+                    {tr('Офіційні попередження банку («Попередження»)', 'Официальные предупреждения банка («Попередження»)')}
+                  </h2>
+                  <p className="text-xs font-medium text-amber-900/85">
+                    {tr('Обов’язкова споживча інформація перед підписанням кредитного договору з АТ «Ощадбанк»', 'Обязательная потребительская информация перед подписанием кредитного договора с АО «Ощадбанк»')}
+                  </p>
+                </div>
+              </div>
+              <a
+                href="https://www.oschadbank.ua/credit/energoefektivnist-domogospodarstv"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-white/90 hover:bg-white border border-amber-300 px-3 py-1.5 text-xs font-extrabold text-amber-950 transition-colors"
+              >
+                <span>{tr('Першоджерело на oschadbank.ua', 'Первоисточник на oschadbank.ua')}</span>
+                <ExternalLink className="w-3.5 h-3.5 shrink-0" />
+              </a>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs leading-relaxed">
+              <div className="rounded-xl bg-white/75 border border-amber-200/90 p-3.5 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block text-amber-950 mb-0.5">{tr('1. Підтвердження введення в експлуатацію за 180 днів', '1. Подтверждение ввода в эксплуатацию за 180 дней')}</strong>
+                  {tr(
+                    'Протягом не більше ніж 180 календарних днів з моменту отримання кредитних коштів позичальник зобов’язаний надати банку документи, що підтверджують цільове придбання та введення обладнання в експлуатацію (видаткові документи, акт виконаних робіт, фото монтажу та серійні номери).',
+                    'В течение не более 180 календарных дней с момента выдачи кредита заёмщик обязан предоставить банку документы о целевой покупке и вводе оборудования в эксплуатацию (накладные, акт работ, фото монтажа и серийные номера).',
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-white/75 border border-amber-200/90 p-3.5 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block text-amber-950 mb-0.5">{tr('2. Наслідки порушення умов або прострочення платежу', '2. Последствия нарушения условий или просрочки')}</strong>
+                  {tr(
+                    'У разі нецільового використання кредиту, ненадання підтвердження встановлення у 180-денний термін або прострочення планових платежів державна компенсація відсотків припиняється, і надалі застосовується базова плаваюча ставка UIRD 3м + 7% річних.',
+                    'При нецелевом использовании кредита, непредоставлении подтверждения установки за 180 дней или просрочке платежей государственная компенсация прекращается, и применяется базовая плавающая ставка UIRD 3м + 7% годовых.',
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-white/75 border border-amber-200/90 p-3.5 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block text-amber-950 mb-0.5">{tr('3. Право на відмову протягом 14 календарних днів', '3. Право на отказ в течение 14 календарных дней')}</strong>
+                  {tr(
+                    'Згідно зі ст. 15 Закону України «Про споживче кредитування», ви маєте право відмовитися від кредитного договору протягом 14 календарних днів з дня його укладення (за умови повернення основної суми та сплати відсотків за фактичний час користування, за наявності).',
+                    'Согласно ст. 15 Закона Украины «О потребительском кредитовании», вы вправе отказаться от кредитного договора в течение 14 календарных дней со дня заключения (с возвратом основной суммы и процентов за фактический срок пользования).',
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-white/75 border border-amber-200/90 p-3.5 flex items-start gap-2.5">
+                <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                <div>
+                  <strong className="block text-amber-950 mb-0.5">{tr('4. Паспорт споживчого кредиту та відсутність нав’язаних послуг', '4. Паспорт потребительского кредита и отсутствие навязанных услуг')}</strong>
+                  {tr(
+                    'Уся інформація про загальну вартість кредиту, РРПС та детальний графік погашення надається банком у Паспорті споживчого кредиту до укладення договору. Забороняється примушувати позичальника купувати додаткові платні послуги; дострокове погашення безкоштовне.',
+                    'Полная информация об общей стоимости кредита, РРПС и графике погашения предоставляется банком в Паспорте потребительского кредита до подписания. Навязывание платных допуслуг запрещено; досрочное погашение бесплатно.',
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Glossary Cards */}
+          <div className="ec-glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex items-center gap-2 text-[#0b66b2]">
+              <BookOpen className="w-5 h-5 shrink-0" />
+              <h2 className="text-lg font-extrabold text-[#07213e]">
+                {tr('Терміни та довідник позичальника', 'Термины и справочник заёмщика')}
+              </h2>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs text-[#1c3d5e]">
+              <div className="rounded-xl bg-white/85 border border-sky-200/80 p-4">
+                <div className="font-mono text-sm font-extrabold text-[#07213e] mb-1">UIRD 3м</div>
+                <p className="leading-relaxed">
+                  {tr(
+                    'Український індекс ставок за депозитами фізичних осіб на строк 3 місяці (публікується НБУ щоденно). Використовується як індикатор для розрахунку плаваючої ставки з 4-го року користування кредитом (UIRD 3м + 7%).',
+                    'Украинский индекс ставок по депозитам физических лиц на 3 месяца (публикуется НБУ ежедневно). Используется для расчёта плавающей ставки с 4-го года кредита (UIRD 3м + 7%).',
+                  )}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white/85 border border-sky-200/80 p-4">
+                <div className="font-mono text-sm font-extrabold text-[#07213e] mb-1">РРПС</div>
+                <p className="leading-relaxed">
+                  {tr(
+                    'Реальна річна процентна ставка — стандартизований показник вартості кредиту в процентах річних, що враховує всі відсотки та обов’язкові разові комісії (1.5%). Точна РРПС зазначається в Паспорті споживчого кредиту.',
+                    'Реальная годовая процентная ставка — стандартизированный показатель стоимости кредита в процентах годовых, учитывающий проценты и разовую комиссию (1.5%). Точная РРПС указана в Паспорте кредита.',
+                  )}
+                </p>
+              </div>
+              <div className="rounded-xl bg-white/85 border border-sky-200/80 p-4">
+                <div className="font-mono text-sm font-extrabold text-[#07213e] mb-1">ФРП · КМУ №673</div>
+                <p className="leading-relaxed">
+                  {tr(
+                    'Фонд розвитку підприємництва, через який держава за Постановою Кабінету Міністрів України №673 частково або повністю компенсує банкам-партнерам відсоткову ставку за кредитами на енергоефективність домогосподарств.',
+                    'Фонд развития предпринимательства, через который государство по Постановлению КМУ №673 компенсирует банкам-партнёрам процентную ставку по кредитам на энергоэффективность домохозяйств.',
+                  )}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Bottom Navigation Strip */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={onBackHome}
+                className="ec-glass-plate inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-[#07213e] hover:bg-white/95 cursor-pointer"
+              >
+                <ArrowLeft className="h-4 w-4" />
+                {tr('На головну', 'На главную')}
+              </button>
+              {onNavigatePaymentDelivery && (
+                <a
+                  href="/payment-delivery"
+                  onClick={(e) => {
+                    if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                      e.preventDefault();
+                      onNavigatePaymentDelivery();
+                    }
+                  }}
+                  className="ec-glass-plate inline-flex items-center gap-2 rounded-xl px-4 py-2.5 text-sm font-bold text-[#0b66b2] hover:bg-white/95"
+                >
+                  {tr('Оплата і доставка', 'Оплата и доставка')}
+                </a>
+              )}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => onNavigateShop('kits')}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0b66b2] hover:bg-[#08508e] px-4 py-2.5 text-sm font-bold text-white transition-colors cursor-pointer"
+              >
+                {tr('Перейти до каталогу СЕС', 'Перейти в каталог СЭС')}
+                <ArrowRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

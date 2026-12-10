@@ -8,10 +8,11 @@ import { getActiveLocale, tr } from '../lib/i18n.ts';
 interface ServicesViewProps {
   onBackHome?: () => void;
   onOrderService: (topic: string) => void;
+  onNavigateCreditTerms?: () => void;
   usdUahRate: number | null;
 }
 
-export function ServicesView({ onOrderService, usdUahRate }: ServicesViewProps) {
+export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate }: ServicesViewProps) {
   const isRussian = getActiveLocale() === 'ru';
   const formatPriceLabel = (label: string) =>
     label.replace(/\$(\d+(?:[.,]\d+)?)/g, (_match, amount: string) =>
@@ -129,6 +130,33 @@ export function ServicesView({ onOrderService, usdUahRate }: ServicesViewProps) 
                 </article>
               ))}
             </div>
+          </div>
+
+          <div className="ec-glass-plate rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div>
+              <div className="text-xs font-extrabold text-[#0b66b2] mb-1">
+                {tr('Фінансування робіт та обладнання під 0%', 'Финансирование работ и оборудования под 0%')}
+              </div>
+              <p className="text-xs sm:text-sm font-medium text-[#1c3d5e] max-w-2xl">
+                {tr(
+                  'Монтаж під ключ разом із комплектом СЕС/ДБЖ 1–10 кВт можна включити в єдиний рахунок-фактуру за держпрограмою Ощадбанку 0%.',
+                  'Монтаж под ключ вместе с комплектом СЭС/ИБП 1–10 кВт можно включить в единый счёт-фактуру по госпрограмме Ощадбанка 0%.',
+                )}
+              </p>
+            </div>
+            <a
+              href="/credit-terms"
+              onClick={(e) => {
+                if (onNavigateCreditTerms && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  onNavigateCreditTerms();
+                }
+              }}
+              className="inline-flex items-center gap-2 rounded-xl bg-[#0b66b2] hover:bg-[#08508e] px-4 py-2.5 text-xs font-extrabold text-white transition-colors whitespace-nowrap shrink-0"
+            >
+              {tr('Умови розстрочки та кредиту', 'Условия рассрочки и кредита')}
+              <ArrowRight className="w-4 h-4 shrink-0" />
+            </a>
           </div>
         </div>
       </section>

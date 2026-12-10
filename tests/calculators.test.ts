@@ -15,6 +15,11 @@ import {
   matchConstructorEquipment,
   ODESA_ANNUAL_YIELD_PER_KW,
 } from '../src/lib/calculators.ts';
+import {
+  calculateEngineerLoadBudget,
+  ENGINEER_SCENARIO_PRESETS,
+  INVERTER_IDLE_WH_PER_HOUR,
+} from '../src/lib/engineerLoads.ts';
 import type { Product } from '../src/types.ts';
 
 function loadCatalogProducts(): Product[] {
@@ -174,21 +179,63 @@ test('per-product payback calculator uses exact kit price for full solar kits an
     tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
     usdUahRate: 42,
   });
+  assert.equal(fullRes.hasSolarPanels, true);
   assert.equal(fullRes.capexBasis, 'kit_price');
   assert.equal(fullRes.capexUsd, fullSolarKit.price);
   assert.ok(fullRes.paybackMonths && fullRes.paybackMonths > 24 && fullRes.paybackMonths < 180);
   assert.ok(fullRes.paybackYears && fullRes.paybackYears > 2 && fullRes.paybackYears < 15);
+  assert.ok(fullRes.seasonalBreakdown.winter.monthlyGenKwh < fullRes.seasonalBreakdown.springAutumn.monthlyGenKwh);
+  assert.ok(fullRes.seasonalBreakdown.springAutumn.monthlyGenKwh < fullRes.seasonalBreakdown.summer.monthlyGenKwh);
+  const seasonGenTotal =
+    fullRes.seasonalBreakdown.summer.monthlyGenKwh * 3 +
+    fullRes.seasonalBreakdown.springAutumn.monthlyGenKwh * 6 +
+    fullRes.seasonalBreakdown.winter.monthlyGenKwh * 3;
+  assert.ok(Math.abs(seasonGenTotal - fullRes.estimatedAnnualGenKwh) <= 15);
 
-  const backupRes = calculateProductPayback({
+  const backupWithPanelsRes = calculateProductPayback({
     product: backupOnlyKit,
     monthlyKwh: 600,
     tariffType: 'home',
     tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
     usdUahRate: 42,
   });
-  assert.equal(backupRes.capexBasis, 'kit_plus_panels');
-  assert.ok(backupRes.solarFieldAddonUsd > 0);
-  assert.equal(backupRes.capexUsd, backupOnlyKit.price + backupRes.solarFieldAddonUsd);
+  assert.equal(backupWithPanelsRes.hasSolarPanels, true);
+  assert.equal(backupWithPanelsRes.capexBasis, 'kit_plus_panels');
+  assert.ok(backupWithPanelsRes.solarFieldAddonUsd > 0);
+  assert.equal(backupWithPanelsRes.capexUsd, backupOnlyKit.price + backupWithPanelsRes.solarFieldAddonUsd);
+
+  const backupOnlyNoPanelsRes = calculateProductPayback({
+    product: backupOnlyKit,
+    monthlyKwh: 600,
+    tariffType: 'home',
+    tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
+    usdUahRate: 42,
+    includeSolarPanels: false,
+  });
+  assert.equal(backupOnlyNoPanelsRes.hasSolarPanels, false);
+  assert.equal(backupOnlyNoPanelsRes.capexBasis, 'kit_backup_only');
+  assert.equal(backupOnlyNoPanelsRes.capexUsd, backupOnlyKit.price);
+  assert.equal(backupOnlyNoPanelsRes.estimatedAnnualGenKwh, 0);
+  assert.equal(backupOnlyNoPanelsRes.annualSavingsUah, 0);
+  assert.equal(backupOnlyNoPanelsRes.monthlySavingsUah, 0);
+  assert.equal(backupOnlyNoPanelsRes.paybackMonths, null);
+  assert.equal(backupOnlyNoPanelsRes.seasonalBreakdown.summer.monthlyGenKwh, 0);
+
+  const standaloneBattery = CATALOG.find((p) => p.cat === 'batteries' && p.price > 0);
+  if (standaloneBattery) {
+    const batteryNoPanels = calculateProductPayback({
+      product: standaloneBattery,
+      monthlyKwh: 500,
+      tariffType: 'home',
+      tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
+      usdUahRate: 42,
+      includeSolarPanels: false,
+    });
+    assert.equal(batteryNoPanels.hasSolarPanels, false);
+    assert.equal(batteryNoPanels.capexBasis, 'battery_backup_only');
+    assert.equal(batteryNoPanels.annualSavingsUah, 0);
+    assert.equal(batteryNoPanels.paybackMonths, null);
+  }
 });
 
 test('per-product payback calculator adapts defaults and recalculates for inverters when consumption or tariff changes', () => {
@@ -228,6 +275,15 @@ test('per-product payback calculator adapts defaults and recalculates for invert
       lowConsumption.paybackYears &&
       businessConsumption.paybackYears < lowConsumption.paybackYears,
   );
+
+  const industrialInverter = CATALOG.find(
+    (p) => p.cat === 'inverters' && /100k|100\s*кВт|110\s*кВт/i.test(p.title),
+  );
+  if (industrialInverter) {
+    const indDefaults = getDefaultConsumptionForProduct(industrialInverter);
+    assert.equal(indDefaults.tariffType, 'business');
+    assert.equal(indDefaults.monthlyKwh, 10000);
+  }
 });
 
 test('battery sizing calculator computes LiFePO4 capacity with 90% DoD & 94% efficiency and matches catalog batteries', () => {
@@ -330,4 +386,53 @@ test('HomeView merges Solar Payback and Battery Sizing calculators into a single
   assert.match(batteryCalcSource, /embedded\?: boolean/);
   assert.match(batteryCalcSource, /\{!embedded && \(/);
   assert.match(batteryCalcSource, /criticalSharePct\?: 65 \| 100/);
+});
+
+test('engineer load calculator sums continuous + short-cycle loads, adds inverter idle loss, and applies 5.5 kW 1Ф/3Ф rule', () => {
+  const light1Phase = calculateEngineerLoadBudget({
+    phases: 1,
+    autonomyHours: 8,
+    continuousSelections: [
+      { id: 'wifi_router', qty: 1, hours: 8 },
+      { id: 'led_flat', qty: 1, hours: 6 },
+      { id: 'fridge_inverter', qty: 1, hours: 8 },
+      { id: 'gas_boiler', qty: 1, hours: 8 },
+    ],
+    shortCycleSelections: [
+      { id: 'kettle', cycles: 2 },
+      { id: 'microwave', cycles: 2 },
+    ],
+    concurrentHeavyCount: 1,
+    usdUahRate: 42,
+    products: CATALOG,
+  });
+
+  // Exact energy check: (10*8 + 50*6 + 38*8 + 78*8) = 1308 Wh continuous + (125*2 + 60*2) = 370 Wh short + 45*8 = 360 Wh idle
+  assert.equal(light1Phase.continuousWh, 1308);
+  assert.equal(light1Phase.shortCycleWh, 370);
+  assert.equal(light1Phase.inverterIdleWh, INVERTER_IDLE_WH_PER_HOUR[1] * 8);
+  assert.equal(light1Phase.totalEnergyNeededWh, 2038);
+  assert.equal(light1Phase.recommendedPhases, 1);
+  assert.equal(light1Phase.recommendedInverterKw, 6);
+  assert.equal(light1Phase.recommendedBatteryTier.nominalKwh, 5.12);
+
+  // Running two 1800-2000W short-cycle appliances + house comfort continuous loads forces 3-phase / 10 kW with phase warning
+  const presetComfort = ENGINEER_SCENARIO_PRESETS.house_comfort;
+  const heavyComfort = calculateEngineerLoadBudget({
+    phases: 3,
+    autonomyHours: 12,
+    continuousSelections: Object.entries(presetComfort.continuous).map(([id, v]) => ({ id, ...v })),
+    shortCycleSelections: Object.entries(presetComfort.shortCycles).map(([id, cycles]) => ({ id, cycles })),
+    concurrentHeavyCount: 2,
+    usdUahRate: 42,
+    products: CATALOG,
+  });
+
+  assert.equal(heavyComfort.recommendedPhases, 3);
+  assert.ok(heavyComfort.recommendedInverterKw >= 10);
+  assert.equal(heavyComfort.phaseBalanceWarning, true);
+  assert.equal(heavyComfort.inverterIdleWh, INVERTER_IDLE_WH_PER_HOUR[3] * 12);
+  assert.ok(heavyComfort.recommendedBatteryTier.nominalKwh >= 16.0);
+  assert.ok(heavyComfort.matchedInverter);
+  assert.ok(heavyComfort.matchedBattery);
 });

@@ -226,6 +226,29 @@ test('buildPageJsonLdDocument links CollectionPage and ItemPage to BreadcrumbLis
     description: '',
   });
   assert.equal(privateDoc, null);
+
+  const creditTrailUk = buildBreadcrumbTrail({ view: 'credit-terms' });
+  assert.deepEqual(
+    creditTrailUk.map((i) => ({ label: i.label, href: i.href, current: i.isCurrent })),
+    [
+      { label: 'Головна', href: '/', current: false },
+      { label: 'Умови розстрочки та кредиту', href: '/credit-terms', current: true },
+    ],
+  );
+  const creditTrailRu = buildBreadcrumbTrail({ view: 'credit-terms', isRussian: true });
+  assert.equal(creditTrailRu[1].label, 'Условия рассрочки и кредита');
+
+  const creditDoc = buildPageJsonLdDocument({
+    view: 'credit-terms',
+    baseUrl: 'https://energocomfort.shop',
+    canonicalUrl: 'https://energocomfort.shop/credit-terms',
+    title: 'Умови розстрочки та кредиту — Energo Comfort',
+    description: 'Держпрограма Ощадбанк 0%',
+  });
+  assert.ok(creditDoc);
+  const creditPage = creditDoc['@graph'].find((n: any) => n['@type'] === 'WebPage') as any;
+  const creditBreadcrumb = creditDoc['@graph'].find((n: any) => n['@type'] === 'BreadcrumbList') as any;
+  assert.equal(creditPage.breadcrumb['@id'], creditBreadcrumb['@id']);
 });
 
 test('App.tsx renders Breadcrumbs at the top of main and Breadcrumbs.tsx sets Schema.org microdata + aria-current', () => {

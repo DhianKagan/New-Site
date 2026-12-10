@@ -9,10 +9,11 @@ import type { SocialLinksConfig } from '../types.ts';
 interface ContactsViewProps {
   onBackHome?: () => void;
   onOpenLeadModal: (topic: string) => void;
+  onNavigateCreditTerms?: () => void;
   socialLinks: SocialLinksConfig;
 }
 
-export function ContactsView({ onOpenLeadModal, socialLinks }: ContactsViewProps) {
+export function ContactsView({ onOpenLeadModal, onNavigateCreditTerms, socialLinks }: ContactsViewProps) {
   return (
     <div>
       <section className="ec-banner text-[#07213e] break-words hyphens-none">
@@ -115,6 +116,18 @@ export function ContactsView({ onOpenLeadModal, socialLinks }: ContactsViewProps
                 </p>
               </div>
               <div className="flex flex-wrap gap-2 shrink-0">
+                <a
+                  href="/credit-terms"
+                  onClick={(e) => {
+                    if (onNavigateCreditTerms && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                      e.preventDefault();
+                      onNavigateCreditTerms();
+                    }
+                  }}
+                  className="inline-flex min-h-9 items-center justify-center rounded-lg border border-sky-300 bg-[#e6f2fc] px-3.5 text-xs font-extrabold text-[#0b66b2] hover:bg-[#d7ebfb] transition-colors"
+                >
+                  {tr('Умови розстрочки 0%', 'Условия рассрочки 0%')}
+                </a>
                 <a
                   href="/payment-delivery"
                   className="inline-flex min-h-9 items-center justify-center rounded-lg border border-sky-200 bg-white/85 px-3.5 text-xs font-bold text-[#061c36] hover:bg-white transition-colors"

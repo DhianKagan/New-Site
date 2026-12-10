@@ -2,6 +2,7 @@ import { X, ShoppingBag, ArrowUpRight, CheckCircle2, ExternalLink, Heart, Scale 
 import type { Product } from '../types.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { formatUahFromUsd } from '../lib/currency.ts';
+import { formatPlainUah, getProductMonthlyAnchor } from '../lib/installment.ts';
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
 
 const CAT_LABELS: Record<string, string> = {
@@ -50,6 +51,7 @@ export function QuickViewModal({
     : product.description;
 
   const hasPrice = product.price > 0;
+  const installment = getProductMonthlyAnchor(product.price, usdUahRate);
   const discountPct =
     product.oldPrice > product.price && product.price > 0
       ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)
@@ -164,18 +166,42 @@ export function QuickViewModal({
                 {title}
               </h2>
 
-              <div className="flex items-baseline gap-3 mb-2.5">
+              <div className="mb-2.5">
                 {hasPrice ? (
-                  <>
-                    <span className="font-mono text-2xl font-extrabold text-[#0d1f33] tabular-nums">
-                      {formatUahFromUsd(product.price, usdUahRate)}
-                    </span>
-                    {product.oldPrice > product.price && (
-                      <span className="font-mono text-sm text-slate-400 line-through tabular-nums">
-                        {formatUahFromUsd(product.oldPrice, usdUahRate)}
+                  installment.eligibleForInstallment && installment.monthlyUah ? (
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-baseline gap-2.5">
+                        <span className="font-mono text-2xl font-extrabold text-[#0b66b2] tabular-nums">
+                          {tr('Від', 'От')} {installment.monthlyUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
+                        </span>
+                        <span className="font-mono text-sm font-bold text-[#0d1f33] tabular-nums">
+                          ({tr('повна ціна:', 'полная цена:')} {formatUahFromUsd(product.price, usdUahRate)})
+                        </span>
+                        {product.oldPrice > product.price && (
+                          <span className="font-mono text-xs text-slate-400 line-through tabular-nums">
+                            {formatUahFromUsd(product.oldPrice, usdUahRate)}
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] font-semibold text-[#133659]">
+                        {tr('Держпрограма Ощадбанк: 0% на 12 міс. (строк до 120 міс., без застави)', 'Госпрограмма Ощадбанк: 0% на 12 мес. (срок до 120 мес., без залога)')}
+                        {installment.overMaxLimit && installment.overLimitDownPaymentUah
+                          ? ` · + ${tr('внесок', 'взнос')} ${formatPlainUah(installment.overLimitDownPaymentUah)}`
+                          : ''}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="flex items-baseline gap-3">
+                      <span className="font-mono text-2xl font-extrabold text-[#0d1f33] tabular-nums">
+                        {formatUahFromUsd(product.price, usdUahRate)}
                       </span>
-                    )}
-                  </>
+                      {product.oldPrice > product.price && (
+                        <span className="font-mono text-sm text-slate-400 line-through tabular-nums">
+                          {formatUahFromUsd(product.oldPrice, usdUahRate)}
+                        </span>
+                      )}
+                    </div>
+                  )
                 ) : (
                   <span className="font-mono text-lg font-bold text-[#1769aa]">
                     {tr('Ціна за запитом', 'Цена по запросу')}
@@ -241,11 +267,11 @@ export function QuickViewModal({
                   }}
                   className={`${
                     hasPrice
-                      ? 'border border-slate-300 bg-white hover:bg-slate-50 text-[#0d1f33]'
+                      ? 'border border-sky-200 bg-[#eff6fc] hover:bg-[#e1effb] text-[#0b66b2]'
                       : 'flex-1 bg-[#1769aa] hover:bg-[#12568c] text-white'
                   } min-h-11 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-sm font-bold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1769aa]`}
                 >
-                  {tr('Підбір під об’єкт', 'Подбор для объекта')}
+                  {tr('Оформити в розстрочку 0%', 'Оформить в рассрочку 0%')}
                   <ArrowUpRight className="w-4 h-4 shrink-0" />
                 </button>
               </div>

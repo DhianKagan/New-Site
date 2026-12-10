@@ -9,7 +9,14 @@ import {
   type PaybackSystemMode,
   type PaybackTariffType,
 } from '../lib/calculators.ts';
-import { formatUahFromUsd } from '../lib/currency.ts';
+import { formatUahFromUsd, type ExchangeRateDisplayMeta } from '../lib/currency.ts';
+import {
+  calculateBusiness579Financing,
+  calculateOschadbankInstallment,
+  formatPlainUah,
+  OSCHAD_MAX_TERM_MONTHS,
+  OSCHAD_TERM_PRESETS,
+} from '../lib/installment.ts';
 import { track, trackEvent } from '../lib/analytics.ts';
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
 import { SmartImage } from './SmartImage.tsx';
@@ -17,10 +24,12 @@ import { SmartImage } from './SmartImage.tsx';
 export interface SolarSavingsCalculatorProps {
   products: Product[];
   usdUahRate: number | null;
+  rateMeta?: ExchangeRateDisplayMeta;
   initialMonthlyKwh?: number;
   onSelectProduct?: (product: Product) => void;
   onNavigateCategory?: (cat: ProductCategory | 'all') => void;
   onOpenCustomRequest?: (topic: string, notes?: string) => void;
+  onNavigateCreditTerms?: () => void;
   onClose?: () => void;
 }
 
@@ -29,16 +38,20 @@ const CONSUMPTION_PRESETS = [300, 600, 1000, 2500, 5000] as const;
 export function SolarSavingsCalculator({
   products,
   usdUahRate,
+  rateMeta,
   initialMonthlyKwh = 600,
   onSelectProduct,
   onNavigateCategory,
   onOpenCustomRequest,
+  onNavigateCreditTerms,
   onClose,
 }: SolarSavingsCalculatorProps) {
   const [monthlyKwhInput, setMonthlyKwhInput] = useState<string>(String(initialMonthlyKwh));
   const [tariffType, setTariffType] = useState<PaybackTariffType>('home');
   const [systemMode, setSystemMode] = useState<PaybackSystemMode>('hybrid');
   const [tariffUah, setTariffUah] = useState<number>(DEFAULT_RESIDENTIAL_TARIFF_UAH);
+  const [tariffInput, setTariffInput] = useState<string>(String(DEFAULT_RESIDENTIAL_TARIFF_UAH));
+  const [creditTermMonths, setCreditTermMonths] = useState<number>(OSCHAD_MAX_TERM_MONTHS);
   const trackedRef = useRef(false);
 
   const isRussian = getActiveLocale() === 'ru';
@@ -59,6 +72,28 @@ export function SolarSavingsCalculator({
     [effectiveMonthlyKwh, tariffType, systemMode, tariffUah, usdUahRate, products],
   );
 
+  const effectiveRate = usdUahRate && usdUahRate > 0 ? usdUahRate : rateMeta?.nbuRate && rateMeta.nbuRate > 0 ? rateMeta.nbuRate : 42;
+  const capexUah = result.indicativeCapexUah ?? Math.round(result.recommendedKw * result.capexPerKwUsd * effectiveRate);
+
+  const creditPlan = useMemo(
+    () =>
+      calculateOschadbankInstallment({
+        priceUah: capexUah,
+        termMonths: creditTermMonths,
+      }),
+    [capexUah, creditTermMonths],
+  );
+
+  const businessPlan = useMemo(
+    () =>
+      calculateBusiness579Financing({
+        priceUah: capexUah,
+        termMonths: Math.min(60, Math.max(12, creditTermMonths)),
+        annualRatePct: 7,
+      }),
+    [capexUah, creditTermMonths],
+  );
+
   function recordInteraction(nextKwh: number, nextTariffType = tariffType) {
     if (trackedRef.current) return;
     trackedRef.current = true;
@@ -71,10 +106,14 @@ export function SolarSavingsCalculator({
   }
 
   function handleTariffTypeChange(nextType: PaybackTariffType) {
+    const nextTariff =
+      nextType === 'business' ? DEFAULT_BUSINESS_TARIFF_UAH : DEFAULT_RESIDENTIAL_TARIFF_UAH;
     setTariffType(nextType);
-    setTariffUah(
-      nextType === 'business' ? DEFAULT_BUSINESS_TARIFF_UAH : DEFAULT_RESIDENTIAL_TARIFF_UAH,
-    );
+    setTariffUah(nextTariff);
+    setTariffInput(String(nextTariff));
+    if (nextType === 'business' && creditTermMonths > 60) {
+      setCreditTermMonths(60);
+    }
     recordInteraction(result.safeMonthlyKwh, nextType);
   }
 
@@ -202,6 +241,7 @@ export function SolarSavingsCalculator({
                       recordInteraction(val);
                     }
                   }}
+                  onBlur={() => setMonthlyKwhInput(String(result.safeMonthlyKwh))}
                   className="w-full pl-3.5 pr-20 py-2.5 rounded-xl border border-sky-200 bg-white font-mono text-base font-bold text-[#07213e] tabular-nums focus:outline-none focus:border-[#0b66b2]"
                 />
                 <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-[#1c3d5e]/70">
@@ -213,9 +253,9 @@ export function SolarSavingsCalculator({
                 type="range"
                 aria-label={tr('Регулятор середнього споживання у кВт·год на місяць', 'Регулятор среднего потребления в кВт·ч в месяц')}
                 min={100}
-                max={6000}
+                max={tariffType === 'business' ? 20000 : 6000}
                 step={50}
-                value={Math.min(6000, Math.max(100, result.safeMonthlyKwh))}
+                value={Math.min(tariffType === 'business' ? 20000 : 6000, Math.max(100, result.safeMonthlyKwh))}
                 onChange={(e) => handleMonthlyChange(Number(e.target.value))}
                 className="w-full accent-[#0b66b2] cursor-pointer"
               />
@@ -300,22 +340,35 @@ export function SolarSavingsCalculator({
                 min={1}
                 max={30}
                 step={0.1}
-                value={tariffUah}
+                value={tariffInput}
                 onChange={(e) => {
+                  setTariffInput(e.target.value);
                   const val = Number(e.target.value);
-                  setTariffUah(Number.isFinite(val) ? val : 0);
+                  if (Number.isFinite(val) && val > 0) {
+                    setTariffUah(val);
+                  }
                 }}
+                onBlur={() => setTariffInput(String(result.safeTariffUah))}
                 className="w-full px-3.5 py-2 rounded-xl border border-sky-200 bg-white font-mono text-sm font-bold text-[#07213e] tabular-nums focus:outline-none focus:border-[#0b66b2]"
               />
             </div>
           </div>
 
-          <p className="text-xs text-[#1c3d5e] font-medium leading-relaxed pt-3 border-t border-sky-100">
-            {tr(
-              `Розрахунок за PVGIS для Одеси (${ODESA_ANNUAL_YIELD_PER_KW.toLocaleString('uk-UA')} кВт·год/рік з 1 кВт), пряме заміщення ${result.directSelfPct}% та залік надлишків за Net Billing.`,
-              `Расчёт по PVGIS для Одессы (${ODESA_ANNUAL_YIELD_PER_KW.toLocaleString('uk-UA')} кВт·ч/год с 1 кВт), прямое замещение ${result.directSelfPct}% и зачёт излишков по Net Billing.`,
-            )}
-          </p>
+          <div className="space-y-1.5 pt-3 border-t border-sky-100">
+            <p className="text-xs text-[#1c3d5e] font-medium leading-relaxed">
+              {tr(
+                `Розрахунок за PVGIS для Одеси (${ODESA_ANNUAL_YIELD_PER_KW.toLocaleString('uk-UA')} кВт·год/рік з 1 кВт), пряме заміщення ${result.directSelfPct}% та залік надлишків за Net Billing.`,
+                `Расчёт по PVGIS для Одессы (${ODESA_ANNUAL_YIELD_PER_KW.toLocaleString('uk-UA')} кВт·ч/год с 1 кВт), прямое замещение ${result.directSelfPct}% и зачёт излишков по Net Billing.`,
+              )}
+            </p>
+            <div className="text-[11px] font-mono text-[#0b66b2] font-bold">
+              {rateMeta?.source === 'nbu' && rateMeta.nbuRate
+                ? `${tr('Курс НБУ (bank.gov.ua):', 'Курс НБУ (bank.gov.ua):')} ${rateMeta.nbuRate.toFixed(2)} ₴/$`
+                : rateMeta?.source === 'company' && usdUahRate
+                  ? `${tr('Комерційний курс:', 'Коммерческий курс:')} ${usdUahRate.toFixed(2)} ₴/$`
+                  : `${tr('Резервний курс:', 'Резервный курс:')} ${effectiveRate.toFixed(2)} ₴/$`}
+            </div>
+          </div>
         </div>
 
         {/* Right: Results & Recommended System */}
@@ -384,6 +437,139 @@ export function SolarSavingsCalculator({
                 </div>
               </div>
             </div>
+
+            {/* Seasonal Breakdown (Summer / Spring-Autumn / Winter) */}
+            <div className="mt-3.5 grid grid-cols-3 gap-2.5">
+              <div className="rounded-xl bg-amber-400/12 border border-amber-300/25 px-3 py-2">
+                <div className="text-[10.5px] font-bold text-amber-200">{tr('Літо (черв–серп)', 'Лето (июн–авг)')}</div>
+                <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
+                  ~{result.seasonalBreakdown.summer.monthlySavingsUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
+                </div>
+                <div className="font-mono text-[10.5px] text-amber-100/80">
+                  {result.seasonalBreakdown.summer.monthlyGenKwh} {tr('кВт·год', 'кВт·ч')} · {result.seasonalBreakdown.summer.coveragePct}%
+                </div>
+              </div>
+              <div className="rounded-xl bg-sky-400/12 border border-sky-300/25 px-3 py-2">
+                <div className="text-[10.5px] font-bold text-sky-200">{tr('Весна / Осінь', 'Весна / Осень')}</div>
+                <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
+                  ~{result.seasonalBreakdown.springAutumn.monthlySavingsUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
+                </div>
+                <div className="font-mono text-[10.5px] text-sky-100/80">
+                  {result.seasonalBreakdown.springAutumn.monthlyGenKwh} {tr('кВт·год', 'кВт·ч')} · {result.seasonalBreakdown.springAutumn.coveragePct}%
+                </div>
+              </div>
+              <div className="rounded-xl bg-white/8 border border-white/15 px-3 py-2">
+                <div className="text-[10.5px] font-bold text-sky-100/80">{tr('Зима (груд–лют)', 'Зима (дек–фев)')}</div>
+                <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
+                  ~{result.seasonalBreakdown.winter.monthlySavingsUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
+                </div>
+                <div className="font-mono text-[10.5px] text-sky-100/75">
+                  {result.seasonalBreakdown.winter.monthlyGenKwh} {tr('кВт·год', 'кВт·ч')} · {result.seasonalBreakdown.winter.coveragePct}%
+                </div>
+              </div>
+            </div>
+
+            {/* Oschadbank 0% (Home) vs Business 5-7-9% vs Solar Savings Comparison */}
+            {tariffType === 'home' && creditPlan.eligible && (
+              <div className="mt-4 rounded-xl bg-white/10 border border-sky-200/20 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#fbbf24]">
+                    {tr('Держпрограма Ощадбанк 0% (до 480 тис. ₴ · до 120 міс.)', 'Госпрограмма Ощадбанк 0% (до 480 тыс. ₴ · до 120 мес.)')}
+                  </span>
+                  <div className="inline-flex rounded-lg bg-[#07213e]/70 border border-sky-200/20 p-0.5">
+                    {OSCHAD_TERM_PRESETS.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setCreditTermMonths(m)}
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer transition-colors ${
+                          creditTermMonths === m
+                            ? 'bg-[#f59e0b] text-[#07213e]'
+                            : 'text-sky-100/80 hover:text-white'
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div>
+                    <span className="text-sky-100/85">{tr('Платіж (1-й рік 0%):', 'Платёж (1-й год 0%):')} </span>
+                    <strong className="font-mono text-white">
+                      {formatPlainUah(creditPlan.year1MonthlyUah)}/{tr('міс', 'мес')}
+                    </strong>
+                    {creditPlan.overMaxLimit && (
+                      <span className="text-[11px] text-amber-200 ml-1.5">
+                        (+ {formatPlainUah(creditPlan.overLimitDownPaymentUah)} {tr('власн. внесок понад 480к', 'собств. взнос сверх 480к')})
+                      </span>
+                    )}
+                  </div>
+                  <div className="font-mono font-extrabold text-emerald-300">
+                    {result.monthlySavingsUah >= creditPlan.year1MonthlyUah
+                      ? result.seasonalBreakdown.winter.monthlySavingsUah >= creditPlan.year1MonthlyUah
+                        ? tr('Окупає платіж цілий рік!', 'Окупает платёж круглый год!')
+                        : tr('Середньорічна економія перекриває платіж (пік улітку · взимку доплата)', 'Среднегодовая экономия перекрывает платёж (пик летом · зимой доплата)')
+                      : `${tr('Покриття в середньому за рік:', 'Покрытие в среднем за год:')} ${Math.round((result.monthlySavingsUah / Math.max(1, creditPlan.year1MonthlyUah)) * 100)}%`}
+                  </div>
+                </div>
+                <div className="pt-1 text-right">
+                  <a
+                    href="/credit-terms"
+                    onClick={(e) => {
+                      if (onNavigateCreditTerms && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                        e.preventDefault();
+                        onNavigateCreditTerms();
+                      }
+                    }}
+                    className="text-[11px] font-bold text-sky-200 hover:text-white underline decoration-sky-300/50"
+                  >
+                    {tr('Повні умови Ощадбанку 0% та попередження →', 'Полные условия Ощадбанка 0% и предупреждения →')}
+                  </a>
+                </div>
+              </div>
+            )}
+
+            {tariffType === 'business' && businessPlan.eligible && (
+              <div className="mt-4 rounded-xl bg-white/10 border border-sky-200/20 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold text-[#fbbf24]">
+                    {tr('Фінансування бізнесу «5–7–9%» (~7% річних · без ліміту 480к)', 'Финансирование бизнеса «5–7–9%» (~7% годовых · без лимита 480к)')}
+                  </span>
+                  <div className="inline-flex rounded-lg bg-[#07213e]/70 border border-sky-200/20 p-0.5">
+                    {([12, 24, 36, 60] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setCreditTermMonths(m)}
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer transition-colors ${
+                          Math.min(60, creditTermMonths) === m
+                            ? 'bg-[#f59e0b] text-[#07213e]'
+                            : 'text-sky-100/80 hover:text-white'
+                        }`}
+                      >
+                        {m}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <div>
+                    <span className="text-sky-100/85">
+                      {tr(`Платіж (${businessPlan.termMonths} міс.):`, `Платёж (${businessPlan.termMonths} мес.):`)}{' '}
+                    </span>
+                    <strong className="font-mono text-white">
+                      ~{formatPlainUah(businessPlan.monthlyPaymentUah)}/{tr('міс', 'мес')}
+                    </strong>
+                  </div>
+                  <div className="font-mono font-extrabold text-emerald-300">
+                    {result.monthlySavingsUah >= businessPlan.monthlyPaymentUah
+                      ? tr('Економія СЕС перекриває кредит 5–7–9%!', 'Экономия СЭС перекрывает кредит 5–7–9%!')
+                      : `${tr('Покриття кредиту економією:', 'Покрытие кредита экономией:')} ${Math.round((result.monthlySavingsUah / Math.max(1, businessPlan.monthlyPaymentUah)) * 100)}%`}
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Matched Recommendations from Catalog */}
             {result.matchedProducts.length > 0 && (
@@ -470,7 +656,14 @@ export function SolarSavingsCalculator({
                     `Тариф: ${result.safeTariffUah.toFixed(2)} грн/кВт·год (${tariffType === 'business' ? 'Бізнес' : 'Дім'})`,
                     `Рекомендована потужність: ${result.recommendedKw} кВт`,
                     `Орієнтовна окупність: ${paybackYearsLabel} (${paybackMonthsLabel})`,
-                  ].join('\n');
+                    tariffType === 'business' && businessPlan.eligible
+                      ? `Програма 5–7–9%: ~${formatPlainUah(businessPlan.monthlyPaymentUah)}/міс (${businessPlan.termMonths} міс., 7%)`
+                      : creditPlan.eligible
+                        ? `Ощадбанк 0% (${creditTermMonths} міс.): ${formatPlainUah(creditPlan.year1MonthlyUah)}/міс${creditPlan.overMaxLimit ? ` (понад ліміт 480к: ${formatPlainUah(creditPlan.overLimitDownPaymentUah)})` : ''}`
+                        : '',
+                  ]
+                    .filter(Boolean)
+                    .join('\n');
                   track({ name: 'cta_click', placement: 'section', scenario: systemMode === 'hybrid' ? 'hybrid' : 'solar' });
                   onOpenCustomRequest(
                     `Розрахунок окупності СЕС ${result.recommendedKw} кВт (${result.safeMonthlyKwh} кВт·год/міс.)`,

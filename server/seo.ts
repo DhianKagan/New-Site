@@ -131,6 +131,12 @@ export function renderRouteSeoHtml(input: RouteSeoInput): string {
     description =
       'Офіс та склад Energo Comfort: м. Одеса, вул. Європейська 93. Телефони +38 (050) 777-71-72, +38 (098) 152-32-61. Графік Пн–Сб 09:00–18:00.';
     canonicalPath = '/contacts';
+  } else if (rawPath === '/credit-terms') {
+    view = 'credit-terms';
+    title = 'Умови розстрочки та кредиту 0% Ощадбанк — Energo Comfort';
+    description =
+      'Держпрограма Ощадбанку на СЕС і ДБЖ 1–10 кВт: до 480 000 ₴ без застави, 0% у 1-й рік до 120 місяців, пакети G/GB/SGB, перелік документів і попередження банку.';
+    canonicalPath = '/credit-terms';
   } else if (rawPath === '/payment-delivery') {
     view = 'payment-delivery';
     title = 'Оплата і доставка — Energo Comfort';

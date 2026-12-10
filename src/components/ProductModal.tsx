@@ -18,6 +18,12 @@ import { buildProductShareUrl, shareOrCopyProductUrl } from '../lib/shareProduct
 import type { Product, ProductReview } from '../types.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { formatUahFromUsd } from '../lib/currency.ts';
+import {
+  calculateOschadbankInstallment,
+  formatPlainUah,
+  OSCHAD_MAX_TERM_MONTHS,
+  usdToUah,
+} from '../lib/installment.ts';
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
 import { COMPANY_INFO } from '../data/siteContent.ts';
 import { track } from '../lib/analytics.ts';
@@ -57,6 +63,7 @@ interface ProductModalProps {
   onToggleWishlist?: (product: Product) => void;
   isCompared?: boolean;
   onToggleCompare?: (product: Product) => void;
+  onNavigateCreditTerms?: () => void;
 }
 
 export function ProductModal({
@@ -73,7 +80,9 @@ export function ProductModal({
   onToggleWishlist,
   isCompared = false,
   onToggleCompare,
+  onNavigateCreditTerms,
 }: ProductModalProps) {
+  const [creditTermMonths, setCreditTermMonths] = useState<number>(OSCHAD_MAX_TERM_MONTHS);
   const isRussian = getActiveLocale() === 'ru';
   const productId = product?.id ?? null;
 
@@ -375,18 +384,108 @@ export function ProductModal({
                 </button>
               </div>
 
-              <div className="flex items-baseline gap-3 mb-3">
+              <div className="mb-3">
                 {product.price > 0 ? (
-                  <>
-                    <span className="font-mono text-2xl font-extrabold text-[#0d1f33] tabular-nums">
-                      {formatUahFromUsd(product.price, usdUahRate)}
-                    </span>
-                    {product.oldPrice > product.price && (
-                      <span className="font-mono text-sm text-slate-400 line-through tabular-nums">
-                        {formatUahFromUsd(product.oldPrice, usdUahRate)}
-                      </span>
-                    )}
-                  </>
+                  (() => {
+                    const priceUah = usdToUah(product.price, usdUahRate);
+                    const credit = priceUah
+                      ? calculateOschadbankInstallment({ priceUah, termMonths: creditTermMonths })
+                      : null;
+                    return (
+                      <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-baseline gap-3">
+                          {credit && credit.eligible ? (
+                            <span className="font-mono text-2xl font-extrabold text-[#0b66b2] tabular-nums">
+                              {tr('Від', 'От')} {credit.year1MonthlyUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
+                            </span>
+                          ) : (
+                            <span className="font-mono text-2xl font-extrabold text-[#0d1f33] tabular-nums">
+                              {formatUahFromUsd(product.price, usdUahRate)}
+                            </span>
+                          )}
+                          {credit && credit.eligible && (
+                            <span className="font-mono text-sm font-bold text-[#0d1f33] tabular-nums">
+                              ({tr('повна ціна:', 'полная цена:')} {formatUahFromUsd(product.price, usdUahRate)})
+                            </span>
+                          )}
+                          {product.oldPrice > product.price && (
+                            <span className="font-mono text-sm text-slate-400 line-through tabular-nums">
+                              {formatUahFromUsd(product.oldPrice, usdUahRate)}
+                            </span>
+                          )}
+                        </div>
+
+                        {credit && credit.eligible && (
+                          <div className="rounded-xl border border-sky-200 bg-[#eff6fc]/90 p-3 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-extrabold text-[#07213e]">
+                                {tr('Держпрограма Ощадбанк · 0% у 1-й рік', 'Госпрограмма Ощадбанк · 0% в 1-й год')}
+                              </span>
+                              <div className="inline-flex rounded-lg border border-sky-200 bg-white p-0.5">
+                                {([12, 36, 60, 120] as const).map((m) => (
+                                  <button
+                                    key={m}
+                                    type="button"
+                                    onClick={() => setCreditTermMonths(m)}
+                                    className={`px-2 py-0.5 rounded text-[10.5px] font-mono font-bold cursor-pointer transition-colors ${
+                                      creditTermMonths === m
+                                        ? 'bg-[#0b66b2] text-white'
+                                        : 'text-[#1c3d5e] hover:text-[#07213e]'
+                                    }`}
+                                  >
+                                    {m} {tr('м', 'м')}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                            <div className="grid grid-cols-3 gap-2 text-[11px] font-mono">
+                              <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-sky-100">
+                                <div className="text-[10px] text-[#1c3d5e] font-sans">{tr('1-й рік (0%)', '1-й год (0%)')}</div>
+                                <div className="font-extrabold text-[#0b66b2] tabular-nums">{formatPlainUah(credit.year1MonthlyUah)}</div>
+                              </div>
+                              <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-sky-100">
+                                <div className="text-[10px] text-[#1c3d5e] font-sans">
+                                  {credit.year2MonthlyUah > 0 ? tr('2-й рік (5%)', '2-й год (5%)') : tr('Комісія 1.5%', 'Комиссия 1.5%')}
+                                </div>
+                                <div className="font-bold text-[#07213e] tabular-nums">
+                                  {credit.year2MonthlyUah > 0
+                                    ? formatPlainUah(credit.year2MonthlyUah)
+                                    : formatPlainUah(credit.oneTimeCommissionUah)}
+                                </div>
+                              </div>
+                              <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-sky-100">
+                                <div className="text-[10px] text-[#1c3d5e] font-sans">
+                                  {credit.overMaxLimit ? tr('Внесок понад 480к', 'Взнос свыше 480к') : tr('Сума кредиту', 'Сумма кредита')}
+                                </div>
+                                <div className="font-bold text-[#07213e] tabular-nums">
+                                  {credit.overMaxLimit
+                                    ? formatPlainUah(credit.overLimitDownPaymentUah)
+                                    : formatPlainUah(credit.creditPrincipalUah)}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-sky-200/70">
+                              <span className="text-[10.5px] text-[#1c3d5e]">
+                                {tr('Без застави · дострокове погашення 0%', 'Без залога · досрочное погашение 0%')}
+                              </span>
+                              <a
+                                href="/credit-terms"
+                                onClick={(e) => {
+                                  if (onNavigateCreditTerms && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                                    e.preventDefault();
+                                    onNavigateCreditTerms();
+                                  }
+                                }}
+                                className="text-[11px] font-extrabold text-[#0b66b2] hover:underline"
+                              >
+                                {tr('Умови розстрочки та попередження →', 'Условия рассрочки и предупреждения →')}
+                              </a>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()
                 ) : (
                   <span className="font-mono text-lg font-bold text-[#1769aa]">{tr('Ціна за запитом', 'Цена по запросу')}</span>
                 )}
@@ -457,7 +556,7 @@ export function ProductModal({
                   }}
                   className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#1769aa] hover:bg-[#12568c] text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
                 >
-                  {tr('Підбір під об’єкт', 'Подбор для объекта')}
+                  {tr('Оформити в розстрочку 0%', 'Оформить в рассрочку 0%')}
                   <ArrowUpRight className="w-4 h-4" />
                 </button>
               </div>

@@ -7,6 +7,7 @@ export type BreadcrumbView =
   | 'services'
   | 'projects'
   | 'contacts'
+  | 'credit-terms'
   | 'payment-delivery'
   | 'offer'
   | 'privacy'
@@ -47,6 +48,7 @@ const VIEW_BREADCRUMB_LABELS: Record<BreadcrumbView, { uk: string; ru: string }>
   services: { uk: 'Послуги монтажу та інжинірингу', ru: 'Монтаж и инженерные услуги' },
   projects: { uk: 'Реалізовані об’єкти', ru: 'Реализованные объекты' },
   contacts: { uk: 'Контакти', ru: 'Контакты' },
+  'credit-terms': { uk: 'Умови розстрочки та кредиту', ru: 'Условия рассрочки и кредита' },
   'payment-delivery': { uk: 'Оплата і доставка', ru: 'Оплата и доставка' },
   offer: { uk: 'Публічна оферта', ru: 'Публичная оферта' },
   privacy: { uk: 'Політика конфіденційності', ru: 'Политика конфиденциальности' },

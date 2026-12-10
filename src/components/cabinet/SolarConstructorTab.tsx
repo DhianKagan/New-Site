@@ -20,8 +20,21 @@ import {
   type ConstructorPresetId,
   type ConstructorSeasonMode,
 } from '../../lib/calculators.ts';
-import { formatUahFromUsd } from '../../lib/currency.ts';
+import { formatUahFromUsd, type ExchangeRateDisplayMeta } from '../../lib/currency.ts';
 import { tr } from '../../lib/i18n.ts';
+import {
+  calculateBusiness579Financing,
+  calculateOschadbankInstallment,
+  formatPlainUah,
+  getProductMonthlyAnchor,
+  OSCHAD_MAX_TERM_MONTHS,
+  OSCHAD_TERM_PRESETS,
+} from '../../lib/installment.ts';
+import {
+  ENGINEER_INVERTER_SINGLE_PHASE_LIMIT_W,
+  ENGINEER_THREE_PHASE_PER_PHASE_LIMIT_W,
+  INVERTER_IDLE_WH_PER_HOUR,
+} from '../../lib/engineerLoads.ts';
 import { SmartImage } from '../SmartImage.tsx';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
@@ -31,6 +44,7 @@ import { Input } from '../ui/input.tsx';
 interface SolarConstructorTabProps {
   products: Product[];
   usdUahRate: number | null;
+  rateMeta?: ExchangeRateDisplayMeta;
   onAddToCart: (product: Product) => void;
   onOpenLeadModal: (topic: string, estimatedTotalUsd?: number, notes?: string) => void;
 }
@@ -50,15 +64,15 @@ interface LoadItem {
 }
 
 const DEFAULT_LOADS: LoadItem[] = [
-  { id: 'fridge', nameUk: 'Холодильник інверторний', nameRu: 'Холодильник инверторный', watts: 140, surgeMult: 3.0, qty: 1, hoursPerDay: 8, critical: true },
-  { id: 'boiler_gas', nameUk: 'Газовий котел + насоси', nameRu: 'Газовый котёл + насосы', watts: 130, surgeMult: 1.5, qty: 1, hoursPerDay: 10, critical: true },
-  { id: 'it_lights', nameUk: 'Wi-Fi, ноутбуки, LED-освітлення', nameRu: 'Wi-Fi, ноутбуки, LED-освещение', watts: 220, surgeMult: 1.1, qty: 1, hoursPerDay: 8, critical: true },
-  { id: 'pump', nameUk: 'Скважинний / водяний насос', nameRu: 'Скважинный / водяной насос', watts: 1100, surgeMult: 2.8, qty: 0, hoursPerDay: 1.5, critical: false },
-  { id: 'ac', nameUk: 'Кондиціонер інверторний', nameRu: 'Кондиционер инверторный', watts: 1200, surgeMult: 1.4, qty: 0, hoursPerDay: 5, critical: false },
-  { id: 'kettle', nameUk: 'Електрочайник / кавомашина', nameRu: 'Электрочайник / кофемашина', watts: 2000, surgeMult: 1.0, qty: 1, hoursPerDay: 0.4, critical: false },
-  { id: 'water_heater', nameUk: 'Бойлер електричний', nameRu: 'Бойлер электрический', watts: 1800, surgeMult: 1.0, qty: 0, hoursPerDay: 2.5, critical: false },
-  { id: 'washer', nameUk: 'Пральна машина', nameRu: 'Стиральная машина', watts: 2100, surgeMult: 1.3, qty: 0, hoursPerDay: 1.0, critical: false },
-  { id: 'stove', nameUk: 'Індукційна плита / духова шафа', nameRu: 'Индукционная плита / духовка', watts: 3200, surgeMult: 1.0, qty: 0, hoursPerDay: 1.0, critical: false },
+  { id: 'fridge', nameUk: 'Холодильник (середній цикл)', nameRu: 'Холодильник (средний цикл)', watts: 100, surgeMult: 4.0, qty: 1, hoursPerDay: 9, critical: true },
+  { id: 'boiler_gas', nameUk: 'Газовий котел (плата + насос)', nameRu: 'Газовый котёл (плата + насос)', watts: 85, surgeMult: 2.9, qty: 1, hoursPerDay: 10, critical: true },
+  { id: 'it_lights', nameUk: 'Wi-Fi, ONU, ноутбук, LED-освітлення', nameRu: 'Wi-Fi, ONU, ноутбук, LED-освещение', watts: 120, surgeMult: 1.2, qty: 1, hoursPerDay: 8, critical: true },
+  { id: 'pump', nameUk: 'Насос свердловини / водопостачання', nameRu: 'Насос скважины / водоснабжения', watts: 800, surgeMult: 2.5, qty: 0, hoursPerDay: 1.5, critical: false },
+  { id: 'ac', nameUk: 'Кондиціонер інверторний (9–12 BTU)', nameRu: 'Кондиционер инверторный (9–12 BTU)', watts: 500, surgeMult: 2.4, qty: 0, hoursPerDay: 5, critical: false },
+  { id: 'kettle', nameUk: 'Електрочайник (3–4 хв/цикл)', nameRu: 'Электрочайник (3–4 мин/цикл)', watts: 2000, surgeMult: 1.0, qty: 1, hoursPerDay: 0.25, critical: false },
+  { id: 'water_heater', nameUk: 'Бойлер електричний (50–80 л)', nameRu: 'Бойлер электрический (50–80 л)', watts: 1800, surgeMult: 1.0, qty: 0, hoursPerDay: 1.5, critical: false },
+  { id: 'washer', nameUk: 'Пральна машина (~775 Вт·год/прання)', nameRu: 'Стиральная машина (~775 Вт·ч/стирка)', watts: 1800, surgeMult: 1.2, qty: 0, hoursPerDay: 0.5, critical: false },
+  { id: 'stove', nameUk: 'Індукційна конфорка / духова шафа', nameRu: 'Индукционная конфорка / духовка', watts: 2000, surgeMult: 1.0, qty: 0, hoursPerDay: 0.5, critical: false },
   { id: 'ev_charger', nameUk: 'Зарядка електромобіля / верстат', nameRu: 'Зарядка электромобиля / станок', watts: 7000, surgeMult: 1.1, qty: 0, hoursPerDay: 2.0, critical: false },
 ];
 
@@ -164,6 +178,7 @@ const PRESET_CONFIGS: Record<
 export function SolarConstructorTab({
   products,
   usdUahRate,
+  rateMeta,
   onAddToCart,
   onOpenLeadModal,
 }: SolarConstructorTabProps) {
@@ -187,6 +202,7 @@ export function SolarConstructorTab({
   const [customWatts, setCustomWatts] = useState('500');
   const [customHours, setCustomHours] = useState('3');
   const [addedProductId, setAddedProductId] = useState<string | null>(null);
+  const [creditTermMonths, setCreditTermMonths] = useState<number>(OSCHAD_MAX_TERM_MONTHS);
 
   function applyPreset(nextPreset: ObjectPresetId) {
     const cfg = PRESET_CONFIGS[nextPreset];
@@ -277,6 +293,32 @@ export function SolarConstructorTab({
     [baseCalc, matchedEquipment.panelsCount, matchedEquipment.roofAreaM2],
   );
 
+  const isBusinessPreset = preset === 'business' || preset === 'factory';
+  const effectiveRate = usdUahRate && usdUahRate > 0 ? usdUahRate : 42;
+  const estimatedEquipmentUah =
+    matchedEquipment.estimatedEquipmentUsd > 0
+      ? Math.round(matchedEquipment.estimatedEquipmentUsd * effectiveRate)
+      : 0;
+
+  const creditPlan = useMemo(
+    () =>
+      calculateOschadbankInstallment({
+        priceUah: estimatedEquipmentUah,
+        termMonths: creditTermMonths,
+      }),
+    [estimatedEquipmentUah, creditTermMonths],
+  );
+
+  const businessPlan = useMemo(
+    () =>
+      calculateBusiness579Financing({
+        priceUah: estimatedEquipmentUah,
+        termMonths: Math.min(60, Math.max(12, creditTermMonths)),
+        annualRatePct: 7,
+      }),
+    [estimatedEquipmentUah, creditTermMonths],
+  );
+
   const estimatedPaybackMonths =
     solarKw > 0 && calc.monthlySavingsUah > 0 && matchedEquipment.estimatedEquipmentUsd > 0 && usdUahRate
       ? Math.max(1, Math.round((matchedEquipment.estimatedEquipmentUsd * usdUahRate) / calc.monthlySavingsUah))
@@ -291,6 +333,11 @@ export function SolarConstructorTab({
       `${tr('Об’єкт', 'Объект')}: ${tr(PRESET_CONFIGS[preset].uk, PRESET_CONFIGS[preset].ru)} (${phases} ${tr('ф', 'ф')})`,
       `${tr('Навантаження', 'Нагрузка')}: ${calc.workingKw} кВт (${tr('пік', 'пик')} ${calc.peakSurgeKw} кВт), ${calc.dailyConsumptionKwh} кВт·год/добу`,
       `${tr('Рекомендовано', 'Рекомендовано')}: ${tr('інвертор', 'инвертор')} ${calc.recommendedInverterKw} кВт, АКБ ${calc.recommendedBatteryKwh} кВт·год (${autonomyHours} год), СЕС ${solarKw} кВт (${calc.panelsCount} × ${matchedEquipment.panelWatts} Вт)`,
+      isBusinessPreset && businessPlan.eligible
+        ? `${tr('Програма 5–7–9%', 'Программа 5–7–9%')}: ${businessPlan.termMonths} міс., платіж ~${formatPlainUah(businessPlan.monthlyPaymentUah)}/міс`
+        : creditPlan.eligible
+          ? `${tr('Розстрочка Ощадбанк 0%', 'Рассрочка Ощадбанк 0%')}: ${creditTermMonths} міс., платіж ${formatPlainUah(creditPlan.year1MonthlyUah)}/міс${creditPlan.overMaxLimit ? `, внесок понад 480к: ${formatPlainUah(creditPlan.overLimitDownPaymentUah)}` : ''}`
+          : '',
       estimatedPaybackMonths
         ? `${tr('Окупність обладнання', 'Окупаемость оборудования')}: ~${estimatedPaybackMonths} ${tr('міс.', 'мес.')}`
         : '',
@@ -300,10 +347,15 @@ export function SolarConstructorTab({
       .join('\n');
 
     onOpenLeadModal(
-      tr(
-        `Конструктор кабінету: ${calc.recommendedInverterKw} кВт + АКБ ${calc.recommendedBatteryKwh} кВт·год`,
-        `Конструктор кабинета: ${calc.recommendedInverterKw} кВт + АКБ ${calc.recommendedBatteryKwh} кВт·ч`,
-      ),
+      isBusinessPreset
+        ? tr(
+            `Конструктор Б2Б (5–7–9%): ${calc.recommendedInverterKw} кВт + АКБ ${calc.recommendedBatteryKwh} кВт·год`,
+            `Конструктор Б2Б (5–7–9%): ${calc.recommendedInverterKw} кВт + АКБ ${calc.recommendedBatteryKwh} кВт·ч`,
+          )
+        : tr(
+            `Конструктор кабінету (0%): ${calc.recommendedInverterKw} кВт + АКБ ${calc.recommendedBatteryKwh} кВт·год`,
+            `Конструктор кабинета (0%): ${calc.recommendedInverterKw} кВт + АКБ ${calc.recommendedBatteryKwh} кВт·ч`,
+          ),
       matchedEquipment.estimatedEquipmentUsd || undefined,
       notes,
     );
@@ -714,6 +766,107 @@ export function SolarConstructorTab({
                 <span>23:00</span>
               </div>
             </div>
+
+            {/* Engineer Idle Drain & Phase Rule Strip */}
+            <div className="rounded-xl bg-white/8 border border-white/10 p-3 text-[11px] text-sky-100 space-y-1">
+              <div>
+                • {tr('Власне споживання інвертора вже враховано:', 'Собственное потребление инвертора учтено:')}{' '}
+                <strong className="font-mono text-white">+{INVERTER_IDLE_WH_PER_HOUR[phases]} {tr('Вт·год/год', 'Вт·ч/ч')}</strong> ({phases}Ф)
+              </div>
+              {phases === 3 ? (
+                <div className="text-amber-200">
+                  • {tr(
+                    `Трифазне навантаження: тримайте споживання до ${(ENGINEER_THREE_PHASE_PER_PHASE_LIMIT_W / 1000).toFixed(1)} кВт на фазу (баланс для 10 кВт 3Ф).`,
+                    `Трёхфазная нагрузка: держите потребление до ${(ENGINEER_THREE_PHASE_PER_PHASE_LIMIT_W / 1000).toFixed(1)} кВт на фазу (баланс для 10 кВт 3Ф).`,
+                  )}
+                </div>
+              ) : (
+                calc.workingKw * 1000 > ENGINEER_INVERTER_SINGLE_PHASE_LIMIT_W && (
+                  <div className="text-amber-200">
+                    • {tr(
+                      `Робоче навантаження вище 5.5 кВт — інженер перевірить доцільність переходу на 3Ф.`,
+                      `Рабочая нагрузка выше 5.5 кВт — инженер проверит целесообразность перехода на 3Ф.`,
+                    )}
+                  </div>
+                )
+              )}
+            </div>
+
+            {/* Oschadbank 0% (Home) vs Business 5-7-9% Credit Calculator inside Constructor */}
+            {!isBusinessPreset && creditPlan.eligible && (
+              <div className="rounded-xl bg-white/10 border border-amber-300/35 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[10.5px] font-bold uppercase tracking-wide text-[#fbbf24]">
+                      {tr('Держрозстрочка Ощадбанк 0% (1-й рік)', 'Госрассрочка Ощадбанк 0% (1-й год)')}
+                    </div>
+                    <div className="font-mono text-lg font-extrabold text-white tabular-nums">
+                      {tr('Від', 'От')} {formatPlainUah(creditPlan.year1MonthlyUah)}/{tr('міс', 'мес')}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {OSCHAD_TERM_PRESETS.map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setCreditTermMonths(m)}
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer transition-colors ${
+                          creditTermMonths === m
+                            ? 'bg-[#f59e0b] text-[#0d1f33]'
+                            : 'bg-white/10 text-sky-100 hover:bg-white/20'
+                        }`}
+                      >
+                        {m} {tr('м', 'м')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="text-[10.5px] text-sky-100/90 flex flex-wrap gap-x-4 gap-y-1 font-mono">
+                  <span>{tr('Тіло кредиту:', 'Тело кредита:')} {formatPlainUah(creditPlan.creditPrincipalUah)}</span>
+                  <span>{tr('Комісія 1.5%:', 'Комиссия 1.5%:')} {formatPlainUah(creditPlan.oneTimeCommissionUah)}</span>
+                  {creditPlan.overMaxLimit && (
+                    <span className="text-[#fbbf24]">
+                      {tr('Внесок понад 480к:', 'Взнос свыше 480к:')} {formatPlainUah(creditPlan.overLimitDownPaymentUah)}
+                    </span>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {isBusinessPreset && businessPlan.eligible && (
+              <div className="rounded-xl bg-white/10 border border-amber-300/35 p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div className="text-[10.5px] font-bold uppercase tracking-wide text-[#fbbf24]">
+                      {tr('Бізнес-кредит «5–7–9%» (без ліміту 480к)', 'Бизнес-кредит «5–7–9%» (без лимита 480к)')}
+                    </div>
+                    <div className="font-mono text-lg font-extrabold text-white tabular-nums">
+                      ~{formatPlainUah(businessPlan.monthlyPaymentUah)}/{tr('міс', 'мес')}
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap gap-1">
+                    {([12, 24, 36, 60] as const).map((m) => (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => setCreditTermMonths(m)}
+                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer transition-colors ${
+                          Math.min(60, creditTermMonths) === m
+                            ? 'bg-[#f59e0b] text-[#0d1f33]'
+                            : 'bg-white/10 text-sky-100 hover:bg-white/20'
+                        }`}
+                      >
+                        {m} {tr('м', 'м')}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="text-[10.5px] text-sky-100/90 flex flex-wrap gap-x-4 gap-y-1 font-mono">
+                  <span>{tr('Тіло кредиту:', 'Тело кредита:')} {formatPlainUah(businessPlan.creditPrincipalUah)}</span>
+                  <span>{tr('Ставка:', 'Ставка:')} ~7% / рік</span>
+                </div>
+              </div>
+            )}
           </Card>
 
           {/* Matching Catalog Equipment */}
@@ -723,9 +876,28 @@ export function SolarConstructorTab({
                 {tr('Підбір зі складу під ваш розрахунок', 'Подбор со склада под ваш расчёт')}
               </h3>
               {matchedEquipment.estimatedEquipmentUsd > 0 && (
-                <span className="font-mono text-xs font-extrabold text-[#169374]">
-                  ≈ {formatUahFromUsd(matchedEquipment.estimatedEquipmentUsd, usdUahRate)}
-                </span>
+                <div className="text-right">
+                  {!isBusinessPreset && creditPlan.eligible && (
+                    <div className="font-mono text-xs font-extrabold text-[#0b66b2] tabular-nums">
+                      {tr('Від', 'От')} {formatPlainUah(creditPlan.year1MonthlyUah)}/{tr('міс', 'мес')}
+                    </div>
+                  )}
+                  {isBusinessPreset && businessPlan.eligible && (
+                    <div className="font-mono text-xs font-extrabold text-[#0b66b2] tabular-nums">
+                      5–7–9%: ~{formatPlainUah(businessPlan.monthlyPaymentUah)}/{tr('міс', 'мес')}
+                    </div>
+                  )}
+                  <span className="font-mono text-[11px] font-bold text-[#169374]">
+                    ≈ {formatUahFromUsd(matchedEquipment.estimatedEquipmentUsd, usdUahRate)}
+                  </span>
+                  <div className="text-[10px] font-mono text-slate-500 mt-0.5">
+                    {rateMeta?.source === 'nbu' && rateMeta.nbuRate
+                      ? `${tr('Курс НБУ:', 'Курс НБУ:')} ${rateMeta.nbuRate.toFixed(2)} ₴/$`
+                      : rateMeta?.source === 'company' && usdUahRate
+                        ? `${tr('Курс компанії:', 'Курс компании:')} ${usdUahRate.toFixed(2)} ₴/$`
+                        : `${tr('Резервний курс:', 'Резервный курс:')} ${effectiveRate.toFixed(2)} ₴/$`}
+                  </div>
+                </div>
               )}
             </div>
 
@@ -751,6 +923,7 @@ export function SolarConstructorTab({
                 .filter((x): x is { role: string; product: Product; qtyLabel: string } => Boolean(x))
                 .map(({ role, product, qtyLabel }) => {
                   const isAdded = addedProductId === product.id;
+                  const monthlyAnchor = getProductMonthlyAnchor(product.price, usdUahRate, OSCHAD_MAX_TERM_MONTHS);
                   return (
                     <div
                       key={product.id}
@@ -767,8 +940,18 @@ export function SolarConstructorTab({
                             {role} <span className="font-mono text-slate-500">{qtyLabel}</span>
                           </div>
                           <div className="font-bold text-[#0d1f33] truncate">{product.title}</div>
-                          <div className="text-[11px] font-mono text-slate-600">
-                            {formatUahFromUsd(product.price, usdUahRate)} / шт
+                          <div className="text-[11px] font-mono text-slate-600 tabular-nums">
+                            {monthlyAnchor.eligibleForInstallment && monthlyAnchor.monthlyUah ? (
+                              <>
+                                <span className="font-extrabold text-[#0b66b2]">
+                                  {tr('Від', 'От')} {formatPlainUah(monthlyAnchor.monthlyUah)}/{tr('міс', 'мес')}
+                                </span>
+                                {' · '}
+                                <span>{formatUahFromUsd(product.price, usdUahRate)} / шт</span>
+                              </>
+                            ) : (
+                              <span>{formatUahFromUsd(product.price, usdUahRate)} / шт</span>
+                            )}
                           </div>
                         </div>
                       </div>

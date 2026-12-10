@@ -19,7 +19,7 @@ import {
   User,
 } from 'lucide-react';
 import type { CustomerProfile, Deal, DealStage, Product } from '../types.ts';
-import { formatUahFromUsd } from '../lib/currency.ts';
+import { formatUahFromUsd, type ExchangeRateDisplayMeta } from '../lib/currency.ts';
 import { formatUaPhone, isValidUaPhone } from '../lib/leadForm.ts';
 import { tr } from '../lib/i18n.ts';
 import { resolveWishlistProducts } from '../lib/wishlist.ts';
@@ -43,6 +43,7 @@ interface ClientCabinetViewProps {
   initialCustomer: CustomerProfile | null;
   products: Product[];
   usdUahRate: number | null;
+  rateMeta?: ExchangeRateDisplayMeta;
   wishlistIds?: string[];
   requestedTab?: { tab: CabinetTab; nonce: number } | null;
   onCustomerUpdated: (customer: CustomerProfile) => void;
@@ -77,6 +78,7 @@ export function ClientCabinetView({
   initialCustomer,
   products,
   usdUahRate,
+  rateMeta,
   wishlistIds = [],
   requestedTab = null,
   onCustomerUpdated,
@@ -440,6 +442,7 @@ export function ClientCabinetView({
           <SolarConstructorTab
             products={products}
             usdUahRate={usdUahRate}
+            rateMeta={rateMeta}
             onAddToCart={onAddToCart}
             onOpenLeadModal={onOpenLeadModal}
           />

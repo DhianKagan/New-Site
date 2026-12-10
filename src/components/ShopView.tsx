@@ -8,7 +8,8 @@ import { ShopEmptyState } from './ShopEmptyState.tsx';
 import { SmartImage } from './SmartImage.tsx';
 import { SolarSavingsCalculator } from './SolarSavingsCalculator.tsx';
 import { VideoBackground } from './VideoBackground.tsx';
-import { formatUahFromUsd } from '../lib/currency.ts';
+import { formatUahFromUsd, type ExchangeRateDisplayMeta } from '../lib/currency.ts';
+import { getProductMonthlyAnchor } from '../lib/installment.ts';
 import { tr } from '../lib/i18n.ts';
 import {
   computeEquipmentTypeCounts,
@@ -51,8 +52,10 @@ interface ShopViewProps {
   onRequestQuote: (product: Product) => void;
   onCalculatePayback?: (product: Product) => void;
   onOpenCustomRequest?: (topic: string, notes?: string) => void;
+  onNavigateCreditTerms?: () => void;
   onBackHome?: () => void;
   usdUahRate: number | null;
+  rateMeta?: ExchangeRateDisplayMeta;
   isLoading?: boolean;
 }
 
@@ -84,7 +87,9 @@ export function ShopView({
   onRequestQuote,
   onCalculatePayback,
   onOpenCustomRequest,
+  onNavigateCreditTerms,
   usdUahRate,
+  rateMeta,
   isLoading = false,
 }: ShopViewProps) {
   const [cat, setCat] = useState<ProductCategory | 'all'>(initialCategory);
@@ -467,20 +472,35 @@ export function ShopView({
             </p>
           </div>
 
-          <a
-            href="#solar-savings-calculator"
-            onClick={handleQuickOpenSavingsCalculator}
-            aria-expanded={savingsCalcOpen}
-            aria-controls="solar-savings-calculator"
-            className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 self-start md:self-auto transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2] ${
-              savingsCalcOpen
-                ? 'bg-[#0b66b2] border-[#0b66b2] text-white shadow-sm'
-                : 'bg-white/90 hover:bg-white border-sky-300/80 text-[#0b66b2] shadow-xs'
-            }`}
-          >
-            <Calculator className="w-4 h-4 shrink-0" />
-            <span>{tr('Калькулятор окупності (кВт·год)', 'Калькулятор окупаемости (кВт·ч)')}</span>
-          </a>
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0 self-start md:self-auto">
+            <a
+              href="/credit-terms"
+              onClick={(e) => {
+                if (onNavigateCreditTerms && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                  e.preventDefault();
+                  onNavigateCreditTerms();
+                }
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-amber-300 bg-amber-50/95 hover:bg-amber-100 text-xs sm:text-sm font-extrabold text-amber-950 whitespace-nowrap transition-colors"
+            >
+              <span>{tr('Умови розстрочки 0%', 'Условия рассрочки 0%')}</span>
+            </a>
+
+            <a
+              href="#solar-savings-calculator"
+              onClick={handleQuickOpenSavingsCalculator}
+              aria-expanded={savingsCalcOpen}
+              aria-controls="solar-savings-calculator"
+              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border text-xs sm:text-sm font-extrabold whitespace-nowrap shrink-0 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2] ${
+                savingsCalcOpen
+                  ? 'bg-[#0b66b2] border-[#0b66b2] text-white shadow-sm'
+                  : 'bg-white/90 hover:bg-white border-sky-300/80 text-[#0b66b2] shadow-xs'
+              }`}
+            >
+              <Calculator className="w-4 h-4 shrink-0" />
+              <span>{tr('Калькулятор окупності (кВт·год)', 'Калькулятор окупаемости (кВт·ч)')}</span>
+            </a>
+          </div>
         </div>
       </section>
 
@@ -493,12 +513,14 @@ export function ShopView({
             <SolarSavingsCalculator
               products={products}
               usdUahRate={usdUahRate}
+              rateMeta={rateMeta}
               onSelectProduct={onSelectProduct}
               onNavigateCategory={(nextCat) => {
                 handleCategoryChange(nextCat);
                 setSavingsCalcOpen(false);
               }}
               onOpenCustomRequest={onOpenCustomRequest}
+              onNavigateCreditTerms={onNavigateCreditTerms}
               onClose={() => setSavingsCalcOpen(false)}
             />
           )}
@@ -641,9 +663,12 @@ export function ShopView({
                       <div className="max-h-[340px] overflow-y-auto divide-y divide-sky-100">
                         {suggestions.map((item, idx) => {
                           const isActive = idx === activeSuggestionIndex;
+                          const installment = getProductMonthlyAnchor(item.price, usdUahRate);
                           const displayPrice =
                             item.price > 0
-                              ? formatUahFromUsd(item.price, usdUahRate)
+                              ? installment.eligibleForInstallment && installment.monthlyUah
+                                ? `${tr('Від', 'От')} ${installment.monthlyUah.toLocaleString('uk-UA')} ₴/${tr('міс', 'мес')}`
+                                : formatUahFromUsd(item.price, usdUahRate)
                               : tr('За запитом', 'По запросу');
 
                           return (
@@ -692,12 +717,12 @@ export function ShopView({
                                 </div>
                               </div>
                               <div className="shrink-0 text-right">
-                                <div className="text-xs font-extrabold text-[#07213e] tabular-nums whitespace-nowrap">
+                                <div className="text-xs font-extrabold text-[#0b66b2] tabular-nums whitespace-nowrap">
                                   {displayPrice}
                                 </div>
                                 {item.price > 0 && (
                                   <div className="font-mono text-[10px] text-[#1c3d5e]/75 tabular-nums whitespace-nowrap">
-                                    ${item.price.toLocaleString('uk-UA')}
+                                    {formatUahFromUsd(item.price, usdUahRate)}
                                   </div>
                                 )}
                               </div>
@@ -1298,6 +1323,7 @@ export function ShopView({
                         onAddToCart={onAddToCart}
                         onRequestQuote={onRequestQuote}
                         onCalculatePayback={onCalculatePayback}
+                        onNavigateCreditTerms={onNavigateCreditTerms}
                         usdUahRate={usdUahRate}
                         className={
                           isEntering

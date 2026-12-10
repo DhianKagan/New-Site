@@ -12,6 +12,18 @@ export const ODESA_SEASONAL_YIELD_PER_KW = {
   winter: 1.5,
 } as const;
 
+// Seasonal weighting normalized to ODESA_ANNUAL_YIELD_PER_KW (3 summer, 6 spring/autumn, 3 winter months)
+const SEASON_WEIGHT_SUM =
+  ODESA_SEASONAL_YIELD_PER_KW.summer * 3 +
+  ODESA_SEASONAL_YIELD_PER_KW.spring_autumn * 6 +
+  ODESA_SEASONAL_YIELD_PER_KW.winter * 3;
+
+export const ODESA_SEASON_ANNUAL_SHARE = {
+  summer: (ODESA_SEASONAL_YIELD_PER_KW.summer * 3) / SEASON_WEIGHT_SUM,
+  springAutumn: (ODESA_SEASONAL_YIELD_PER_KW.spring_autumn * 6) / SEASON_WEIGHT_SUM,
+  winter: (ODESA_SEASONAL_YIELD_PER_KW.winter * 3) / SEASON_WEIGHT_SUM,
+} as const;
+
 export const DEFAULT_RESIDENTIAL_TARIFF_UAH = 4.32;
 export const DEFAULT_BUSINESS_TARIFF_UAH = 9.6;
 
@@ -31,6 +43,18 @@ export interface PaybackCalculatorInput {
   products: Product[];
 }
 
+export interface SeasonalSolarEstimate {
+  monthlyGenKwh: number;
+  monthlySavingsUah: number;
+  coveragePct: number;
+}
+
+export interface SeasonalSolarBreakdown {
+  summer: SeasonalSolarEstimate;
+  springAutumn: SeasonalSolarEstimate;
+  winter: SeasonalSolarEstimate;
+}
+
 export interface PaybackCalculatorResult {
   safeMonthlyKwh: number;
   safeTariffUah: number;
@@ -43,6 +67,7 @@ export interface PaybackCalculatorResult {
   monthlySavingsUah: number;
   coveragePct: number;
   directSelfPct: number;
+  seasonalBreakdown: SeasonalSolarBreakdown;
   matchedProducts: Product[];
   primaryKit: Product | null;
   usedCatalogKitPrice: boolean;
@@ -127,6 +152,39 @@ export function computeEffectiveAnnualSolarOffset(params: {
   };
 }
 
+export function computeSeasonalSolarBreakdown(params: {
+  monthlyConsumptionKwh: number;
+  annualGenKwh: number;
+  tariffUah: number;
+  hasBattery: boolean;
+  isBusiness: boolean;
+}): SeasonalSolarBreakdown {
+  const calcSeason = (monthsCount: number, share: number): SeasonalSolarEstimate => {
+    if (params.annualGenKwh <= 0) {
+      return { monthlyGenKwh: 0, monthlySavingsUah: 0, coveragePct: 0 };
+    }
+    const monthlyGenKwh = Math.round((params.annualGenKwh * share) / monthsCount);
+    const { effectiveOffsetKwh } = computeEffectiveAnnualSolarOffset({
+      annualConsumptionKwh: params.monthlyConsumptionKwh,
+      annualGenKwh: monthlyGenKwh,
+      hasBattery: params.hasBattery,
+      isBusiness: params.isBusiness,
+    });
+    const monthlySavingsUah = Math.round(effectiveOffsetKwh * params.tariffUah);
+    const coveragePct = Math.min(
+      100,
+      Math.round((effectiveOffsetKwh / Math.max(params.monthlyConsumptionKwh, 1)) * 100),
+    );
+    return { monthlyGenKwh, monthlySavingsUah, coveragePct };
+  };
+
+  return {
+    summer: calcSeason(3, ODESA_SEASON_ANNUAL_SHARE.summer),
+    springAutumn: calcSeason(6, ODESA_SEASON_ANNUAL_SHARE.springAutumn),
+    winter: calcSeason(3, ODESA_SEASON_ANNUAL_SHARE.winter),
+  };
+}
+
 export function calculateSolarPayback(input: PaybackCalculatorInput): PaybackCalculatorResult {
   const safeMonthlyKwh = Number.isFinite(input.monthlyKwh)
     ? Math.max(50, Math.min(50000, input.monthlyKwh))
@@ -159,6 +217,13 @@ export function calculateSolarPayback(input: PaybackCalculatorInput): PaybackCal
     100,
     Math.round((effectiveOffsetKwh / Math.max(annualConsumptionKwh, 1)) * 100),
   );
+  const seasonalBreakdown = computeSeasonalSolarBreakdown({
+    monthlyConsumptionKwh: safeMonthlyKwh,
+    annualGenKwh: estimatedAnnualGenKwh,
+    tariffUah: safeTariffUah,
+    hasBattery,
+    isBusiness,
+  });
 
   const matchedProducts = [...input.products]
     .filter(
@@ -245,6 +310,7 @@ export function calculateSolarPayback(input: PaybackCalculatorInput): PaybackCal
     monthlySavingsUah,
     coveragePct,
     directSelfPct: Math.round(directSelfRatio * 100),
+    seasonalBreakdown,
     matchedProducts,
     primaryKit,
     usedCatalogKitPrice,
@@ -258,9 +324,11 @@ export function calculateSolarPayback(input: PaybackCalculatorInput): PaybackCal
 export type ProductPaybackCapexBasis =
   | 'kit_price'
   | 'kit_plus_panels'
+  | 'kit_backup_only'
   | 'turnkey_station'
   | 'panel_array'
-  | 'battery_station';
+  | 'battery_station'
+  | 'battery_backup_only';
 
 export interface ProductPaybackInput {
   product: Product;
@@ -268,6 +336,7 @@ export interface ProductPaybackInput {
   tariffType: PaybackTariffType;
   tariffUah: number;
   usdUahRate: number | null;
+  includeSolarPanels?: boolean;
 }
 
 export interface ProductPaybackResult {
@@ -276,6 +345,7 @@ export interface ProductPaybackResult {
   annualConsumptionKwh: number;
   systemKw: number;
   systemMode: PaybackSystemMode;
+  hasSolarPanels: boolean;
   estimatedAnnualGenKwh: number;
   directConsumedKwh: number;
   effectiveOffsetKwh: number;
@@ -283,6 +353,7 @@ export interface ProductPaybackResult {
   monthlySavingsUah: number;
   coveragePct: number;
   directSelfPct: number;
+  seasonalBreakdown: SeasonalSolarBreakdown;
   capexUsd: number;
   solarFieldAddonUsd: number;
   capexBasis: ProductPaybackCapexBasis;
@@ -297,6 +368,9 @@ export function getDefaultConsumptionForProduct(product: Product): {
   tariffUah: number;
 } {
   const kw = extractProductPowerKw(product);
+  if (kw !== null && kw >= 80) {
+    return { monthlyKwh: 10000, tariffType: 'business', tariffUah: DEFAULT_BUSINESS_TARIFF_UAH };
+  }
   if (kw !== null && kw > 25) {
     return { monthlyKwh: 5000, tariffType: 'business', tariffUah: DEFAULT_BUSINESS_TARIFF_UAH };
   }
@@ -323,13 +397,16 @@ export function calculateProductPayback(input: ProductPaybackInput): ProductPayb
 
   let systemKw = extractedKw ?? 6;
   let systemMode: PaybackSystemMode = 'hybrid';
+  let hasSolarPanels = true;
   let capexUsd = 0;
   let solarFieldAddonUsd = 0;
   let capexBasis: ProductPaybackCapexBasis = 'turnkey_station';
+  const includeSolarPanels = input.includeSolarPanels !== false;
 
   if (isFullSolarKit(product)) {
     systemKw = extractedKw ?? 6;
     systemMode = 'hybrid';
+    hasSolarPanels = true;
     capexUsd =
       product.price > 0
         ? product.price
@@ -338,15 +415,24 @@ export function calculateProductPayback(input: ProductPaybackInput): ProductPayb
   } else if (product.isKit || product.cat === 'kits') {
     systemKw = extractedKw ?? 6;
     systemMode = 'hybrid';
-    solarFieldAddonUsd = Math.round(systemKw * 260);
-    capexUsd =
-      product.price > 0
-        ? product.price + solarFieldAddonUsd
-        : Math.round(systemKw * getTurnkeyCapexPerKwUsd(systemKw, 'hybrid'));
-    capexBasis = 'kit_plus_panels';
+    if (includeSolarPanels) {
+      hasSolarPanels = true;
+      solarFieldAddonUsd = Math.round(systemKw * 260);
+      capexUsd =
+        product.price > 0
+          ? product.price + solarFieldAddonUsd
+          : Math.round(systemKw * getTurnkeyCapexPerKwUsd(systemKw, 'hybrid'));
+      capexBasis = 'kit_plus_panels';
+    } else {
+      hasSolarPanels = false;
+      solarFieldAddonUsd = 0;
+      capexUsd = product.price > 0 ? product.price : Math.round(systemKw * 430);
+      capexBasis = 'kit_backup_only';
+    }
   } else if (product.cat === 'inverters') {
     systemKw = extractedKw ?? 8;
     systemMode = isOnGridInverter(product) ? 'ongrid' : 'hybrid';
+    hasSolarPanels = true;
     const turnkeyUsd = Math.round(systemKw * getTurnkeyCapexPerKwUsd(systemKw, systemMode));
     capexUsd = Math.max(turnkeyUsd, product.price > 0 ? product.price : 0);
     capexBasis = 'turnkey_station';
@@ -354,8 +440,16 @@ export function calculateProductPayback(input: ProductPaybackInput): ProductPayb
     const kwh = parseBatteryKwh(product);
     systemKw = kwh > 15 ? 15 : kwh > 7 ? 10 : 6;
     systemMode = 'hybrid';
-    capexUsd = Math.round(systemKw * getTurnkeyCapexPerKwUsd(systemKw, 'hybrid'));
-    capexBasis = 'battery_station';
+    if (includeSolarPanels) {
+      hasSolarPanels = true;
+      capexUsd = Math.round(systemKw * getTurnkeyCapexPerKwUsd(systemKw, 'hybrid'));
+      capexBasis = 'battery_station';
+    } else {
+      hasSolarPanels = false;
+      capexUsd =
+        product.price > 0 ? product.price : Math.round(kwh * LIFEPO4_BENCHMARK_USD_PER_KWH);
+      capexBasis = 'battery_backup_only';
+    }
   } else {
     const rawRequiredKw = annualConsumptionKwh / ODESA_ANNUAL_YIELD_PER_KW;
     systemKw = PAYBACK_POWER_TIERS.reduce(
@@ -363,27 +457,37 @@ export function calculateProductPayback(input: ProductPaybackInput): ProductPayb
       PAYBACK_POWER_TIERS[0],
     );
     systemMode = 'hybrid';
+    hasSolarPanels = true;
     capexUsd = Math.round(systemKw * getTurnkeyCapexPerKwUsd(systemKw, 'hybrid'));
     capexBasis = 'panel_array';
   }
 
-  const estimatedAnnualGenKwh = Math.round(systemKw * ODESA_ANNUAL_YIELD_PER_KW);
   const isBusiness = input.tariffType === 'business';
   const hasBattery = systemMode === 'hybrid';
+  const estimatedAnnualGenKwh = hasSolarPanels ? Math.round(systemKw * ODESA_ANNUAL_YIELD_PER_KW) : 0;
 
-  const { directSelfRatio, directConsumedKwh, effectiveOffsetKwh } = computeEffectiveAnnualSolarOffset({
-    annualConsumptionKwh,
+  const { directSelfRatio, directConsumedKwh, effectiveOffsetKwh } = hasSolarPanels
+    ? computeEffectiveAnnualSolarOffset({
+        annualConsumptionKwh,
+        annualGenKwh: estimatedAnnualGenKwh,
+        hasBattery,
+        isBusiness,
+      })
+    : { directSelfRatio: 0, directConsumedKwh: 0, effectiveOffsetKwh: 0 };
+
+  const annualSavingsUah = hasSolarPanels ? Math.round(effectiveOffsetKwh * safeTariffUah) : 0;
+  const monthlySavingsUah = hasSolarPanels ? Math.round(annualSavingsUah / 12) : 0;
+  const coveragePct = hasSolarPanels
+    ? Math.min(100, Math.round((effectiveOffsetKwh / Math.max(annualConsumptionKwh, 1)) * 100))
+    : 0;
+
+  const seasonalBreakdown = computeSeasonalSolarBreakdown({
+    monthlyConsumptionKwh: safeMonthlyKwh,
     annualGenKwh: estimatedAnnualGenKwh,
+    tariffUah: safeTariffUah,
     hasBattery,
     isBusiness,
   });
-
-  const annualSavingsUah = Math.round(effectiveOffsetKwh * safeTariffUah);
-  const monthlySavingsUah = Math.round(annualSavingsUah / 12);
-  const coveragePct = Math.min(
-    100,
-    Math.round((effectiveOffsetKwh / Math.max(annualConsumptionKwh, 1)) * 100),
-  );
 
   const indicativeCapexUah =
     input.usdUahRate && Number.isFinite(input.usdUahRate)
@@ -391,12 +495,12 @@ export function calculateProductPayback(input: ProductPaybackInput): ProductPayb
       : null;
 
   const paybackYears =
-    indicativeCapexUah && annualSavingsUah > 0
+    hasSolarPanels && indicativeCapexUah && annualSavingsUah > 0
       ? Number((indicativeCapexUah / annualSavingsUah).toFixed(1))
       : null;
 
   const paybackMonths =
-    indicativeCapexUah && annualSavingsUah > 0
+    hasSolarPanels && indicativeCapexUah && annualSavingsUah > 0
       ? Math.max(1, Math.round((indicativeCapexUah / annualSavingsUah) * 12))
       : null;
 
@@ -406,6 +510,7 @@ export function calculateProductPayback(input: ProductPaybackInput): ProductPayb
     annualConsumptionKwh,
     systemKw,
     systemMode,
+    hasSolarPanels,
     estimatedAnnualGenKwh,
     directConsumedKwh: Math.round(directConsumedKwh),
     effectiveOffsetKwh,
@@ -413,6 +518,7 @@ export function calculateProductPayback(input: ProductPaybackInput): ProductPayb
     monthlySavingsUah,
     coveragePct,
     directSelfPct: Math.round(directSelfRatio * 100),
+    seasonalBreakdown,
     capexUsd,
     solarFieldAddonUsd,
     capexBasis,

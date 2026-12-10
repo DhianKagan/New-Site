@@ -169,6 +169,7 @@ import {
   getActiveStorefrontRate,
   getCachedActiveRateSync,
   getMarket7kmRate,
+  getNbuUsdRate,
   getStoredCommercialRate,
   saveCommercialRate,
 } from './server/exchangeRate.ts';
@@ -692,6 +693,24 @@ async function startServer() {
       res.json(rateInfo);
     } catch {
       res.status(503).json({ error: 'Комерційний курс тимчасово недоступний' });
+    }
+  });
+
+  app.get('/api/public/nbu-rate', async (req, res) => {
+    try {
+      const forceRefresh = req.query.refresh === '1' || req.query.refresh === 'true';
+      const nbuInfo = await getNbuUsdRate(forceRefresh);
+      res.setHeader('Cache-Control', 'no-store');
+      res.json(nbuInfo);
+    } catch {
+      res.status(503).json({
+        available: false,
+        rate: null,
+        exchangeDate: '',
+        sourceLabel: 'НБУ (bank.gov.ua)',
+        fetchedAt: new Date().toISOString(),
+        error: 'Курс НБУ тимчасово недоступний',
+      });
     }
   });
 

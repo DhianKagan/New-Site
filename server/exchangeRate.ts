@@ -7,9 +7,12 @@ const COMMERCIAL_UPDATED_BY_KEY = 'commercial_usd_uah_updated_by';
 
 const REDIS_COMMERCIAL_RATE_KEY = 'ec:v1:exchange_rate:commercial';
 const REDIS_MARKET_RATE_KEY = 'ec:v1:exchange_rate:market_7km';
+const REDIS_NBU_RATE_KEY = 'ec:v1:exchange_rate:nbu';
 const COMMERCIAL_CACHE_TTL_SEC = 300;
 const MARKET_CACHE_TTL_MS = 10 * 60 * 1000;
 const MARKET_CACHE_TTL_SEC = Math.round(MARKET_CACHE_TTL_MS / 1000);
+const NBU_CACHE_TTL_MS = 15 * 60 * 1000;
+const NBU_CACHE_TTL_SEC = Math.round(NBU_CACHE_TTL_MS / 1000);
 
 export interface CommercialRateInfo {
   rate: number | null;
@@ -31,7 +34,18 @@ export interface Market7kmRateInfo {
   error?: string;
 }
 
+export interface NbuUsdRateInfo {
+  available: boolean;
+  rate: number | null;
+  exchangeDate: string;
+  sourceLabel: string;
+  fetchedAt: string;
+  stale?: boolean;
+  error?: string;
+}
+
 let cachedMarketRate: { info: Market7kmRateInfo; fetchedAtMs: number } | null = null;
+let cachedNbuRate: { info: NbuUsdRateInfo; fetchedAtMs: number } | null = null;
 let lastKnownCommercialRate: number | null = null;
 
 function parseValidRate(raw: string | undefined | null): number | null {
@@ -193,6 +207,68 @@ export async function getMarket7kmRate(forceRefresh = false): Promise<Market7kmR
   };
 }
 
+export async function getNbuUsdRate(forceRefresh = false): Promise<NbuUsdRateInfo> {
+  const nowMs = Date.now();
+  if (!forceRefresh) {
+    if (isRedisConfigured()) {
+      const redisHit = await redisGetJson<{ info: NbuUsdRateInfo; fetchedAtMs: number }>(REDIS_NBU_RATE_KEY);
+      if (redisHit?.info && nowMs - Number(redisHit.fetchedAtMs || 0) < NBU_CACHE_TTL_MS) {
+        cachedNbuRate = redisHit;
+        return redisHit.info;
+      }
+    } else if (cachedNbuRate && nowMs - cachedNbuRate.fetchedAtMs < NBU_CACHE_TTL_MS) {
+      return cachedNbuRate.info;
+    }
+  }
+
+  try {
+    const resp = await fetch('https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&json', {
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': 'Mozilla/5.0 (compatible; EnergoComfortCRM/1.0)',
+      },
+      signal: AbortSignal.timeout(5000),
+    });
+    if (!resp.ok) {
+      throw new Error(`bank.gov.ua responded ${resp.status}`);
+    }
+    const payload = (await resp.json()) as Array<{ rate?: number; exchangedate?: string; cc?: string }>;
+    const entry = Array.isArray(payload) ? payload[0] : null;
+    const rate = parseValidRate(entry?.rate !== undefined ? String(entry.rate) : null);
+    if (!rate) {
+      throw new Error('Invalid USD rate in bank.gov.ua response');
+    }
+
+    const info: NbuUsdRateInfo = {
+      available: true,
+      rate,
+      exchangeDate: String(entry?.exchangedate ?? '').trim(),
+      sourceLabel: 'НБУ (bank.gov.ua)',
+      fetchedAt: new Date().toISOString(),
+    };
+    cachedNbuRate = { info, fetchedAtMs: nowMs };
+    if (isRedisConfigured()) {
+      await redisSetJson(REDIS_NBU_RATE_KEY, cachedNbuRate, NBU_CACHE_TTL_SEC);
+    }
+    return info;
+  } catch {
+    if (cachedNbuRate?.info.available && cachedNbuRate.info.rate) {
+      return {
+        ...cachedNbuRate.info,
+        stale: true,
+      };
+    }
+    return {
+      available: false,
+      rate: null,
+      exchangeDate: '',
+      sourceLabel: 'НБУ (bank.gov.ua)',
+      fetchedAt: new Date().toISOString(),
+      error: 'Тимчасово не вдалося отримати офіційний курс НБУ',
+    };
+  }
+}
+
 export async function getActiveStorefrontRate(): Promise<{
   rate: number | null;
   updatedAt: string;
@@ -235,6 +311,9 @@ export function getCachedActiveRateSync(): number | null {
   if (lastKnownCommercialRate !== null) return lastKnownCommercialRate;
   if (cachedMarketRate?.info.available && cachedMarketRate.info.sell) {
     return cachedMarketRate.info.sell;
+  }
+  if (cachedNbuRate?.info.available && cachedNbuRate.info.rate) {
+    return cachedNbuRate.info.rate;
   }
   return null;
 }
