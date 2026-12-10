@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Search, ChevronLeft, ChevronRight, X, MessageSquarePlus, SlidersHorizontal, Zap, Layers, Scale, Banknote, Calculator, Hash } from 'lucide-react';
 import type { Product, ProductCategory } from '../types.ts';
 import { PerformanceProfiler } from './PerformanceProfiler.tsx';
@@ -508,38 +509,42 @@ export function ShopView({
         <div className="relative max-w-[1380px] mx-auto px-3.5 sm:px-6 lg:px-8 break-words hyphens-none">
           <h2 className="sr-only">{tr('Фільтри та перелік обладнання', 'Фильтры и каталог оборудования')}</h2>
 
-          {savingsCalcOpen && (
-            <div
-              id="solar-savings-calculator-dialog"
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="solar-savings-calc-heading"
-              onClick={() => setSavingsCalcOpen(false)}
-              className="fixed inset-0 z-[100] bg-[#06182c]/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5"
-            >
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="w-full max-w-6xl max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl shadow-[0_28px_80px_rgba(4,18,36,0.55)]"
-              >
-                <SolarSavingsCalculator
-                  products={products}
-                  usdUahRate={usdUahRate}
-                  rateMeta={rateMeta}
-                  onSelectProduct={(p) => {
-                    setSavingsCalcOpen(false);
-                    onSelectProduct(p);
-                  }}
-                  onNavigateCategory={(nextCat) => {
-                    handleCategoryChange(nextCat);
-                    setSavingsCalcOpen(false);
-                  }}
-                  onOpenCustomRequest={onOpenCustomRequest}
-                  onNavigateCreditTerms={onNavigateCreditTerms}
-                  onClose={() => setSavingsCalcOpen(false)}
-                />
-              </div>
-            </div>
-          )}
+          {savingsCalcOpen &&
+            (() => {
+              const dialogNode = (
+                <div
+                  id="solar-savings-calculator-dialog"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="solar-savings-calc-heading"
+                  onClick={() => setSavingsCalcOpen(false)}
+                  className="fixed inset-0 z-[120] bg-[#06182c]/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5"
+                >
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="w-full max-w-6xl max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl shadow-[0_28px_80px_rgba(4,18,36,0.55)]"
+                  >
+                    <SolarSavingsCalculator
+                      products={products}
+                      usdUahRate={usdUahRate}
+                      rateMeta={rateMeta}
+                      onSelectProduct={(p) => {
+                        setSavingsCalcOpen(false);
+                        onSelectProduct(p);
+                      }}
+                      onNavigateCategory={(nextCat) => {
+                        handleCategoryChange(nextCat);
+                        setSavingsCalcOpen(false);
+                      }}
+                      onOpenCustomRequest={onOpenCustomRequest}
+                      onNavigateCreditTerms={onNavigateCreditTerms}
+                      onClose={() => setSavingsCalcOpen(false)}
+                    />
+                  </div>
+                </div>
+              );
+              return typeof document !== 'undefined' ? createPortal(dialogNode, document.body) : dialogNode;
+            })()}
 
           {/* Category Filter Tabs */}
           <div className="ec-glass-plate flex flex-wrap gap-1.5 p-1.5 rounded-2xl mb-6 w-fit max-w-full">

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowRight,
@@ -1846,15 +1847,17 @@ export function HomeView({
             </section>
 
             {/* Expanded Interactive Calculator Modal */}
-            {calcModalOpen && (
-              <div
-                id="unified-calculator-modal"
-                role="dialog"
-                aria-modal="true"
-                aria-labelledby="unified-calculator-modal-title"
-                onClick={() => setCalcModalOpen(false)}
-                className="fixed inset-0 z-[100] bg-[#06182c]/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5"
-              >
+            {calcModalOpen &&
+              (() => {
+                const modalNode = (
+                  <div
+                    id="unified-calculator-modal"
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="unified-calculator-modal-title"
+                    onClick={() => setCalcModalOpen(false)}
+                    className="fixed inset-0 z-[120] bg-[#06182c]/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5"
+                  >
                 <div
                   onClick={(e) => e.stopPropagation()}
                   className="w-full max-w-6xl max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl border border-sky-200/70 bg-gradient-to-b from-[#f0f7ff] via-[#f8fbff] to-white shadow-[0_28px_80px_rgba(4,18,36,0.55)] text-[#07213e]"
@@ -1953,8 +1956,10 @@ export function HomeView({
                     )}
                   </div>
                 </div>
-              </div>
-            )}
+                  </div>
+                );
+                return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
+              })()}
 
             <System3DVisualizerModal
               open={show3DModal}

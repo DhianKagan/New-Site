@@ -1,4 +1,5 @@
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowRight, CheckCircle2, X } from 'lucide-react';
 import { SmartImage } from './SmartImage.tsx';
 import { tr } from '../lib/i18n.ts';
@@ -42,9 +43,9 @@ export function ExpandableDetailModal({ item, onClose }: ExpandableDetailModalPr
 
   if (!item) return null;
 
-  return (
+  const modalNode = (
     <div
-      className="fixed inset-0 z-[100] bg-[#081421]/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
+      className="fixed inset-0 z-[120] bg-[#081421]/75 backdrop-blur-xs flex items-center justify-center p-3 sm:p-5"
       role="dialog"
       aria-modal="true"
       aria-labelledby="expandable-detail-title"
@@ -173,4 +174,6 @@ export function ExpandableDetailModal({ item, onClose }: ExpandableDetailModalPr
       </div>
     </div>
   );
+
+  return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
 }
