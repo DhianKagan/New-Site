@@ -17,6 +17,10 @@ import {
 import {
   ENGINEER_CONTINUOUS_APPLIANCES,
 } from '../src/lib/engineerLoads.ts';
+import {
+  computeRoofPanelTransforms,
+  MAX_PV_PANELS_3D,
+} from '../src/lib/system3dSceneBuilders.ts';
 import type { Product } from '../src/types.ts';
 
 function loadCatalogProducts(): Product[] {
@@ -280,4 +284,68 @@ test('computeSystem3DRecommendation analyzes warehouse consumers and returns mat
   assert.ok(rec.suggestedConfig.totalCostUah > smallHomeCfg.totalCostUah);
   assert.equal(rec.suggestedConfig.phases, 3);
 });
+
+test('System3DVisualizerModal preserves equipment replacements and open swap pickers across parent re-renders', () => {
+  const modalSrc = fs.readFileSync(new URL('../src/components/System3DVisualizerModal.tsx', import.meta.url), 'utf8');
+  const homeSrc = fs.readFileSync(new URL('../src/components/HomeView.tsx', import.meta.url), 'utf8');
+  const paybackSrc = fs.readFileSync(new URL('../src/components/SolarSavingsCalculator.tsx', import.meta.url), 'utf8');
+
+  // Guard prevents parent re-renders (e.g. hero carousel timer) from collapsing swapTarget or wiping localConfig
+  assert.match(modalSrc, /wasOpenRef\s*=\s*useRef\(false\)/);
+  assert.match(modalSrc, /if\s*\(!open\)\s*\{\s*wasOpenRef\.current\s*=\s*false;\s*return;\s*\}\s*if\s*\(wasOpenRef\.current\)\s*return;\s*wasOpenRef\.current\s*=\s*true;/);
+  assert.match(homeSrc, /const\s+homeSystem3DConfig\s*=\s*useMemo<System3DConfig>/);
+  assert.match(homeSrc, /config=\{homeSystem3DConfig\}/);
+  assert.match(paybackSrc, /const\s+system3DConfig\s*=\s*useMemo<System3DConfig>/);
+
+  // Sequential replacement patches retain previously selected products
+  const baseCfg = makeBaseConfig();
+  const options = getCatalogReplacementOptions(CATALOG, baseCfg, 42);
+  const inv = options.inverters.find((o) => o.kw >= 10) ?? options.inverters[0];
+  const bat = options.batteries[0];
+  const pan = options.panels[0];
+
+  const s1 = applyEquipmentReplacement(baseCfg, { inverterProduct: inv.product }, 42);
+  const s2 = applyEquipmentReplacement(s1, { batteryProduct: bat.product }, 42);
+  const s3 = applyEquipmentReplacement(s2, { batteryModules: 4 }, 42);
+  const s4 = applyEquipmentReplacement(s3, { panelProduct: pan.product }, 42);
+  const s5 = applyEquipmentReplacement(s4, { panelsCount: 18 }, 42);
+
+  assert.equal(s5.matchedInverter?.id, inv.product.id);
+  assert.equal(s5.matchedBattery?.id, bat.product.id);
+  assert.equal(s5.batteryModules, 4);
+  assert.equal(s5.matchedPanel?.id, pan.product.id);
+  assert.equal(s5.panelsCount, 18);
+});
+
+test('computeRoofPanelTransforms scales roof-mounted PV arrays from 4 to 60 modules for Home and Warehouse', () => {
+  const homeSmall = computeRoofPanelTransforms({ facilityMode: 'home', panelsCount: 6, panelWatts: 450 });
+  const homeMedium = computeRoofPanelTransforms({ facilityMode: 'home', panelsCount: 20, panelWatts: 585 });
+  const homeLarge = computeRoofPanelTransforms({ facilityMode: 'home', panelsCount: 48, panelWatts: 620 });
+
+  assert.equal(homeSmall.panels.length, 6);
+  assert.equal(homeSmall.showHomeCarport, false);
+  assert.ok(homeSmall.panels.every((p) => p.pos[1] > 2.8), 'Home panels must sit elevated on the roof');
+
+  assert.equal(homeMedium.panels.length, 20);
+  assert.equal(homeMedium.showHomeCarport, false);
+  assert.ok(homeMedium.panels[0].scale[0] > homeSmall.panels[0].scale[0], 'Higher wattage panels scale larger');
+
+  assert.equal(homeLarge.panels.length, 48);
+  assert.equal(homeLarge.showHomeCarport, true, 'Over 36 panels activates the home solar carport canopy');
+
+  const wh24 = computeRoofPanelTransforms({ facilityMode: 'warehouse', panelsCount: 24, panelWatts: 585 });
+  const wh60 = computeRoofPanelTransforms({ facilityMode: 'warehouse', panelsCount: 75, panelWatts: 585 });
+
+  assert.equal(wh24.panels.length, 24);
+  assert.ok(wh24.panels.every((p) => p.pos[1] > 3.4), 'Warehouse panels must sit on the flat warehouse roof');
+  assert.equal(wh60.panels.length, MAX_PV_PANELS_3D);
+  assert.ok(wh60.rails.length >= 6);
+
+  const canvasSrc = fs.readFileSync(new URL('../src/components/System3DVisualizerCanvas.tsx', import.meta.url), 'utf8');
+  assert.match(canvasSrc, /buildDetailedHome/);
+  assert.match(canvasSrc, /buildDetailedWarehouse/);
+  assert.match(canvasSrc, /InstancedMesh/);
+});
+
+
 

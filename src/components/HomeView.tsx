@@ -376,6 +376,51 @@ export function HomeView({
     [totalCostUah, creditTermMonths],
   );
 
+  const homeSystem3DConfig = useMemo<System3DConfig>(
+    () => ({
+      facilityMode: calcTariffType === 'business' ? 'warehouse' : 'home',
+      includeInverter,
+      includeBattery,
+      includePanels,
+      phases: unified.phases,
+      recommendedInverterKw,
+      recommendedBatteryKwh,
+      batteryModules: unified.batteryModules,
+      recommendedPanelsKw,
+      panelsCount,
+      panelWatts: unified.panelWatts,
+      monthlyKwh: safeMonthlyKwh,
+      tariffUah: safeTariffUah,
+      outageHours: safeOutageHours,
+      totalCostUah,
+      matchedInverter: unified.matchedInverter,
+      matchedBattery: unified.matchedBattery,
+      matchedPanel: unified.matchedPanel,
+      matchedKit: unified.matchedKit,
+    }),
+    [
+      calcTariffType,
+      includeInverter,
+      includeBattery,
+      includePanels,
+      unified.phases,
+      recommendedInverterKw,
+      recommendedBatteryKwh,
+      unified.batteryModules,
+      recommendedPanelsKw,
+      panelsCount,
+      unified.panelWatts,
+      safeMonthlyKwh,
+      safeTariffUah,
+      safeOutageHours,
+      totalCostUah,
+      unified.matchedInverter,
+      unified.matchedBattery,
+      unified.matchedPanel,
+      unified.matchedKit,
+    ],
+  );
+
   const calcGridClass =
     matchedCalculatorProducts.length === 1
       ? 'grid grid-cols-1 max-w-md mx-auto gap-6'
@@ -1965,27 +2010,7 @@ export function HomeView({
               open={show3DModal}
               products={products}
               usdUahRate={resolvedUsdRate}
-              config={{
-                facilityMode: calcTariffType === 'business' ? 'warehouse' : 'home',
-                includeInverter,
-                includeBattery,
-                includePanels,
-                phases: unified.phases,
-                recommendedInverterKw,
-                recommendedBatteryKwh,
-                batteryModules: unified.batteryModules,
-                recommendedPanelsKw,
-                panelsCount,
-                panelWatts: unified.panelWatts,
-                monthlyKwh: safeMonthlyKwh,
-                tariffUah: safeTariffUah,
-                outageHours: safeOutageHours,
-                totalCostUah,
-                matchedInverter: unified.matchedInverter,
-                matchedBattery: unified.matchedBattery,
-                matchedPanel: unified.matchedPanel,
-                matchedKit: unified.matchedKit,
-              }}
+              config={homeSystem3DConfig}
               onClose={() => setShow3DModal(false)}
               onRequestQuote={(summary) => {
                 setShow3DModal(false);

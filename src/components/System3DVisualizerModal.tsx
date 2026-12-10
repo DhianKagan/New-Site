@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -74,9 +74,18 @@ export function System3DVisualizerModal({
     createInitialLoadStates('warehouse', config.monthlyKwh),
   );
 
-  // Sync facility default, equipment & load presets whenever modal opens cleanly
+  const wasOpenRef = useRef(false);
+
+  // Sync facility default, equipment & load presets strictly on the closed -> open transition
+  // so parent re-renders (e.g. timers, FX updates) never collapse pickers or overwrite swaps.
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (wasOpenRef.current) return;
+    wasOpenRef.current = true;
+
     setFacilityMode(config.facilityMode);
     setLocalConfig(config);
     setHasCustomEdits(false);
