@@ -568,7 +568,7 @@ export function SolarSavingsCalculator({
                 id="solar-savings-open-3d-btn"
                 type="button"
                 onClick={() => setShow3DModal(true)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-300/45 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-sky-300/45 bg-sky-400/18 hover:bg-sky-400/30 text-[#eef8ff] text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer"
               >
                 <Box className="w-4 h-4" />
                 <span>{tr('3D-модель і схема', '3D-модель и схема')}</span>

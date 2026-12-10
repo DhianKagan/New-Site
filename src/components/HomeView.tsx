@@ -1766,7 +1766,7 @@ export function HomeView({
                         setCalcModalOpen(false);
                         setShow3DModal(true);
                       }}
-                      className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl border border-emerald-300/50 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl border border-sky-300/45 bg-sky-400/18 hover:bg-sky-400/30 text-[#eef8ff] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Box className="w-3.5 h-3.5" />
                       {tr('3D-модель та схема', '3D-модель и схема')}

@@ -492,20 +492,22 @@ export function SystemSchemesTab({ onOpenLeadModal }: SystemSchemesTabProps) {
                 onClick={() => setSelectedNode('grid_gen')}
                 className={`w-full text-left p-3.5 rounded-xl border-2 transition-all cursor-pointer ${
                   selectedNode === 'grid_gen'
-                    ? 'border-[#1769aa] bg-sky-50 shadow-sm'
-                    : gridOnline || genOnline
-                      ? 'border-emerald-300 bg-white'
-                      : 'border-red-200 bg-red-50/40'
+                    ? 'border-[#0284c7] bg-sky-50 shadow-sm'
+                    : genOnline
+                      ? 'border-amber-300 bg-amber-50/35'
+                      : gridOnline
+                        ? 'border-sky-300 bg-white'
+                        : 'border-red-200 bg-red-50/40'
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#0d1f33]">
-                    <Zap className={`w-4 h-4 ${gridOnline || genOnline ? 'text-emerald-600' : 'text-red-500'}`} />
+                    <Zap className={`w-4 h-4 ${genOnline ? 'text-[#f59e0b]' : gridOnline ? 'text-[#0284c7]' : 'text-[#dc2626]'}`} />
                     {scheme.hasGenerator
                       ? tr('Мережа + Генератор (АВР)', 'Сеть + Генератор (АВР)')
                       : tr('Зовнішня мережа + Реле', 'Внешняя сеть + Реле')}
                   </span>
-                  <Badge variant={genOnline ? 'warning' : gridOnline ? 'success' : 'danger'}>
+                  <Badge variant={genOnline ? 'warning' : gridOnline ? 'info' : 'danger'}>
                     {genOnline
                       ? tr('Ген. ON', 'Ген. ON')
                       : gridOnline

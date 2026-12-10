@@ -641,7 +641,7 @@ export function Solar3DModuleTab({
                 </div>
               </div>
               <div className="rounded-lg bg-white/10 px-2 py-1.5">
-                <div className="text-[10px] text-violet-300 font-semibold">
+                <div className={`text-[10px] font-semibold ${telemetry.gridOnline ? 'text-sky-300' : 'text-amber-300'}`}>
                   {telemetry.gridOnline ? tr('Мережа', 'Сеть') : tr('Резерв', 'Резерв')}
                 </div>
                 <div className="text-xs font-extrabold font-mono tabular-nums mt-0.5">

@@ -87,7 +87,7 @@ export const ProductCard = memo(function ProductCard({
     <article
       style={style}
       className={cn(
-        'ec-glass-card rounded-2xl overflow-hidden h-full min-w-0 flex flex-col transition-all duration-150 hover:-translate-y-0.5 hover:shadow-xl hover:border-sky-300/80',
+        'ec-glass-card rounded-2xl overflow-hidden h-full min-w-0 flex flex-col transition-all duration-150 hover:-translate-y-0.5 hover:border-[#0284c7]/45 hover:shadow-[0_18px_40px_rgba(11,102,178,0.16)]',
         className,
       )}
     >
@@ -289,7 +289,7 @@ export const ProductCard = memo(function ProductCard({
               )}
               <div
                 className={`text-[11px] leading-snug font-semibold mt-0.5 truncate ${
-                  product.inStock ? 'text-[#0d9488]' : 'text-amber-700'
+                  product.inStock ? 'text-[#096951]' : 'text-amber-700'
                 }`}
               >
                 {product.isKit
@@ -327,13 +327,9 @@ export const ProductCard = memo(function ProductCard({
             <button
               type="button"
               onClick={() => onCalculatePayback?.(product)}
-              className={`w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border text-xs font-bold transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2] ${
-                isKitProduct
-                  ? 'bg-amber-50/90 hover:bg-amber-100 border-amber-200 text-[#07213e]'
-                  : 'bg-[#f0f7ff]/80 hover:bg-[#e0f0ff] border-sky-200/80 text-[#07213e] hover:text-[#0b66b2]'
-              }`}
+              className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border bg-[#f0f7ff]/90 hover:bg-[#e0f0ff] border-sky-200/90 text-[#061c36] hover:text-[#054d8c] text-xs font-bold transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2]"
             >
-              <Calculator className={`w-3.5 h-3.5 shrink-0 ${isKitProduct ? 'text-[#d97706]' : 'text-[#0b66b2]'}`} />
+              <Calculator className="w-3.5 h-3.5 shrink-0 text-[#0284c7]" />
               <span>
                 {isBackupOnlyProduct
                   ? tr('Графік 0% і резерв', 'График 0% и резерв')
