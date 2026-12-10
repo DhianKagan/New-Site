@@ -19,7 +19,10 @@ import {
 } from '../src/lib/engineerLoads.ts';
 import {
   computeRoofPanelTransforms,
+  findSceneCollisions,
+  getModeStaticCollisionProps,
   MAX_PV_PANELS_3D,
+  resolveTechRoomEquipmentLayout,
 } from '../src/lib/system3dSceneBuilders.ts';
 import type { Product } from '../src/types.ts';
 
@@ -345,7 +348,70 @@ test('computeRoofPanelTransforms scales roof-mounted PV arrays from 4 to 60 modu
   assert.match(canvasSrc, /buildDetailedHome/);
   assert.match(canvasSrc, /buildDetailedWarehouse/);
   assert.match(canvasSrc, /InstancedMesh/);
+  assert.match(canvasSrc, /resolveTechRoomEquipmentLayout/);
 });
+
+test('3D collision model detects zero overlaps across all extreme equipment, panel, and architectural configs', () => {
+  const modes = ['home', 'warehouse'] as const;
+  const batteryCounts = [1, 5, 6, 10];
+  const inverterKws = [3, 15, 23, 50];
+  const panelCounts = [4, 20, 36, 48, 60];
+  const panelWattsList = [450, 585, 620];
+
+  for (const facilityMode of modes) {
+    for (const batteryModules of batteryCounts) {
+      for (const recommendedInverterKw of inverterKws) {
+        const eqLayout = resolveTechRoomEquipmentLayout({
+          facilityMode,
+          batteryModules,
+          recommendedBatteryKwh: batteryModules * 5,
+          recommendedInverterKw,
+        });
+
+        assert.equal(eqLayout.batteryStacks, batteryModules > 5 ? 2 : 1);
+        const eqCollisions = findSceneCollisions(eqLayout.equipmentAABBs, 0.05);
+        assert.deepEqual(
+          eqCollisions,
+          [],
+          `Equipment collision in ${facilityMode} (bat=${batteryModules}, kw=${recommendedInverterKw}): ${JSON.stringify(eqCollisions)}`,
+        );
+
+        for (const panelsCount of panelCounts) {
+          for (const panelWatts of panelWattsList) {
+            const roofLayout = computeRoofPanelTransforms({
+              facilityMode,
+              panelsCount,
+              panelWatts,
+            });
+            const staticProps = getModeStaticCollisionProps(facilityMode, roofLayout.showHomeCarport);
+            const allBoxes = [
+              ...eqLayout.equipmentAABBs,
+              ...roofLayout.panelAABBs,
+              roofLayout.combinerAABB,
+              ...staticProps,
+            ];
+            const isCornerJoint = (idA: string, idB: string) => {
+              const pair = [idA, idB].sort().join('|');
+              return (
+                pair === 'home_tech_back_wall|home_tech_left_wall' ||
+                pair === 'wh_tech_back_wall|wh_tech_left_wall' ||
+                pair === 'home_fence_back|home_fence_left' ||
+                pair === 'home_fence_back|home_fence_right'
+              );
+            };
+            const hits = findSceneCollisions(allBoxes, 0.01).filter((h) => !isCornerJoint(h.a, h.b));
+            assert.deepEqual(
+              hits,
+              [],
+              `Scene collision in ${facilityMode} (bat=${batteryModules}, kw=${recommendedInverterKw}, pv=${panelsCount}x${panelWatts}W): ${JSON.stringify(hits)}`,
+            );
+          }
+        }
+      }
+    }
+  }
+});
+
 
 
 

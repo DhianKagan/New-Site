@@ -31,6 +31,7 @@ import {
   drawMeterScreen,
   MAX_PV_PANELS_3D,
   MAX_PV_RAILS_3D,
+  resolveTechRoomEquipmentLayout,
 } from '../lib/system3dSceneBuilders.ts';
 
 export interface System3DVisualizerCanvasProps {
@@ -47,59 +48,8 @@ export interface System3DVisualizerCanvasProps {
   onToggleBlackout: () => void;
 }
 
-const NODE_CAMERA_TARGETS: Record<
-  FacilityMode3D,
-  Record<SystemNode3DId, { target: [number, number, number]; camOffset: [number, number, number] }>
-> = {
-  home: {
-    panels: { target: [2.1, 3.4, 0.8], camOffset: [2.2, 7.2, 7.8] },
-    inverter: { target: [-1.85, 1.35, -1.65], camOffset: [-1.7, 2.35, 3.3] },
-    battery: { target: [-3.55, 1.1, -1.35], camOffset: [-3.2, 2.3, 3.4] },
-    shield: { target: [-0.82, 1.3, -1.65], camOffset: [-0.7, 2.25, 3.1] },
-    grid: { target: [-6.0, 1.35, 2.2], camOffset: [-4.4, 2.9, 6.4] },
-    facility: { target: [1.6, 1.8, 0.0], camOffset: [3.4, 6.2, 11.4] },
-  },
-  warehouse: {
-    panels: { target: [0.3, 3.7, -0.4], camOffset: [0.5, 8.6, 8.4] },
-    inverter: { target: [-2.35, 1.45, -1.95], camOffset: [-2.1, 2.6, 3.6] },
-    battery: { target: [-4.0, 1.15, -1.65], camOffset: [-3.7, 2.45, 3.8] },
-    shield: { target: [-1.05, 1.35, -1.95], camOffset: [-0.9, 2.5, 3.4] },
-    grid: { target: [-6.75, 1.45, -1.6], camOffset: [-4.8, 3.2, 3.2] },
-    facility: { target: [1.8, 1.8, 0.2], camOffset: [4.2, 6.8, 12.6] },
-  },
-};
-
-const NODE_WORLD_LAYOUT: Record<
-  FacilityMode3D,
-  {
-    battery: [number, number, number];
-    inverter: [number, number, number];
-    shield: [number, number, number];
-    grid: [number, number, number];
-    panelsHit: { pos: [number, number, number]; size: [number, number, number]; ringPos: [number, number, number]; ringRadius: number };
-    facilityHit: { pos: [number, number, number]; size: [number, number, number]; ringPos: [number, number, number]; ringRadius: number };
-  }
-> = {
-  home: {
-    battery: [-3.6, 0.27, -1.35],
-    inverter: [-1.85, 0.27, -1.68],
-    shield: [-0.78, 0.27, -1.68],
-    grid: [-6.0, 0.0, 2.2],
-    panelsHit: { pos: [2.2, 3.65, 0.8], size: [5.8, 1.8, 3.6], ringPos: [2.3, 0.08, -0.1], ringRadius: 2.9 },
-    facilityHit: { pos: [2.3, 1.5, 0.0], size: [5.4, 2.8, 4.4], ringPos: [2.3, 0.08, -0.1], ringRadius: 3.1 },
-  },
-  warehouse: {
-    battery: [-4.0, 0.27, -1.65],
-    inverter: [-2.35, 0.27, -1.95],
-    shield: [-1.02, 0.27, -1.95],
-    grid: [-6.75, 0.0, -1.6],
-    panelsHit: { pos: [0.3, 3.8, -0.35], size: [10.4, 1.3, 4.6], ringPos: [0.0, 0.08, 0.0], ringRadius: 4.2 },
-    facilityHit: { pos: [2.4, 1.8, 0.1], size: [6.2, 3.3, 5.2], ringPos: [2.4, 0.08, 0.0], ringRadius: 3.8 },
-  },
-};
-
-const DEFAULT_CAM_POS = new THREE.Vector3(0.4, 7.6, 13.6);
-const DEFAULT_CAM_TARGET = new THREE.Vector3(0.1, 1.5, 0.0);
+const DEFAULT_CAM_POS = new THREE.Vector3(0.0, 8.6, 15.6);
+const DEFAULT_CAM_TARGET = new THREE.Vector3(0.1, 1.6, 0.0);
 
 // Pre-allocated math helpers (zero GC inside animation loop)
 const _v3 = new THREE.Vector3();
@@ -557,7 +507,7 @@ export function System3DVisualizerCanvas({
     const batPlinth1 = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.84, 0.07, 0.56)), darkMetalMat);
     batPlinth1.position.set(0, 0.035, 0);
     const batPlinth2 = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.84, 0.07, 0.56)), darkMetalMat);
-    batPlinth2.position.set(0.9, 0.035, 0);
+    batPlinth2.position.set(0.94, 0.035, 0);
     batPlinth2.visible = false;
     batteryGroup.add(batPlinth1, batPlinth2);
 
@@ -568,7 +518,7 @@ export function System3DVisualizerCanvas({
       const stackIdx = m < 5 ? 0 : 1;
       const tierIdx = m % 5;
       const tier = new THREE.Group();
-      tier.position.set(stackIdx * 0.9, 0.2 + tierIdx * 0.26, 0);
+      tier.position.set(stackIdx * 0.94, 0.2 + tierIdx * 0.26, 0);
       const body = new THREE.Mesh(batModGeo, housingWhiteMat);
       body.castShadow = true;
       const seam = new THREE.Mesh(batTrimGeo, darkMetalMat);
@@ -585,7 +535,7 @@ export function System3DVisualizerCanvas({
 
     const batCap1 = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.8, 0.06, 0.52)), aluminumMat);
     const batCap2 = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.8, 0.06, 0.52)), aluminumMat);
-    batCap2.position.x = 0.9;
+    batCap2.position.x = 0.94;
     batCap2.visible = false;
 
     const batDialFace = new THREE.Mesh(
@@ -653,122 +603,42 @@ export function System3DVisualizerCanvas({
     gridGroup.add(pole, crossArm, meterBox, meterScreen);
     registerNode('grid', gridGroup, '#6366f1', [1.3, 3.2, 1.1], [0, 1.6, 0], 0.95);
 
-    // 7. ELECTRICAL CONDUIT WIRING SETS (Home vs Warehouse exact port-to-port paths)
+    // 7. COLLISION-AWARE DYNAMIC CONDUIT WIRING (re-routes cleanly to exact moved port positions)
     interface WireLink {
       key: 'pv' | 'bat' | 'grid' | 'load';
       curve: THREE.CatmullRomCurve3;
       mesh: THREE.Mesh;
     }
 
-    const createCableSet = (pointsByKey: Record<WireLink['key'], { pts: THREE.Vector3[]; col: number; rad: number }>): WireLink[] => {
-      const order: WireLink['key'][] = ['pv', 'bat', 'grid', 'load'];
-      return order.map((key) => {
-        const spec = pointsByKey[key];
-        const curve = new THREE.CatmullRomCurve3(spec.pts);
-        const geo = trackDisp(new THREE.TubeGeometry(curve, 36, spec.rad, 8, false));
-        const mat = trackDisp(
-          new THREE.MeshStandardMaterial({
-            color: spec.col,
-            roughness: 0.42,
-            metalness: 0.15,
-          }),
-        );
-        const mesh = new THREE.Mesh(geo, mat);
-        mesh.castShadow = !isSoftwareGl;
-        scene.add(mesh);
-        return { key, curve, mesh };
-      });
+    const wireColors: Record<WireLink['key'], { col: number; rad: number }> = {
+      pv: { col: 0xf59e0b, rad: 0.034 },
+      bat: { col: 0x10b981, rad: 0.038 },
+      grid: { col: 0x6366f1, rad: 0.034 },
+      load: { col: 0x0284c7, rad: 0.038 },
     };
 
-    const homeWires = createCableSet({
-      pv: {
-        pts: [
-          new THREE.Vector3(-0.25, 3.15, -0.55),
-          new THREE.Vector3(-0.28, 2.85, -1.85),
-          new THREE.Vector3(-2.12, 2.45, -1.96),
-          new THREE.Vector3(-2.12, 0.85, -1.72),
-          new THREE.Vector3(-2.14, 0.48, -1.66),
-        ],
-        col: 0xf59e0b,
-        rad: 0.032,
-      },
-      bat: {
-        pts: [
-          new THREE.Vector3(-3.3, 0.72, -1.35),
-          new THREE.Vector3(-2.75, 0.44, -1.68),
-          new THREE.Vector3(-1.96, 0.48, -1.66),
-        ],
-        col: 0x10b981,
-        rad: 0.036,
-      },
-      grid: {
-        pts: [
-          new THREE.Vector3(-5.95, 1.25, 2.15),
-          new THREE.Vector3(-5.2, 0.22, 1.75),
-          new THREE.Vector3(-4.5, 0.3, -1.68),
-          new THREE.Vector3(-0.92, 0.38, -1.68),
-          new THREE.Vector3(-1.74, 0.48, -1.66),
-        ],
-        col: 0x6366f1,
-        rad: 0.032,
-      },
-      load: {
-        pts: [
-          new THREE.Vector3(-1.54, 0.48, -1.66),
-          new THREE.Vector3(-0.78, 0.56, -1.66),
-          new THREE.Vector3(-0.25, 0.72, -1.1),
-          new THREE.Vector3(1.2, 0.72, -0.2),
-          new THREE.Vector3(2.3, 0.72, 0.5),
-        ],
-        col: 0x0284c7,
-        rad: 0.036,
+    const wireLinks: WireLink[] = (['pv', 'bat', 'grid', 'load'] as const).map((key) => {
+      const spec = wireColors[key];
+      const dummyCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0, 0.5, 0)]);
+      const geo = new THREE.TubeGeometry(dummyCurve, 8, spec.rad, 6, false);
+      const mat = trackDisp(
+        new THREE.MeshStandardMaterial({
+          color: spec.col,
+          roughness: 0.42,
+          metalness: 0.15,
+        }),
+      );
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.castShadow = !isSoftwareGl;
+      scene.add(mesh);
+      return { key, curve: dummyCurve, mesh };
+    });
+    disposables.push({
+      dispose: () => {
+        for (const w of wireLinks) w.mesh.geometry.dispose();
       },
     });
-
-    const warehouseWires = createCableSet({
-      pv: {
-        pts: [
-          new THREE.Vector3(-1.1, 3.65, -2.05),
-          new THREE.Vector3(-1.4, 3.3, -2.35),
-          new THREE.Vector3(-2.64, 2.85, -2.32),
-          new THREE.Vector3(-2.64, 0.9, -1.98),
-          new THREE.Vector3(-2.65, 0.48, -1.92),
-        ],
-        col: 0xf59e0b,
-        rad: 0.036,
-      },
-      bat: {
-        pts: [
-          new THREE.Vector3(-3.68, 0.72, -1.65),
-          new THREE.Vector3(-3.12, 0.44, -1.95),
-          new THREE.Vector3(-2.46, 0.48, -1.92),
-        ],
-        col: 0x10b981,
-        rad: 0.04,
-      },
-      grid: {
-        pts: [
-          new THREE.Vector3(-6.7, 1.3, -1.55),
-          new THREE.Vector3(-5.7, 0.25, -1.65),
-          new THREE.Vector3(-4.8, 0.34, -2.0),
-          new THREE.Vector3(-1.16, 0.38, -1.95),
-          new THREE.Vector3(-2.24, 0.48, -1.92),
-        ],
-        col: 0x6366f1,
-        rad: 0.036,
-      },
-      load: {
-        pts: [
-          new THREE.Vector3(-2.04, 0.48, -1.92),
-          new THREE.Vector3(-1.02, 0.56, -1.92),
-          new THREE.Vector3(-0.35, 0.76, -1.2),
-          new THREE.Vector3(1.5, 0.76, -0.2),
-          new THREE.Vector3(3.2, 0.76, 0.7),
-        ],
-        col: 0x0284c7,
-        rad: 0.04,
-      },
-    });
+    let lastWireSig = '';
 
     // Energy Pulse Particles along active wires using InstancedMesh
     const pulsesPerLink = 4;
@@ -806,11 +676,44 @@ export function System3DVisualizerCanvas({
         camTransitionActive = true;
         return;
       }
-      const modeTargets = NODE_CAMERA_TARGETS[stateRef.current.facilityMode];
-      const preset = modeTargets[nodeId];
-      if (!preset) return;
-      camGoalTarget.set(...preset.target);
-      camGoalPos.set(...preset.camOffset);
+      const { facilityMode: fMode, config: cfg } = stateRef.current;
+      const layout = resolveTechRoomEquipmentLayout({
+        facilityMode: fMode,
+        batteryModules: cfg.batteryModules,
+        recommendedBatteryKwh: cfg.recommendedBatteryKwh,
+        recommendedInverterKw: cfg.recommendedInverterKw,
+      });
+
+      if (nodeId === 'battery') {
+        const bx = layout.batteryPos[0] + (layout.batteryStacks === 2 ? 0.45 : 0);
+        camGoalTarget.set(bx, 1.15, layout.batteryPos[2]);
+        camGoalPos.set(bx + 0.25, 2.5, layout.batteryPos[2] + 4.9);
+      } else if (nodeId === 'inverter') {
+        camGoalTarget.set(layout.inverterPos[0], 1.35, layout.inverterPos[2]);
+        camGoalPos.set(layout.inverterPos[0] + 0.15, 2.55, layout.inverterPos[2] + 4.9);
+      } else if (nodeId === 'shield') {
+        camGoalTarget.set(layout.shieldPos[0], 1.3, layout.shieldPos[2]);
+        camGoalPos.set(layout.shieldPos[0] + 0.15, 2.45, layout.shieldPos[2] + 4.8);
+      } else if (nodeId === 'grid') {
+        camGoalTarget.set(layout.gridPos[0], 1.45, layout.gridPos[2]);
+        camGoalPos.set(layout.gridPos[0] + 1.9, 3.1, layout.gridPos[2] + 4.6);
+      } else if (nodeId === 'panels') {
+        if (fMode === 'warehouse') {
+          camGoalTarget.set(0.1, 3.8, -0.3);
+          camGoalPos.set(0.3, 9.2, 8.8);
+        } else {
+          camGoalTarget.set(2.0, 3.5, 0.7);
+          camGoalPos.set(2.1, 7.6, 8.2);
+        }
+      } else if (nodeId === 'facility') {
+        if (fMode === 'warehouse') {
+          camGoalTarget.set(1.6, 1.8, 0.1);
+          camGoalPos.set(4.2, 7.2, 13.4);
+        } else {
+          camGoalTarget.set(1.5, 1.8, 0.0);
+          camGoalPos.set(3.4, 6.6, 12.2);
+        }
+      }
       camTransitionActive = true;
     };
 
@@ -825,15 +728,19 @@ export function System3DVisualizerCanvas({
         loadStates: lStates,
       } = stateRef.current;
 
-      const layout = NODE_WORLD_LAYOUT[fMode];
+      const layout = resolveTechRoomEquipmentLayout({
+        facilityMode: fMode,
+        batteryModules: cfg.batteryModules,
+        recommendedBatteryKwh: cfg.recommendedBatteryKwh,
+        recommendedInverterKw: cfg.recommendedInverterKw,
+      });
 
-      // Position Cutaway Technical Room Hardware & Grid Pole cleanly inside active building
-      batteryGroup.position.set(...layout.battery);
-      inverterGroup.position.set(...layout.inverter);
-      shieldGroup.position.set(...layout.shield);
-      gridGroup.position.set(...layout.grid);
+      // Position Cutaway Technical Room Hardware & Grid Pole using collision-free AABB packing
+      batteryGroup.position.set(...layout.batteryPos);
+      inverterGroup.position.set(...layout.inverterPos);
+      shieldGroup.position.set(...layout.shieldPos);
+      gridGroup.position.set(...layout.gridPos);
 
-      // Update Selection Rings & Raycast Hit Proxies for active building mode
       const updateProxyAndRing = (
         id: SystemNode3DId,
         pos: [number, number, number],
@@ -844,7 +751,6 @@ export function System3DVisualizerCanvas({
         const proxy = hitProxies.get(id);
         if (proxy) {
           proxy.position.set(...pos);
-          // Scale unit box? Base geometries differ, adjust proxy scale relative to initial box
           const baseParams = (proxy.geometry as THREE.BoxGeometry).parameters;
           proxy.scale.set(
             size[0] / Math.max(0.1, baseParams.width),
@@ -859,12 +765,43 @@ export function System3DVisualizerCanvas({
         }
       };
 
-      updateProxyAndRing('battery', [layout.battery[0] + 0.25, layout.battery[1] + 0.9, layout.battery[2]], [1.5, 1.85, 0.9], [layout.battery[0] + 0.25, 0.27, layout.battery[2]], 0.9);
-      updateProxyAndRing('inverter', [layout.inverter[0], layout.inverter[1] + 1.0, layout.inverter[2]], [1.3, 2.0, 0.9], [layout.inverter[0], 0.27, layout.inverter[2]], 0.85);
-      updateProxyAndRing('shield', [layout.shield[0], layout.shield[1] + 0.95, layout.shield[2]], [1.15, 1.85, 0.85], [layout.shield[0], 0.27, layout.shield[2]], 0.8);
-      updateProxyAndRing('grid', [layout.grid[0], 1.6, layout.grid[2]], [1.3, 3.2, 1.1], layout.grid, 0.95);
-      updateProxyAndRing('panels', layout.panelsHit.pos, layout.panelsHit.size, layout.panelsHit.ringPos, layout.panelsHit.ringRadius);
-      updateProxyAndRing('facility', layout.facilityHit.pos, layout.facilityHit.size, layout.facilityHit.ringPos, layout.facilityHit.ringRadius);
+      const batCenterX = layout.batteryPos[0] + (layout.batteryStacks === 2 ? 0.47 : 0);
+      const batProxyW = layout.batteryStacks === 2 ? 1.85 : 0.95;
+      updateProxyAndRing(
+        'battery',
+        [batCenterX, layout.batteryPos[1] + 0.9, layout.batteryPos[2]],
+        [batProxyW, 1.85, 0.85],
+        [batCenterX, 0.27, layout.batteryPos[2]],
+        layout.batteryStacks === 2 ? 1.15 : 0.8,
+      );
+      updateProxyAndRing(
+        'inverter',
+        [layout.inverterPos[0], layout.inverterPos[1] + 1.0, layout.inverterPos[2]],
+        [1.3 * layout.invScaleX, 2.0, 0.85],
+        [layout.inverterPos[0], 0.27, layout.inverterPos[2]],
+        0.85,
+      );
+      updateProxyAndRing(
+        'shield',
+        [layout.shieldPos[0], layout.shieldPos[1] + 0.95, layout.shieldPos[2]],
+        [1.15, 1.85, 0.8],
+        [layout.shieldPos[0], 0.27, layout.shieldPos[2]],
+        0.78,
+      );
+      updateProxyAndRing(
+        'grid',
+        [layout.gridPos[0], 1.6, layout.gridPos[2]],
+        [1.3, 3.2, 1.1],
+        layout.gridPos,
+        0.95,
+      );
+      if (fMode === 'warehouse') {
+        updateProxyAndRing('panels', [-0.2, 3.9, -0.35], [10.6, 1.3, 4.6], [0.0, 0.08, 0.0], 4.2);
+        updateProxyAndRing('facility', [2.4, 1.8, 0.1], [6.2, 3.3, 5.2], [2.4, 0.08, 0.0], 3.8);
+      } else {
+        updateProxyAndRing('panels', [2.2, 3.65, 0.8], [5.8, 1.8, 3.6], [2.3, 0.08, -0.1], 2.9);
+        updateProxyAndRing('facility', [2.3, 1.5, 0.0], [5.4, 2.8, 4.4], [2.3, 0.08, -0.1], 3.1);
+      }
 
       // 1. Scale Roof Solar Panels (1..60 panels!)
       panelsGroup.visible = cfg.includePanels;
@@ -913,11 +850,10 @@ export function System3DVisualizerCanvas({
       pvRailInstanced.instanceMatrix.needsUpdate = true;
       pvRailInstanced.computeBoundingSphere();
 
-      // 2. Scale Inverter by kW & Phases
+      // 2. Scale Inverter by kW & Phases (matching collision solver exact scale)
       inverterGroup.visible = cfg.includeInverter || cfg.includePanels || cfg.includeBattery;
       const invKw = Math.max(3, cfg.recommendedInverterKw || 6);
-      const invScale = THREE.MathUtils.clamp(0.92 + ((invKw - 5) / 45) * 0.28, 0.9, 1.2);
-      inverterGroup.scale.set(invScale, Math.min(1.12, invScale), 1.0);
+      inverterGroup.scale.set(layout.invScaleX, layout.invScaleY, 1.0);
       invThreePhaseTop.visible = cfg.phases === 3 || invKw >= 12;
 
       // 3. Scale Battery Bank (1..10 modules across 1 or 2 stacks)
@@ -1041,25 +977,56 @@ export function System3DVisualizerCanvas({
       drawMeterScreen(meterCanvas, pt.gridFlowKw, blk);
       meterTex.needsUpdate = true;
 
-      // Cable set & visibility synced to active mode + blocks
-      homeWires.forEach((w) => {
-        if (fMode !== 'home') {
-          w.mesh.visible = false;
-        } else if (w.key === 'pv') {
-          w.mesh.visible = cfg.includePanels;
-        } else if (w.key === 'bat') {
-          w.mesh.visible = cfg.includeBattery;
-        } else if (w.key === 'grid') {
-          w.mesh.visible = !blk;
-        } else {
-          w.mesh.visible = true;
-        }
-      });
+      // Re-route dynamic conduit tubes cleanly whenever equipment positions or mode change
+      const wireSig = `${fMode}|${layout.batteryPos[0].toFixed(2)}|${layout.inverterPos[0].toFixed(2)}|${layout.shieldPos[0].toFixed(2)}|${roofLayout.combinerPos.map((n) => n.toFixed(2)).join(',')}`;
+      if (wireSig !== lastWireSig) {
+        lastWireSig = wireSig;
+        const [bx, by, bz] = layout.batteryPos;
+        const [ix, iy, iz] = layout.inverterPos;
+        const [sx, sy, sz] = layout.shieldPos;
+        const [gx, , gz] = layout.gridPos;
+        const [cx, cy, cz] = roofLayout.combinerPos;
+        const batRightX = bx + (layout.batteryStacks === 2 ? 1.32 : 0.38);
+        const wallTraceZ = fMode === 'warehouse' ? -2.38 : -2.02;
 
-      warehouseWires.forEach((w) => {
-        if (fMode !== 'warehouse') {
-          w.mesh.visible = false;
-        } else if (w.key === 'pv') {
+        const nextPts: Record<WireLink['key'], THREE.Vector3[]> = {
+          pv: [
+            new THREE.Vector3(cx, cy, cz),
+            new THREE.Vector3(cx, cy - 0.35, wallTraceZ),
+            new THREE.Vector3(ix - 0.32 * layout.invScaleX, 2.55, wallTraceZ),
+            new THREE.Vector3(ix - 0.32 * layout.invScaleX, iy + 0.55, iz),
+            new THREE.Vector3(ix - 0.32 * layout.invScaleX, iy + 0.2, iz + 0.04),
+          ],
+          bat: [
+            new THREE.Vector3(batRightX, by + 0.55, bz),
+            new THREE.Vector3((batRightX + ix) / 2, by + 0.16, iz),
+            new THREE.Vector3(ix - 0.11 * layout.invScaleX, iy + 0.2, iz + 0.04),
+          ],
+          grid: [
+            new THREE.Vector3(gx, 1.25, gz),
+            new THREE.Vector3(gx + 1.0, 0.22, gz * 0.55),
+            new THREE.Vector3(fMode === 'warehouse' ? -5.65 : -5.2, 0.3, wallTraceZ + 0.08),
+            new THREE.Vector3(sx - 0.15, sy + 0.12, sz),
+            new THREE.Vector3(ix + 0.32 * layout.invScaleX, iy + 0.2, iz + 0.04),
+          ],
+          load: [
+            new THREE.Vector3(ix + 0.11 * layout.invScaleX, iy + 0.2, iz + 0.04),
+            new THREE.Vector3(sx, sy + 0.28, sz),
+            new THREE.Vector3(fMode === 'warehouse' ? -0.35 : -0.15, 0.72, -1.1),
+            new THREE.Vector3(fMode === 'warehouse' ? 2.4 : 2.1, 0.72, 0.3),
+          ],
+        };
+
+        for (const w of wireLinks) {
+          const spec = wireColors[w.key];
+          w.curve = new THREE.CatmullRomCurve3(nextPts[w.key]);
+          w.mesh.geometry.dispose();
+          w.mesh.geometry = new THREE.TubeGeometry(w.curve, 36, spec.rad, 8, false);
+        }
+      }
+
+      wireLinks.forEach((w) => {
+        if (w.key === 'pv') {
           w.mesh.visible = cfg.includePanels;
         } else if (w.key === 'bat') {
           w.mesh.visible = cfg.includeBattery;
@@ -1186,8 +1153,8 @@ export function System3DVisualizerCanvas({
         whHandles.whChillerFan2.rotation.x += delta * 14;
       }
 
-      // Energy flow particles along active building's conduits
-      const activeWireLinks = fMode === 'warehouse' ? warehouseWires : homeWires;
+      // Energy flow particles along active conduits
+      const activeWireLinks = wireLinks;
       const pt = sim.selectedHourPoint;
       const flows: Array<{ active: boolean; dir: 1 | -1; speed: number }> = [
         { active: stateRef.current.config.includePanels && pt.pvKw > 0.05, dir: 1, speed: Math.min(0.9, 0.2 + pt.pvKw / 25) },

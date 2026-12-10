@@ -4,6 +4,155 @@ import type { FacilityMode3D } from './system3dSimulation.ts';
 export const MAX_PV_PANELS_3D = 60;
 export const MAX_PV_RAILS_3D = 16;
 
+export interface AABB3D {
+  id: string;
+  minX: number;
+  maxX: number;
+  minY: number;
+  maxY: number;
+  minZ: number;
+  maxZ: number;
+}
+
+export function makeCenterBoxAABB(
+  id: string,
+  cx: number,
+  cy: number,
+  cz: number,
+  w: number,
+  h: number,
+  d: number,
+): AABB3D {
+  return {
+    id,
+    minX: cx - w / 2,
+    maxX: cx + w / 2,
+    minY: cy - h / 2,
+    maxY: cy + h / 2,
+    minZ: cz - d / 2,
+    maxZ: cz + d / 2,
+  };
+}
+
+export function boxesOverlap3D(a: AABB3D, b: AABB3D, padding = 0): boolean {
+  return (
+    a.minX - padding < b.maxX &&
+    a.maxX + padding > b.minX &&
+    a.minY - padding < b.maxY &&
+    a.maxY + padding > b.minY &&
+    a.minZ - padding < b.maxZ &&
+    a.maxZ + padding > b.minZ
+  );
+}
+
+export function findSceneCollisions(
+  boxes: readonly AABB3D[],
+  padding = 0,
+): Array<{ a: string; b: string }> {
+  const hits: Array<{ a: string; b: string }> = [];
+  for (let i = 0; i < boxes.length; i++) {
+    for (let j = i + 1; j < boxes.length; j++) {
+      if (boxesOverlap3D(boxes[i], boxes[j], padding)) {
+        hits.push({ a: boxes[i].id, b: boxes[j].id });
+      }
+    }
+  }
+  return hits;
+}
+
+export interface TechRoomEquipmentLayout {
+  batteryPos: [number, number, number];
+  batteryStacks: 1 | 2;
+  inverterPos: [number, number, number];
+  invScaleX: number;
+  invScaleY: number;
+  shieldPos: [number, number, number];
+  gridPos: [number, number, number];
+  equipmentAABBs: AABB3D[];
+}
+
+/**
+ * Collision-free horizontal packing solver for interior technical room equipment.
+ * Guarantees >= 0.16 units clearance between Battery (1 or 2 stacks), scaled Inverter, Shield, and side walls.
+ */
+export function resolveTechRoomEquipmentLayout(params: {
+  facilityMode: FacilityMode3D;
+  batteryModules: number;
+  recommendedBatteryKwh: number;
+  recommendedInverterKw: number;
+}): TechRoomEquipmentLayout {
+  const { facilityMode, batteryModules, recommendedBatteryKwh, recommendedInverterKw } = params;
+
+  const shownBat = Math.min(
+    10,
+    Math.max(1, batteryModules || Math.ceil((recommendedBatteryKwh || 5) / 5)),
+  );
+  const batteryStacks: 1 | 2 = shownBat > 5 ? 2 : 1;
+
+  const invKw = Math.max(3, recommendedInverterKw || 6);
+  const invScaleX = THREE.MathUtils.clamp(0.9 + ((invKw - 5) / 45) * 0.28, 0.88, 1.18);
+  const invScaleY = Math.min(1.12, invScaleX);
+
+  // Inner clear X range & back-wall Z alignment per mode
+  const roomMinX = facilityMode === 'warehouse' ? -5.78 : -5.42;
+  const roomMaxX = facilityMode === 'warehouse' ? -0.78 : -0.44;
+  const floorY = 0.27;
+  const wallZ = facilityMode === 'warehouse' ? -1.96 : -1.68;
+  const batZ = facilityMode === 'warehouse' ? -1.72 : -1.42;
+
+  // Component local horizontal footprints:
+  // Battery Stack 1: [-0.42, +0.42]; Dual stack (Stack 2 centered at +0.94): [-0.42, +1.36]
+  const batLeftExt = 0.42;
+  const batRightExt = batteryStacks === 2 ? 1.36 : 0.42;
+  // Inverter fins + base: [-0.56 * invScaleX, +0.56 * invScaleX]
+  const invHalfW = 0.56 * invScaleX;
+  // Shield pedestal + ground stake: [-0.49, +0.53]
+  const shieldLeftExt = 0.49;
+  const shieldRightExt = 0.53;
+
+  const wallMargin = 0.16;
+  const totalOccupiedWidth =
+    batLeftExt + batRightExt + invHalfW * 2 + shieldLeftExt + shieldRightExt;
+  const freeSpan = Math.max(0.36, roomMaxX - roomMinX - wallMargin * 2 - totalOccupiedWidth);
+  const gap = Math.max(0.16, freeSpan / 2);
+
+  const batteryX = roomMinX + wallMargin + batLeftExt;
+  const inverterX = batteryX + batRightExt + gap + invHalfW;
+  const shieldX = inverterX + invHalfW + gap + shieldLeftExt;
+
+  const batHeight = Math.min(5, shownBat) * 0.26 + 0.16;
+  const batCenterX = batteryStacks === 2 ? batteryX + 0.47 : batteryX;
+  const batWidth = batLeftExt + batRightExt;
+
+  const gridPos: [number, number, number] =
+    facilityMode === 'warehouse' ? [-7.2, 0.0, -1.5] : [-6.4, 0.0, 2.25];
+
+  const equipmentAABBs: AABB3D[] = [
+    makeCenterBoxAABB('eq_battery', batCenterX, floorY + batHeight / 2, batZ, batWidth, batHeight, 0.56),
+    makeCenterBoxAABB(
+      'eq_inverter',
+      inverterX,
+      floorY + (1.76 * invScaleY) / 2,
+      wallZ,
+      invHalfW * 2,
+      1.76 * invScaleY,
+      0.56,
+    ),
+    makeCenterBoxAABB('eq_shield', shieldX + 0.02, floorY + 0.8, wallZ, 1.02, 1.6, 0.44),
+  ];
+
+  return {
+    batteryPos: [batteryX, floorY, batZ],
+    batteryStacks,
+    inverterPos: [inverterX, floorY, wallZ],
+    invScaleX,
+    invScaleY,
+    shieldPos: [shieldX, floorY, wallZ],
+    gridPos,
+    equipmentAABBs,
+  };
+}
+
 export interface PanelTransform3D {
   pos: [number, number, number];
   rotX: number;
@@ -21,17 +170,19 @@ export interface RoofPanelLayout3D {
   rails: RailTransform3D[];
   combinerPos: [number, number, number];
   showHomeCarport: boolean;
+  panelAABBs: AABB3D[];
+  combinerAABB: AABB3D;
 }
 
 /**
- * Computes exact roof-mounted solar array transforms for 1..60 panels in Home or Warehouse mode.
+ * Computes exact non-overlapping roof-mounted solar array transforms for 1..60 panels in Home or Warehouse mode.
  * Home mode:
  *   - Panels 1..20: 2 rows x 10 on the Main House south-facing pitched gable roof (~30 deg)
  *   - Panels 21..36: 2 rows x 8 on the Tech Wing back roof deck (tilted racks)
  *   - Panels 37..60: 3 rows x 8 on an attached right-side Solar Carport/Pergola canopy
  * Warehouse mode:
- *   - Panels 1..20: Back row (full 10.2m roof span)
- *   - Panels 21..40: Mid-back row (full 10.2m roof span)
+ *   - Panels 1..20: Back row (full 10.4m roof span)
+ *   - Panels 21..40: Mid-back row (full 10.4m roof span)
  *   - Panels 41..50: Mid-front row over main logistics hall
  *   - Panels 51..60: Front row over main logistics hall
  */
@@ -42,21 +193,22 @@ export function computeRoofPanelTransforms(params: {
 }): RoofPanelLayout3D {
   const count = Math.max(1, Math.min(MAX_PV_PANELS_3D, Math.round(params.panelsCount || 10)));
   const watts = Math.max(380, Math.min(720, params.panelWatts || 585));
-  const sizeFactor = 0.92 + ((watts - 400) / 320) * 0.14;
+  const sizeFactor = 0.9 + ((watts - 400) / 320) * 0.12;
 
   const panels: PanelTransform3D[] = [];
   const rails: RailTransform3D[] = [];
+  const panelAABBs: AABB3D[] = [];
 
   if (params.facilityMode === 'home') {
     // Main House roof geometry: x in [-0.3, 4.9], ridge at (z=-0.1, y=4.35), front eave at (z=2.45, y=2.85)
     const roofAngle = Math.atan2(1.5, 2.55); // ~0.5317 rad (30.5 deg)
     const cosA = Math.cos(roofAngle);
     const sinA = Math.sin(roofAngle);
-    const standoff = 0.11;
+    const standoff = 0.15; // Clears roof tiles + winter snow cap cleanly
 
     const placeMainRoofRow = (slopeDistFromRidge: number, rowCount: number) => {
       if (rowCount <= 0) return;
-      const pitchX = 0.48;
+      const pitchX = 0.49;
       const startX = 2.3 - ((rowCount - 1) * pitchX) / 2;
       const baseZ = -0.1 + slopeDistFromRidge * cosA;
       const baseY = 4.35 - slopeDistFromRidge * sinA;
@@ -64,17 +216,29 @@ export function computeRoofPanelTransforms(params: {
       const posZ = baseZ + standoff * sinA;
 
       for (let i = 0; i < rowCount; i++) {
+        const px = startX + i * pitchX;
         panels.push({
-          pos: [startX + i * pitchX, posY, posZ],
+          pos: [px, posY, posZ],
           rotX: roofAngle,
           scale: [sizeFactor, 1, sizeFactor],
         });
+        panelAABBs.push(
+          makeCenterBoxAABB(
+            `pv_home_${panels.length}`,
+            px,
+            posY,
+            posZ,
+            0.45 * sizeFactor,
+            0.55 * sizeFactor,
+            0.9 * sizeFactor,
+          ),
+        );
       }
 
       const railLen = Math.max(0.7, rowCount * pitchX + 0.14);
-      const railOffsetY = (standoff - 0.04) * cosA;
-      const railOffsetZ = (standoff - 0.04) * sinA;
-      for (const deltaSlope of [-0.28, 0.28]) {
+      const railOffsetY = (standoff - 0.045) * cosA;
+      const railOffsetZ = (standoff - 0.045) * sinA;
+      for (const deltaSlope of [-0.26, 0.26]) {
         const rs = slopeDistFromRidge + deltaSlope;
         const rz = -0.1 + rs * cosA + railOffsetZ;
         const ry = 4.35 - rs * sinA + railOffsetY;
@@ -84,34 +248,46 @@ export function computeRoofPanelTransforms(params: {
 
     const row1Count = Math.min(10, count);
     const row2Count = Math.min(10, Math.max(0, count - 10));
-    placeMainRoofRow(0.8, row1Count);
-    placeMainRoofRow(2.02, row2Count);
+    placeMainRoofRow(0.76, row1Count);
+    placeMainRoofRow(2.04, row2Count);
 
-    // Panels 21..36 on Tech Wing back deck (x in [-4.5, -0.7], z in [-2.25, -0.5], deck y=2.92)
+    // Panels 21..36 on Tech Wing back deck (x in [-5.3, -0.7], z in [-2.35, -0.35], deck top y=3.01)
     const techWingPanels = Math.min(16, Math.max(0, count - 20));
     if (techWingPanels > 0) {
-      const rackTilt = 0.38;
+      const rackTilt = 0.36;
       const techRows = [Math.min(8, techWingPanels), Math.min(8, Math.max(0, techWingPanels - 8))];
-      const techZ = [-1.9, -0.92];
+      const techZ = [-1.92, -0.88];
       techRows.forEach((rc, rIdx) => {
         if (rc <= 0) return;
-        const pitchX = 0.47;
-        const centerX = -2.6;
+        const pitchX = 0.49;
+        const centerX = -2.95;
         const startX = centerX - ((rc - 1) * pitchX) / 2;
-        const py = 3.16;
+        const py = 3.28;
         const pz = techZ[rIdx];
         for (let i = 0; i < rc; i++) {
+          const px = startX + i * pitchX;
           panels.push({
-            pos: [startX + i * pitchX, py, pz],
+            pos: [px, py, pz],
             rotX: rackTilt,
-            scale: [sizeFactor * 0.96, 1, sizeFactor * 0.88],
+            scale: [sizeFactor * 0.95, 1, sizeFactor * 0.86],
           });
+          panelAABBs.push(
+            makeCenterBoxAABB(
+              `pv_home_${panels.length}`,
+              px,
+              py,
+              pz,
+              0.43 * sizeFactor,
+              0.38,
+              0.84 * sizeFactor,
+            ),
+          );
         }
-        rails.push({ pos: [centerX, 3.04, pz], rotX: 0, length: Math.max(0.7, rc * pitchX + 0.16) });
+        rails.push({ pos: [centerX, 3.12, pz], rotX: 0, length: Math.max(0.7, rc * pitchX + 0.16) });
       });
     }
 
-    // Panels 37..60 on Right-Side Solar Carport / Patio Pergola (x in [5.4, 9.0], y ~ 2.95)
+    // Panels 37..60 on Right-Side Solar Carport / Patio Pergola (x in [5.55, 9.25], beam top y=2.80)
     const carportPanels = Math.min(24, Math.max(0, count - 36));
     const showHomeCarport = carportPanels > 0;
     if (carportPanels > 0) {
@@ -124,35 +300,50 @@ export function computeRoofPanelTransforms(params: {
       const cpZ = [-1.45, -0.25, 0.95];
       cpRows.forEach((rc, rIdx) => {
         if (rc <= 0) return;
-        const pitchX = 0.46;
-        const centerX = 7.15;
+        const pitchX = 0.47;
+        const centerX = 7.35;
         const startX = centerX - ((rc - 1) * pitchX) / 2;
         for (let i = 0; i < rc; i++) {
+          const px = startX + i * pitchX;
           panels.push({
-            pos: [startX + i * pitchX, 2.96, cpZ[rIdx]],
+            pos: [px, 3.06, cpZ[rIdx]],
             rotX: tilt,
-            scale: [sizeFactor * 0.95, 1, sizeFactor * 0.9],
+            scale: [sizeFactor * 0.94, 1, sizeFactor * 0.88],
           });
+          panelAABBs.push(
+            makeCenterBoxAABB(
+              `pv_home_${panels.length}`,
+              px,
+              3.06,
+              cpZ[rIdx],
+              0.42 * sizeFactor,
+              0.38,
+              0.86 * sizeFactor,
+            ),
+          );
         }
-        rails.push({ pos: [centerX, 2.82, cpZ[rIdx]], rotX: 0, length: Math.max(0.7, rc * pitchX + 0.16) });
+        rails.push({ pos: [centerX, 2.86, cpZ[rIdx]], rotX: 0, length: Math.max(0.7, rc * pitchX + 0.16) });
       });
     }
 
+    const combinerPos: [number, number, number] = [-0.45, 3.18, -0.15];
     return {
       panels,
       rails,
-      combinerPos: [-0.25, 3.15, -0.55],
+      combinerPos,
       showHomeCarport,
+      panelAABBs,
+      combinerAABB: makeCenterBoxAABB('pv_combiner_home', combinerPos[0], combinerPos[1], combinerPos[2], 0.36, 0.28, 0.2),
     };
   }
 
-  // WAREHOUSE MODE: Wide flat roof (y = 3.45), up to 60 panels in 4 south-tilted aluminum rows
-  const rackTilt = 0.36;
+  // WAREHOUSE MODE: Wide flat roof (hallRoof top = 3.54, winterSnow top = 3.585), panels elevated at y = 3.88
+  const rackTilt = 0.35;
   const rowSpecs = [
-    { z: -2.05, centerX: 0.0, maxCols: 20, pitchX: 0.49 },
-    { z: -0.95, centerX: 0.0, maxCols: 20, pitchX: 0.49 },
-    { z: 0.45, centerX: 2.35, maxCols: 10, pitchX: 0.51 },
-    { z: 1.65, centerX: 2.35, maxCols: 10, pitchX: 0.51 },
+    { z: -1.96, centerX: -0.35, maxCols: 20, pitchX: 0.51 },
+    { z: -0.88, centerX: -0.35, maxCols: 20, pitchX: 0.51 },
+    { z: 0.45, centerX: 2.35, maxCols: 10, pitchX: 0.52 },
+    { z: 1.62, centerX: 2.35, maxCols: 10, pitchX: 0.52 },
   ];
 
   let remaining = count;
@@ -163,23 +354,83 @@ export function computeRoofPanelTransforms(params: {
 
     const startX = row.centerX - ((rc - 1) * row.pitchX) / 2;
     for (let i = 0; i < rc; i++) {
+      const px = startX + i * row.pitchX;
       panels.push({
-        pos: [startX + i * row.pitchX, 3.74, row.z],
+        pos: [px, 3.88, row.z],
         rotX: rackTilt,
-        scale: [sizeFactor, 1, sizeFactor * 0.95],
+        scale: [sizeFactor, 1, sizeFactor * 0.9],
       });
+      panelAABBs.push(
+        makeCenterBoxAABB(
+          `pv_wh_${panels.length}`,
+          px,
+          3.88,
+          row.z,
+          0.45 * sizeFactor,
+          0.38,
+          0.88 * sizeFactor,
+        ),
+      );
     }
     const railLen = Math.max(0.8, rc * row.pitchX + 0.22);
-    rails.push({ pos: [row.centerX, 3.55, row.z - 0.18], rotX: 0, length: railLen });
-    rails.push({ pos: [row.centerX, 3.55, row.z + 0.18], rotX: 0, length: railLen });
+    rails.push({ pos: [row.centerX, 3.66, row.z - 0.18], rotX: 0, length: railLen });
+    rails.push({ pos: [row.centerX, 3.66, row.z + 0.18], rotX: 0, length: railLen });
   }
 
+  // Roof DC Combiner mounted cleanly on the outer left roof parapet pad (clear of all 4 PV rows!)
+  const combinerPos: [number, number, number] = [-5.78, 3.7, -1.42];
   return {
     panels,
     rails,
-    combinerPos: [-1.1, 3.65, -2.05],
+    combinerPos,
     showHomeCarport: false,
+    panelAABBs,
+    combinerAABB: makeCenterBoxAABB('pv_combiner_wh', combinerPos[0], combinerPos[1], combinerPos[2], 0.36, 0.28, 0.2),
   };
+}
+
+/**
+ * Returns complete static architectural + landscape + yard prop AABBs for collision verification in tests.
+ */
+export function getModeStaticCollisionProps(
+  facilityMode: FacilityMode3D,
+  showHomeCarport = false,
+): AABB3D[] {
+  if (facilityMode === 'home') {
+    const props: AABB3D[] = [
+      makeCenterBoxAABB('home_tech_back_wall', -2.95, 1.59, -2.18, 5.2, 2.7, 0.18),
+      makeCenterBoxAABB('home_tech_left_wall', -5.52, 1.59, -0.3, 0.18, 2.7, 3.9),
+      makeCenterBoxAABB('home_main_body', 2.3, 1.57, -0.1, 5.18, 2.66, 4.38),
+      makeCenterBoxAABB('home_ac_unit', 5.04, 0.78, -1.25, 0.28, 0.58, 0.78),
+      makeCenterBoxAABB('home_well_pump', 5.18, 0.44, -2.55, 0.36, 0.46, 0.36),
+      makeCenterBoxAABB('home_grid_pole', -6.4, 1.6, 2.25, 0.65, 3.2, 0.65),
+      makeCenterBoxAABB('home_fence_back', 1.1, 0.54, -4.75, 17.0, 1.05, 0.09),
+      makeCenterBoxAABB('home_fence_left', -7.45, 0.54, 0.1, 0.09, 1.05, 9.7),
+      makeCenterBoxAABB('home_fence_right', 9.65, 0.54, 0.1, 0.09, 1.05, 9.7),
+    ];
+    if (showHomeCarport) {
+      for (const [idx, [px, pz]] of [
+        [5.55, -1.85],
+        [9.15, -1.85],
+        [5.55, 1.45],
+        [9.15, 1.45],
+      ].entries()) {
+        props.push(makeCenterBoxAABB(`home_carport_post_${idx}`, px, 1.38, pz, 0.12, 2.75, 0.12));
+      }
+    }
+    return props;
+  }
+
+  return [
+    makeCenterBoxAABB('wh_tech_back_wall', -3.3, 1.84, -2.55, 5.4, 3.2, 0.18),
+    makeCenterBoxAABB('wh_tech_left_wall', -5.92, 1.84, -0.2, 0.18, 3.2, 4.8),
+    makeCenterBoxAABB('wh_server_rack', -5.45, 1.02, 0.75, 0.55, 1.55, 0.65),
+    makeCenterBoxAABB('wh_hall_body', 2.4, 1.82, 0.0, 5.95, 3.16, 5.12),
+    makeCenterBoxAABB('wh_chiller', 6.0, 0.76, -0.7, 0.9, 1.24, 1.85),
+    makeCenterBoxAABB('wh_forklift', 6.15, 0.58, 1.75, 0.8, 1.1, 1.3),
+    makeCenterBoxAABB('wh_yard_pole', -7.0, 1.9, 2.3, 0.35, 3.8, 0.35),
+    makeCenterBoxAABB('wh_grid_pole', -7.2, 1.6, -1.5, 0.65, 3.2, 0.65),
+  ];
 }
 
 export function createSolarCellTexture(maxAniso: number): THREE.CanvasTexture {
@@ -244,7 +495,6 @@ export function createPlasterWallTexture(maxAniso: number): THREE.CanvasTexture 
   ctx.fillStyle = '#f5f1ea';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Subtle architectural plaster grain & horizontal reveal joints
   for (let i = 0; i < 1800; i++) {
     const x = (i * 73) % 512;
     const y = (i * 137) % 512;
@@ -277,7 +527,6 @@ export function createRoofTileTexture(maxAniso: number): THREE.CanvasTexture {
   ctx.fillStyle = '#334155';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Standing-seam architectural metal roof ribs
   for (let x = 0; x < 512; x += 32) {
     ctx.fillStyle = '#1e293b';
     ctx.fillRect(x, 0, 4, 512);
@@ -310,14 +559,12 @@ export function createSandwichPanelTexture(maxAniso: number): THREE.CanvasTextur
   ctx.fillStyle = '#dce4ee';
   ctx.fillRect(0, 0, 512, 512);
 
-  // Ribbed industrial sandwich cladding
   for (let y = 0; y < 512; y += 32) {
     ctx.fillStyle = 'rgba(100, 116, 139, 0.22)';
     ctx.fillRect(0, y, 512, 3);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
     ctx.fillRect(0, y + 3, 512, 2);
   }
-  // Vertical panel seams
   ctx.fillStyle = 'rgba(51, 65, 85, 0.35)';
   for (let x = 0; x < 512; x += 128) {
     ctx.fillRect(x, 0, 3, 512);
@@ -347,7 +594,6 @@ export function createAsphaltYardTexture(maxAniso: number): THREE.CanvasTexture 
     ctx.fillRect(x, y, 2, 2);
   }
 
-  // Yellow logistics safety bay markings
   ctx.strokeStyle = 'rgba(250, 204, 21, 0.72)';
   ctx.lineWidth = 4;
   ctx.setLineDash([18, 12]);
@@ -769,41 +1015,41 @@ export function buildDetailedHome(params: {
     }),
   );
 
-  // Landscaped Residential Yard & Concrete Driveway
-  const lawn = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(16.0, 0.06, 10.6)), homeLawnMat);
-  lawn.position.set(0.5, 0.0, 0.3);
+  // Landscaped Residential Yard & Concrete Driveway (x: -7.5 .. +9.7)
+  const lawn = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(17.4, 0.06, 10.6)), homeLawnMat);
+  lawn.position.set(1.1, 0.0, 0.3);
   lawn.receiveShadow = true;
   group.add(lawn);
 
-  const driveway = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.2, 0.04, 3.3)), paveStoneMat);
-  driveway.position.set(-2.6, 0.03, 3.15);
+  const driveway = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.6, 0.04, 3.3)), paveStoneMat);
+  driveway.position.set(-2.95, 0.03, 3.15);
   driveway.receiveShadow = true;
   const frontPath = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(1.5, 0.04, 2.8)), paveStoneMat);
   frontPath.position.set(2.3, 0.03, 3.25);
   frontPath.receiveShadow = true;
-  const terraceDeck = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(3.8, 0.08, 2.6)), timberMat);
-  terraceDeck.position.set(6.9, 0.05, 0.1);
+  const terraceDeck = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(3.8, 0.08, 3.4)), timberMat);
+  terraceDeck.position.set(7.35, 0.05, -0.2);
   terraceDeck.receiveShadow = true;
   group.add(driveway, frontPath, terraceDeck);
 
-  // Perimeter Fence (back & sides, open front driveway)
-  const fenceBack = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(15.6, 1.05, 0.09)), timberMat);
-  fenceBack.position.set(0.5, 0.54, -4.65);
-  const fenceLeft = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.09, 1.05, 9.5)), timberMat);
-  fenceLeft.position.set(-7.25, 0.54, 0.1);
-  const fenceRight = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.09, 1.05, 9.5)), timberMat);
-  fenceRight.position.set(8.25, 0.54, 0.1);
+  // Perimeter Fence (clean clearance outside carport and utility pole)
+  const fenceBack = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(17.0, 1.05, 0.09)), timberMat);
+  fenceBack.position.set(1.1, 0.54, -4.75);
+  const fenceLeft = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.09, 1.05, 9.7)), timberMat);
+  fenceLeft.position.set(-7.45, 0.54, 0.1);
+  const fenceRight = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.09, 1.05, 9.7)), timberMat);
+  fenceRight.position.set(9.65, 0.54, 0.1);
   group.add(fenceBack, fenceLeft, fenceRight);
 
-  // Stylized Garden Trees (4-part composite: trunk + 3 foliage tiers, back perimeter so view stays clean)
+  // Stylized Garden Trees (back perimeter, clear of fences & roofs)
   const barkMat = trackDisp(new THREE.MeshStandardMaterial({ color: 0x5c4033, roughness: 0.9 }));
   const leafMat1 = trackDisp(new THREE.MeshStandardMaterial({ color: 0x2e6f40, roughness: 0.85 }));
   const leafMat2 = trackDisp(new THREE.MeshStandardMaterial({ color: 0x3b8c52, roughness: 0.82 }));
   const treeCoords: Array<[number, number, number]> = [
-    [-6.1, -3.5, 1.1],
-    [-1.2, -3.8, 0.95],
-    [5.8, -3.6, 1.15],
-    [7.2, -2.5, 0.85],
+    [-6.4, -3.5, 1.05],
+    [-1.4, -3.7, 0.95],
+    [6.1, -3.6, 1.1],
+    [8.2, -3.4, 0.88],
   ];
   for (const [tx, tz, sc] of treeCoords) {
     const tree = new THREE.Group();
@@ -823,42 +1069,39 @@ export function buildDetailedHome(params: {
     group.add(tree);
   }
 
-  // --- LEFT WING: ARCHITECTURAL CUTAWAY TECHNICAL & UTILITY ROOM (x: -4.8 .. -0.3, z: -2.3 .. +1.7) ---
-  const techPlinth = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.55, 0.24, 4.05)), stonePlinthMat);
-  techPlinth.position.set(-2.55, 0.12, -0.3);
+  // --- LEFT WING: ARCHITECTURAL CUTAWAY TECHNICAL & UTILITY ROOM (x: -5.6 .. -0.3, z: -2.3 .. +1.7) ---
+  const techPlinth = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.35, 0.24, 4.05)), stonePlinthMat);
+  techPlinth.position.set(-2.95, 0.12, -0.3);
   techPlinth.receiveShadow = true;
-  const techFloor = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.4, 0.03, 3.88)), techFloorMat);
-  techFloor.position.set(-2.55, 0.255, -0.3);
+  const techFloor = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.2, 0.03, 3.88)), techFloorMat);
+  techFloor.position.set(-2.95, 0.255, -0.3);
   techFloor.receiveShadow = true;
 
-  // Back wall & left wall (front & right ceiling cut away cleanly so interior equipment is unobstructed)
-  const techBackWall = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.5, 2.7, 0.18)), wallMat);
-  techBackWall.position.set(-2.55, 1.59, -2.18);
+  const techBackWall = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.3, 2.7, 0.18)), wallMat);
+  techBackWall.position.set(-2.95, 1.59, -2.18);
   techBackWall.castShadow = true;
   techBackWall.receiveShadow = true;
 
   const techLeftWall = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.18, 2.7, 3.9)), wallMat);
-  techLeftWall.position.set(-4.72, 1.59, -0.3);
+  techLeftWall.position.set(-5.52, 1.59, -0.3);
   techLeftWall.castShadow = true;
 
-  // Back-half roof slab over Tech Wing (covers back z: -2.3 .. -0.3, leaves front z: -0.3 .. +1.7 open cutaway!)
-  const techBackRoof = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.7, 0.14, 2.15)), roofMat);
-  techBackRoof.position.set(-2.55, 2.94, -1.25);
+  const techBackRoof = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.5, 0.14, 2.25)), roofMat);
+  techBackRoof.position.set(-2.95, 2.94, -1.28);
   techBackRoof.castShadow = true;
 
-  // Sleek front cutaway framing columns & low glass curb so it reads clearly as an interior room
   const cornerColGeo = trackDisp(new THREE.BoxGeometry(0.12, 2.68, 0.12));
   const colFrontLeft = new THREE.Mesh(cornerColGeo, darkMetalMat);
-  colFrontLeft.position.set(-4.72, 1.58, 1.62);
+  colFrontLeft.position.set(-5.52, 1.58, 1.62);
   const topSideBeam = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.12, 0.12, 3.9)), darkMetalMat);
-  topSideBeam.position.set(-4.72, 2.88, -0.3);
-  const frontGlassCurb = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.35, 0.22, 0.05)), glassTrimMat);
-  frontGlassCurb.position.set(-2.55, 0.36, 1.62);
+  topSideBeam.position.set(-5.52, 2.88, -0.3);
+  const frontGlassCurb = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.15, 0.22, 0.05)), glassTrimMat);
+  frontGlassCurb.position.set(-2.95, 0.36, 1.62);
   frontGlassCurb.renderOrder = 2;
 
   group.add(techPlinth, techFloor, techBackWall, techLeftWall, techBackRoof, colFrontLeft, topSideBeam, frontGlassCurb);
 
-  // --- RIGHT WING: DETAILED TWO-FLOOR / GABLE LIVING COTTAGE (x: -0.3 .. +4.9, z: -2.3 .. +2.1) ---
+  // --- RIGHT WING: DETAILED GABLE LIVING COTTAGE (x: -0.3 .. +4.9, z: -2.3 .. +2.1) ---
   const mainPlinth = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.35, 0.24, 4.55)), stonePlinthMat);
   mainPlinth.position.set(2.3, 0.12, -0.1);
   mainPlinth.receiveShadow = true;
@@ -868,30 +1111,21 @@ export function buildDetailedHome(params: {
   mainBody.castShadow = true;
   mainBody.receiveShadow = true;
 
-  // Architectural timber facade accent band
   const timberBand = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(1.75, 2.62, 0.06)), timberMat);
   timberBand.position.set(2.3, 1.57, 2.1);
 
-  // Custom Extruded Gable Roof (ridge z=-0.1 y=4.35, front eave z=2.45 y=2.85, back eave z=-2.65 y=2.85)
   const gableShape = new THREE.Shape();
   gableShape.moveTo(-2.55, 0);
   gableShape.lineTo(2.55, 0);
   gableShape.lineTo(0, 1.5);
   gableShape.closePath();
-  const gableGeo = trackDisp(
-    new THREE.ExtrudeGeometry(gableShape, {
-      depth: 5.7,
-      bevelEnabled: false,
-    }),
-  );
-  // Rotate so extrusion along +Z maps to +X, and shape X maps to Z
+  const gableGeo = trackDisp(new THREE.ExtrudeGeometry(gableShape, { depth: 5.7, bevelEnabled: false }));
   gableGeo.rotateY(Math.PI / 2);
   const mainRoof = new THREE.Mesh(gableGeo, roofMat);
   mainRoof.position.set(-0.55, 2.85, -0.1);
   mainRoof.castShadow = true;
   mainRoof.receiveShadow = true;
 
-  // Winter snow roof cap sitting cleanly over the gable (thin offset above tiles)
   const snowShape = new THREE.Shape();
   snowShape.moveTo(-2.5, 0.03);
   snowShape.lineTo(2.5, 0.03);
@@ -903,14 +1137,12 @@ export function buildDetailedHome(params: {
   homeWinterRoof.position.set(-0.51, 2.86, -0.1);
   homeWinterRoof.visible = false;
 
-  // Chimney on rear roof ridge
   const chimney = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.42, 0.95, 0.42)), stonePlinthMat);
   chimney.position.set(4.15, 4.15, -0.55);
   chimney.castShadow = true;
   const chimneyCap = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.52, 0.08, 0.52)), darkMetalMat);
   chimneyCap.position.set(4.15, 4.66, -0.55);
 
-  // Front Porch, Steps, Door & Porch Lantern
   const porchStep1 = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(1.5, 0.12, 0.65)), stonePlinthMat);
   porchStep1.position.set(2.3, 0.06, 2.48);
   const porchCanopy = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(1.65, 0.1, 0.85)), darkMetalMat);
@@ -932,7 +1164,6 @@ export function buildDetailedHome(params: {
   const porchLamp = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.18, 0.22, 0.12)), homePorchLightMat);
   porchLamp.position.set(1.68, 1.88, 2.16);
 
-  // Multi-pane framed windows with sills (reacting to home_lighting!)
   const homeWinMat = trackDisp(
     new THREE.MeshStandardMaterial({
       color: 0xfef3c7,
@@ -957,9 +1188,8 @@ export function buildDetailedHome(params: {
   };
   addWindow(0.68, 1.48, 2.12, 0, 1.18, 1.12);
   addWindow(3.92, 1.48, 2.12, 0, 1.18, 1.12);
-  addWindow(4.92, 1.52, 0.55, Math.PI / 2, 1.35, 1.25); // Side panoramic terrace window
+  addWindow(4.92, 1.52, 0.55, Math.PI / 2, 1.35, 1.25);
 
-  // Outdoor Heat-Pump / Inverter AC Unit on right wall + spinning fan
   const homeAcBox = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.28, 0.58, 0.78)), housingWhiteMat);
   homeAcBox.position.set(5.04, 0.78, -1.25);
   homeAcBox.castShadow = true;
@@ -967,38 +1197,37 @@ export function buildDetailedHome(params: {
   homeAcFan.rotation.z = Math.PI / 2;
   homeAcFan.position.set(5.19, 0.78, -1.25);
 
-  // Borehole Well Pump + Blue Hydroaccumulator Vessel near back-right corner
+  // Well pump positioned cleanly behind rear wall clear of carport posts & AC unit
   const homeWellPump = new THREE.Mesh(
     trackDisp(new THREE.CylinderGeometry(0.18, 0.18, 0.46, 14)),
     trackDisp(new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.3, metalness: 0.55 })),
   );
-  homeWellPump.position.set(5.28, 0.44, -2.05);
+  homeWellPump.position.set(5.18, 0.44, -2.55);
 
-  // Roof Eave Communications Dish (Starlink / Wi-Fi router link)
   const commMast = new THREE.Mesh(trackDisp(new THREE.CylinderGeometry(0.03, 0.03, 0.45, 8)), aluminumMat);
   commMast.position.set(0.05, 3.08, 2.28);
   const commDish = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.32, 0.04, 0.24)), housingWhiteMat);
   commDish.position.set(0.05, 3.3, 2.3);
   commDish.rotation.x = 0.45;
 
-  // Optional Right-Side Solar Carport / Patio Pergola Structure (shown when panelsCount > 36)
+  // Optional Right-Side Solar Carport / Patio Pergola Structure (x: 5.55..9.15, inside fence x=9.65)
   const homeCarportGroup = new THREE.Group();
   const cpPostGeo = trackDisp(new THREE.BoxGeometry(0.12, 2.75, 0.12));
   for (const [px, pz] of [
-    [5.3, -1.85],
-    [8.95, -1.85],
-    [5.3, 1.45],
-    [8.95, 1.45],
+    [5.55, -1.85],
+    [9.15, -1.85],
+    [5.55, 1.45],
+    [9.15, 1.45],
   ]) {
     const post = new THREE.Mesh(cpPostGeo, darkMetalMat);
     post.position.set(px, 1.38, pz);
     post.castShadow = true;
     homeCarportGroup.add(post);
   }
-  const cpBeam1 = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(3.85, 0.12, 0.14)), darkMetalMat);
-  cpBeam1.position.set(7.15, 2.74, -1.85);
-  const cpBeam2 = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(3.85, 0.12, 0.14)), darkMetalMat);
-  cpBeam2.position.set(7.15, 2.74, 1.45);
+  const cpBeam1 = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(3.8, 0.12, 0.14)), darkMetalMat);
+  cpBeam1.position.set(7.35, 2.74, -1.85);
+  const cpBeam2 = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(3.8, 0.12, 0.14)), darkMetalMat);
+  cpBeam2.position.set(7.35, 2.74, 1.45);
   homeCarportGroup.add(cpBeam1, cpBeam2);
   homeCarportGroup.visible = false;
 
@@ -1104,61 +1333,59 @@ export function buildDetailedWarehouse(params: {
     }),
   );
 
-  // Asphalt Logistics Yard & Concrete Loading Apron
-  const yard = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(17.5, 0.06, 11.4)), asphaltMat);
-  yard.position.set(0.3, 0.0, 0.35);
+  // Asphalt Logistics Yard & Concrete Loading Apron (x: -8.6 .. +8.6)
+  const yard = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(17.8, 0.06, 11.4)), asphaltMat);
+  yard.position.set(0.0, 0.0, 0.35);
   yard.receiveShadow = true;
   group.add(yard);
 
-  const loadingApron = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(11.4, 0.08, 4.4)), concreteMat);
-  loadingApron.position.set(0.1, 0.05, 2.8);
+  const loadingApron = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(12.2, 0.08, 4.4)), concreteMat);
+  loadingApron.position.set(-0.2, 0.05, 2.8);
   loadingApron.receiveShadow = true;
   group.add(loadingApron);
 
-  // --- LEFT BAY: CUTAWAY ELECTRICAL, BATTERY & WMS SERVER ROOM (x: -5.4 .. -0.6, z: -2.6 .. +2.2) ---
-  const techPlinth = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.85, 0.24, 4.85)), concreteMat);
-  techPlinth.position.set(-3.0, 0.12, -0.2);
+  // --- LEFT BAY: CUTAWAY ELECTRICAL, BATTERY & WMS SERVER ROOM (x: -6.0 .. -0.6, z: -2.6 .. +2.2) ---
+  const techPlinth = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.45, 0.24, 4.85)), concreteMat);
+  techPlinth.position.set(-3.3, 0.12, -0.2);
   techPlinth.receiveShadow = true;
-  const techFloor = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.7, 0.03, 4.7)), epoxyFloorMat);
-  techFloor.position.set(-3.0, 0.255, -0.2);
+  const techFloor = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.3, 0.03, 4.7)), epoxyFloorMat);
+  techFloor.position.set(-3.3, 0.255, -0.2);
   techFloor.receiveShadow = true;
 
-  const techBackWall = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.8, 3.2, 0.18)), claddingMat);
-  techBackWall.position.set(-3.0, 1.84, -2.55);
+  const techBackWall = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.4, 3.2, 0.18)), claddingMat);
+  techBackWall.position.set(-3.3, 1.84, -2.55);
   techBackWall.castShadow = true;
   techBackWall.receiveShadow = true;
 
   const techLeftWall = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.18, 3.2, 4.8)), claddingMat);
-  techLeftWall.position.set(-5.32, 1.84, -0.2);
+  techLeftWall.position.set(-5.92, 1.84, -0.2);
   techLeftWall.castShadow = true;
 
-  // Back roof deck over Control/Electrical Room (z: -2.65 .. -0.35), leaving front cutaway totally clear!
-  const techBackRoof = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.95, 0.16, 2.35)), roofDeckMat);
-  techBackRoof.position.set(-3.0, 3.45, -1.48);
+  const techBackRoof = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.55, 0.16, 2.45)), roofDeckMat);
+  techBackRoof.position.set(-3.3, 3.45, -1.42);
   techBackRoof.castShadow = true;
   techBackRoof.receiveShadow = true;
 
-  // Structural Steel Portal Frame Columns & Yellow Safety Bollards
   const colGeo = trackDisp(new THREE.BoxGeometry(0.16, 3.22, 0.16));
   const frontColL = new THREE.Mesh(colGeo, darkMetalMat);
-  frontColL.position.set(-5.32, 1.85, 2.15);
+  frontColL.position.set(-5.92, 1.85, 2.15);
   const topLeftBeam = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.14, 0.16, 4.8)), darkMetalMat);
-  topLeftBeam.position.set(-5.32, 3.38, -0.2);
-  const glassCurb = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.55, 0.26, 0.06)), glassTrimMat);
-  glassCurb.position.set(-3.0, 0.38, 2.15);
+  topLeftBeam.position.set(-5.92, 3.38, -0.2);
+  const glassCurb = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.15, 0.26, 0.06)), glassTrimMat);
+  glassCurb.position.set(-3.3, 0.38, 2.15);
   glassCurb.renderOrder = 2;
 
   const bollardGeo = trackDisp(new THREE.CylinderGeometry(0.06, 0.06, 0.56, 10));
-  for (const bx of [-5.1, -3.5, -1.9, -0.5, 1.6, 3.8, 5.45]) {
+  for (const bx of [-5.7, -4.1, -2.5, -0.5, 1.6, 3.8, 5.45]) {
     const b = new THREE.Mesh(bollardGeo, safetyYellowMat);
     b.position.set(bx, 0.34, 2.85);
     b.castShadow = true;
     group.add(b);
   }
 
-  // WMS Server Cabinet inside Electrical Bay (far left-front corner x=-4.95, z=0.45)
+  // WMS Server Cabinet inside Electrical Bay (front-left corner x=-5.45, z=0.75, clear of battery stacks)
   const serverCab = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.55, 1.55, 0.65)), blackAnodizedMat);
-  serverCab.position.set(-4.85, 1.02, 0.45);
+  serverCab.position.set(-5.45, 1.02, 0.75);
   serverCab.castShadow = true;
   const whServerLedMat = trackDisp(
     new THREE.MeshStandardMaterial({
@@ -1169,7 +1396,7 @@ export function buildDetailedWarehouse(params: {
   );
   for (let r = 0; r < 5; r++) {
     const strip = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.03, 0.05, 0.48)), whServerLedMat);
-    strip.position.set(-4.56, 0.58 + r * 0.24, 0.45);
+    strip.position.set(-5.16, 0.58 + r * 0.24, 0.75);
     group.add(strip);
   }
 
@@ -1200,18 +1427,16 @@ export function buildDetailedWarehouse(params: {
   hallRoof.castShadow = true;
   hallRoof.receiveShadow = true;
 
-  // Parapet coping rim around main hall roof
   const parapetFront = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(6.2, 0.14, 0.12)), darkMetalMat);
   parapetFront.position.set(2.4, 3.58, 2.62);
   const parapetRight = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.12, 0.14, 5.36)), darkMetalMat);
   parapetRight.position.set(5.43, 3.58, 0.0);
 
-  // Winter snow cover on warehouse roof (positioned below solar rails so panels remain visible)
-  const whWinterRoof = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(10.6, 0.05, 5.0)), winterSnowMat);
-  whWinterRoof.position.set(0.0, 3.56, -0.08);
+  // Winter snow cap sits below solar rail height (3.56 vs rails 3.66, panels 3.88)
+  const whWinterRoof = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(11.2, 0.04, 4.95)), winterSnowMat);
+  whWinterRoof.position.set(-0.3, 3.56, -0.1);
   whWinterRoof.visible = false;
 
-  // Steel Portal Columns along front & right facade
   for (const cx of [-0.55, 2.4, 5.35]) {
     const col = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.18, 3.24, 0.18)), darkMetalMat);
     col.position.set(cx, 1.84, 2.58);
@@ -1219,7 +1444,6 @@ export function buildDetailedWarehouse(params: {
     group.add(col);
   }
 
-  // Two Sectional Rolling Dock Doors + Dock Shelters + Loading Canopy + Bumpers
   const dockCanopy = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.2, 0.12, 0.95)), darkMetalMat);
   dockCanopy.position.set(2.4, 2.62, 2.95);
   dockCanopy.castShadow = true;
@@ -1229,7 +1453,6 @@ export function buildDetailedWarehouse(params: {
     doorFrame.position.set(dx, 1.28, 2.56);
     const doorPanel = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(1.9, 2.0, 0.08)), dockDoorMat);
     doorPanel.position.set(dx, 1.25, 2.6);
-    // Horizontal door ribs + vision windows
     for (let s = 0; s < 4; s++) {
       const slat = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(1.92, 0.03, 0.1)), blackAnodizedMat);
       slat.position.set(dx, 0.65 + s * 0.42, 2.61);
@@ -1242,7 +1465,6 @@ export function buildDetailedWarehouse(params: {
     group.add(doorFrame, doorPanel, bumperL, bumperR);
   }
 
-  // High-Bay LED Clerestory Light Strip above dock canopy (reacts to wh_led_highbay)
   const whHighBayMat = trackDisp(
     new THREE.MeshStandardMaterial({
       color: 0xe0f2fe,
@@ -1256,7 +1478,6 @@ export function buildDetailedWarehouse(params: {
   const sideClerestory = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.08, 0.26, 4.3)), whHighBayMat);
   sideClerestory.position.set(5.4, 3.04, 0.0);
 
-  // Industrial Cold-Room Dual-Fan Chiller Bank on Right Side (x = 5.95, z = -0.7)
   const chillerPad = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(1.15, 0.14, 2.2)), concreteMat);
   chillerPad.position.set(6.0, 0.07, -0.7);
   const chillerBody = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.86, 1.24, 1.85)), aluminumMat);
@@ -1273,7 +1494,6 @@ export function buildDetailedWarehouse(params: {
   whChillerFan2.rotation.z = Math.PI / 2;
   whChillerFan2.position.set(6.48, 0.78, -0.28);
 
-  // Electric Forklift with Mast, Cage, Wheels & Charging Pallet at Front-Right Bay
   const whForkliftGroup = new THREE.Group();
   whForkliftGroup.position.set(6.15, 0.06, 1.75);
   whForkliftGroup.rotation.y = -0.35;
@@ -1302,11 +1522,10 @@ export function buildDetailedWarehouse(params: {
   }
   whForkliftGroup.add(fkBody, fkCage, fkMast, fkForkL, fkForkR);
 
-  // Perimeter Yard Light Pole
   const yardLightPole = new THREE.Mesh(trackDisp(new THREE.CylinderGeometry(0.05, 0.07, 3.8, 10)), darkMetalMat);
-  yardLightPole.position.set(-6.4, 1.9, 2.2);
+  yardLightPole.position.set(-7.0, 1.9, 2.3);
   const yardLampHead = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.45, 0.08, 0.24)), whHighBayMat);
-  yardLampHead.position.set(-6.2, 3.8, 2.2);
+  yardLampHead.position.set(-6.8, 3.8, 2.3);
 
   group.add(
     hallPlinth,
