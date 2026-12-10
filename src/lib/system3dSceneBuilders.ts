@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { FacilityMode3D } from './system3dSimulation.ts';
+import type { FacilityMode3D, ShieldElementId } from './system3dSimulation.ts';
 
 export const MAX_PV_PANELS_3D = 60;
 export const MAX_PV_RAILS_3D = 16;
@@ -492,16 +492,16 @@ export function createPlasterWallTexture(maxAniso: number): THREE.CanvasTexture 
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#f5f1ea';
+  ctx.fillStyle = '#e6ddd0';
   ctx.fillRect(0, 0, 512, 512);
 
   for (let i = 0; i < 1800; i++) {
     const x = (i * 73) % 512;
     const y = (i * 137) % 512;
-    ctx.fillStyle = i % 2 === 0 ? 'rgba(148, 163, 184, 0.09)' : 'rgba(255, 255, 255, 0.2)';
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(100, 116, 139, 0.12)' : 'rgba(255, 255, 255, 0.16)';
     ctx.fillRect(x, y, 3, 2);
   }
-  ctx.strokeStyle = 'rgba(148, 163, 184, 0.18)';
+  ctx.strokeStyle = 'rgba(100, 116, 139, 0.24)';
   ctx.lineWidth = 2;
   for (let y = 128; y < 512; y += 128) {
     ctx.beginPath();
@@ -556,16 +556,16 @@ export function createSandwichPanelTexture(maxAniso: number): THREE.CanvasTextur
   canvas.width = 512;
   canvas.height = 512;
   const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#dce4ee';
+  ctx.fillStyle = '#c4d0de';
   ctx.fillRect(0, 0, 512, 512);
 
   for (let y = 0; y < 512; y += 32) {
-    ctx.fillStyle = 'rgba(100, 116, 139, 0.22)';
+    ctx.fillStyle = 'rgba(71, 85, 105, 0.28)';
     ctx.fillRect(0, y, 512, 3);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+    ctx.fillStyle = 'rgba(248, 250, 252, 0.36)';
     ctx.fillRect(0, y + 3, 512, 2);
   }
-  ctx.fillStyle = 'rgba(51, 65, 85, 0.35)';
+  ctx.fillStyle = 'rgba(30, 41, 59, 0.36)';
   for (let x = 0; x < 512; x += 128) {
     ctx.fillRect(x, 0, 3, 512);
   }
@@ -574,6 +574,88 @@ export function createSandwichPanelTexture(maxAniso: number): THREE.CanvasTextur
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
   tex.repeat.set(3, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+export function createTechRoomWallTexture(maxAniso: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#233044';
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 1400; i++) {
+    const x = (i * 67) % 512;
+    const y = (i * 149) % 512;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(15, 23, 42, 0.2)' : 'rgba(148, 163, 184, 0.05)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  for (let x = 0; x < 512; x += 128) {
+    ctx.fillStyle = '#151e2e';
+    ctx.fillRect(x, 0, 4, 512);
+    ctx.fillStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.fillRect(x + 4, 0, 2, 512);
+  }
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.55)';
+  ctx.lineWidth = 3;
+  for (let y = 128; y < 512; y += 128) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(512, y);
+    ctx.stroke();
+  }
+
+  // Lower industrial wainscot band for strong architectural contrast behind bases & cables
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.34)';
+  ctx.fillRect(0, 392, 512, 120);
+  ctx.fillStyle = 'rgba(56, 189, 248, 0.22)';
+  ctx.fillRect(0, 390, 512, 3);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 1);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+export function createTechFloorTexture(maxAniso: number): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d')!;
+  ctx.fillStyle = '#2d3a4b';
+  ctx.fillRect(0, 0, 512, 512);
+
+  for (let i = 0; i < 1600; i++) {
+    const x = (i * 83) % 512;
+    const y = (i * 173) % 512;
+    ctx.fillStyle = i % 3 === 0 ? 'rgba(255, 255, 255, 0.04)' : 'rgba(15, 23, 42, 0.18)';
+    ctx.fillRect(x, y, 2, 2);
+  }
+
+  ctx.strokeStyle = 'rgba(15, 23, 42, 0.5)';
+  ctx.lineWidth = 2;
+  for (let p = 64; p < 512; p += 64) {
+    ctx.beginPath();
+    ctx.moveTo(p, 0);
+    ctx.lineTo(p, 512);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, p);
+    ctx.lineTo(512, p);
+    ctx.stroke();
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(2, 2);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = maxAniso;
   return tex;
@@ -983,12 +1065,17 @@ export function buildDetailedHome(params: {
   const plasterTex = trackDisp(createPlasterWallTexture(maxAniso));
   const roofTex = trackDisp(createRoofTileTexture(maxAniso));
   const lawnTex = trackDisp(createLawnYardTexture(maxAniso));
+  const techWallTex = trackDisp(createTechRoomWallTexture(maxAniso));
+  const techFloorTex = trackDisp(createTechFloorTexture(maxAniso));
 
   const wallMat = trackDisp(
-    new THREE.MeshStandardMaterial({ map: plasterTex, roughness: 0.82, metalness: 0.04 }),
+    new THREE.MeshStandardMaterial({ map: plasterTex, roughness: 0.84, metalness: 0.04 }),
+  );
+  const techWallMat = trackDisp(
+    new THREE.MeshStandardMaterial({ map: techWallTex, roughness: 0.88, metalness: 0.08 }),
   );
   const stonePlinthMat = trackDisp(
-    new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.88, metalness: 0.08 }),
+    new THREE.MeshStandardMaterial({ color: 0x3b4758, roughness: 0.88, metalness: 0.08 }),
   );
   const timberMat = trackDisp(
     new THREE.MeshStandardMaterial({ color: 0x92623a, roughness: 0.72, metalness: 0.04 }),
@@ -997,7 +1084,18 @@ export function buildDetailedHome(params: {
     new THREE.MeshStandardMaterial({ map: roofTex, color: 0x475569, roughness: 0.56, metalness: 0.36 }),
   );
   const techFloorMat = trackDisp(
-    new THREE.MeshStandardMaterial({ color: 0xcbd5e1, roughness: 0.65, metalness: 0.12 }),
+    new THREE.MeshStandardMaterial({ map: techFloorTex, roughness: 0.64, metalness: 0.16 }),
+  );
+  const techSafetyStripeMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.46, metalness: 0.18 }),
+  );
+  const techLedMat = trackDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0x7dd3fc,
+      emissiveIntensity: 0.85,
+      roughness: 0.3,
+    }),
   );
   const paveStoneMat = trackDisp(
     new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.84, metalness: 0.06 }),
@@ -1086,9 +1184,31 @@ export function buildDetailedHome(params: {
   techLeftWall.position.set(-5.52, 1.59, -0.3);
   techLeftWall.castShadow = true;
 
+  // High-contrast matte dark-slate interior lining inside cutaway technical room (0.13m+ clear of equipment)
+  const techBackInnerWall = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.1, 2.66, 0.02)), techWallMat);
+  techBackInnerWall.position.set(-2.95, 1.59, -2.08);
+  techBackInnerWall.receiveShadow = true;
+
+  const techLeftInnerWall = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.02, 2.66, 3.86)), techWallMat);
+  techLeftInnerWall.position.set(-5.42, 1.59, -0.3);
+  techLeftInnerWall.receiveShadow = true;
+
+  const techRightInnerWall = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.02, 2.66, 3.74)), techWallMat);
+  techRightInnerWall.position.set(-0.305, 1.59, -0.24);
+  techRightInnerWall.receiveShadow = true;
+
+  const techMountRail = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.85, 0.055, 0.025)), darkMetalMat);
+  techMountRail.position.set(-2.9, 1.48, -2.06);
+
+  const techFloorEdgeStripe = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.12, 0.012, 0.06)), techSafetyStripeMat);
+  techFloorEdgeStripe.position.set(-2.95, 0.272, 1.58);
+
   const techBackRoof = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.5, 0.14, 2.25)), roofMat);
   techBackRoof.position.set(-2.95, 2.94, -1.28);
   techBackRoof.castShadow = true;
+
+  const techCeilingLed = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.2, 0.035, 0.12)), techLedMat);
+  techCeilingLed.position.set(-2.95, 2.85, -1.18);
 
   const cornerColGeo = trackDisp(new THREE.BoxGeometry(0.12, 2.68, 0.12));
   const colFrontLeft = new THREE.Mesh(cornerColGeo, darkMetalMat);
@@ -1099,7 +1219,22 @@ export function buildDetailedHome(params: {
   frontGlassCurb.position.set(-2.95, 0.36, 1.62);
   frontGlassCurb.renderOrder = 2;
 
-  group.add(techPlinth, techFloor, techBackWall, techLeftWall, techBackRoof, colFrontLeft, topSideBeam, frontGlassCurb);
+  group.add(
+    techPlinth,
+    techFloor,
+    techFloorEdgeStripe,
+    techBackWall,
+    techLeftWall,
+    techBackInnerWall,
+    techLeftInnerWall,
+    techRightInnerWall,
+    techMountRail,
+    techBackRoof,
+    techCeilingLed,
+    colFrontLeft,
+    topSideBeam,
+    frontGlassCurb,
+  );
 
   // --- RIGHT WING: DETAILED GABLE LIVING COTTAGE (x: -0.3 .. +4.9, z: -2.3 .. +2.1) ---
   const mainPlinth = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.35, 0.24, 4.55)), stonePlinthMat);
@@ -1298,9 +1433,14 @@ export function buildDetailedWarehouse(params: {
 
   const sandwichTex = trackDisp(createSandwichPanelTexture(maxAniso));
   const asphaltTex = trackDisp(createAsphaltYardTexture(maxAniso));
+  const techWallTex = trackDisp(createTechRoomWallTexture(maxAniso));
+  const techFloorTex = trackDisp(createTechFloorTexture(maxAniso));
 
   const claddingMat = trackDisp(
-    new THREE.MeshStandardMaterial({ map: sandwichTex, roughness: 0.45, metalness: 0.38 }),
+    new THREE.MeshStandardMaterial({ map: sandwichTex, roughness: 0.48, metalness: 0.36 }),
+  );
+  const techWallMat = trackDisp(
+    new THREE.MeshStandardMaterial({ map: techWallTex, roughness: 0.88, metalness: 0.08 }),
   );
   const asphaltMat = trackDisp(
     new THREE.MeshStandardMaterial({ map: asphaltTex, roughness: 0.88, metalness: 0.08 }),
@@ -1321,7 +1461,15 @@ export function buildDetailedWarehouse(params: {
     new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.62, metalness: 0.42 }),
   );
   const epoxyFloorMat = trackDisp(
-    new THREE.MeshStandardMaterial({ color: 0x64748b, roughness: 0.48, metalness: 0.2 }),
+    new THREE.MeshStandardMaterial({ map: techFloorTex, roughness: 0.58, metalness: 0.18 }),
+  );
+  const techLedMat = trackDisp(
+    new THREE.MeshStandardMaterial({
+      color: 0xe0f2fe,
+      emissive: 0x7dd3fc,
+      emissiveIntensity: 0.85,
+      roughness: 0.3,
+    }),
   );
   const glassTrimMat = trackDisp(
     new THREE.MeshPhysicalMaterial({
@@ -1361,10 +1509,32 @@ export function buildDetailedWarehouse(params: {
   techLeftWall.position.set(-5.92, 1.84, -0.2);
   techLeftWall.castShadow = true;
 
+  // High-contrast matte dark-slate interior lining inside electrical bay (0.18m+ clear of equipment)
+  const techBackInnerWall = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.26, 3.16, 0.02)), techWallMat);
+  techBackInnerWall.position.set(-3.3, 1.84, -2.45);
+  techBackInnerWall.receiveShadow = true;
+
+  const techLeftInnerWall = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.02, 3.16, 4.66)), techWallMat);
+  techLeftInnerWall.position.set(-5.82, 1.84, -0.2);
+  techLeftInnerWall.receiveShadow = true;
+
+  const techRightInnerWall = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.02, 3.16, 4.7)), techWallMat);
+  techRightInnerWall.position.set(-0.59, 1.84, -0.18);
+  techRightInnerWall.receiveShadow = true;
+
+  const techMountRail = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.95, 0.06, 0.025)), darkMetalMat);
+  techMountRail.position.set(-3.25, 1.54, -2.43);
+
+  const techFloorEdgeStripe = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.2, 0.012, 0.065)), safetyYellowMat);
+  techFloorEdgeStripe.position.set(-3.3, 0.272, 2.09);
+
   const techBackRoof = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(5.55, 0.16, 2.45)), roofDeckMat);
   techBackRoof.position.set(-3.3, 3.45, -1.42);
   techBackRoof.castShadow = true;
   techBackRoof.receiveShadow = true;
+
+  const techCeilingLed = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(4.35, 0.04, 0.14)), techLedMat);
+  techCeilingLed.position.set(-3.3, 3.35, -1.35);
 
   const colGeo = trackDisp(new THREE.BoxGeometry(0.16, 3.22, 0.16));
   const frontColL = new THREE.Mesh(colGeo, darkMetalMat);
@@ -1403,9 +1573,15 @@ export function buildDetailedWarehouse(params: {
   group.add(
     techPlinth,
     techFloor,
+    techFloorEdgeStripe,
     techBackWall,
     techLeftWall,
+    techBackInnerWall,
+    techLeftInnerWall,
+    techRightInnerWall,
+    techMountRail,
     techBackRoof,
+    techCeilingLed,
     frontColL,
     topLeftBeam,
     glassCurb,
@@ -1557,3 +1733,702 @@ export function buildDetailedWarehouse(params: {
     whServerLedMat,
   };
 }
+
+export interface ShieldElementFocusOffset {
+  targetOffset: [number, number, number];
+  cameraOffset: [number, number, number];
+  frameCenter: [number, number, number];
+  frameSize: [number, number];
+  accentHex: string;
+}
+
+export const SHIELD_ELEMENT_FOCUS_OFFSETS: Record<ShieldElementId, ShieldElementFocusOffset> = {
+  dc_pv_spd: {
+    targetOffset: [-0.24, 1.32, 0.06],
+    cameraOffset: [-0.14, 1.40, 1.08],
+    frameCenter: [-0.24, 1.32, 0.105],
+    frameSize: [0.27, 0.24],
+    accentHex: '#f59e0b',
+  },
+  dc_bat_fuse: {
+    targetOffset: [-0.01, 1.32, 0.06],
+    cameraOffset: [0.05, 1.38, 1.04],
+    frameCenter: [-0.01, 1.32, 0.105],
+    frameSize: [0.16, 0.25],
+    accentHex: '#10b981',
+  },
+  ac_in_ats: {
+    targetOffset: [0.23, 1.32, 0.06],
+    cameraOffset: [0.27, 1.38, 1.10],
+    frameCenter: [0.23, 1.32, 0.105],
+    frameSize: [0.30, 0.24],
+    accentHex: '#6366f1',
+  },
+  ac_load_groups: {
+    targetOffset: [0.0, 0.78, 0.06],
+    cameraOffset: [0.10, 0.90, 1.42],
+    frameCenter: [0.0, 0.80, 0.105],
+    frameSize: [0.78, 0.66],
+    accentHex: '#38bdf8',
+  },
+};
+
+export interface DetailedShieldHandles {
+  group: THREE.Group;
+  doorPivot: THREE.Group;
+  hitProxies: THREE.Mesh[];
+  updateState: (params: {
+    phases: 1 | 3;
+    blackout: boolean;
+    includePanels: boolean;
+    includeBattery: boolean;
+    includeInverter: boolean;
+    loadWarning: boolean;
+    breakerStates: boolean[];
+    selectedShieldElementId: ShieldElementId | null;
+  }) => void;
+  stepAnimation: (delta: number, elapsed: number, doorOpen: boolean) => void;
+}
+
+function makeMiniLabelTex(
+  trackDisp: <T extends { dispose: () => void }>(item: T) => T,
+  maxAniso: number,
+  bg: string,
+  fg: string,
+  line1: string,
+  line2 = '',
+): THREE.CanvasTexture {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 64;
+  const ctx = c.getContext('2d')!;
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 128, 64);
+  ctx.fillStyle = fg;
+  ctx.textAlign = 'center';
+  if (line2) {
+    ctx.font = 'bold 21px monospace';
+    ctx.fillText(line1, 64, 27);
+    ctx.font = 'bold 16px monospace';
+    ctx.fillText(line2, 64, 51);
+  } else {
+    ctx.font = 'bold 23px monospace';
+    ctx.fillText(line1, 64, 41);
+  }
+  const tex = trackDisp(new THREE.CanvasTexture(c));
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = maxAniso;
+  return tex;
+}
+
+function drawZubrRelayCanvas(
+  canvas: HTMLCanvasElement,
+  params: { phases: 1 | 3; blackout: boolean },
+) {
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+  ctx.fillStyle = '#070c16';
+  ctx.fillRect(0, 0, 128, 96);
+  ctx.strokeStyle = params.blackout ? '#ef4444' : '#334155';
+  ctx.lineWidth = 4;
+  ctx.strokeRect(2, 2, 124, 92);
+
+  ctx.fillStyle = '#94a3b8';
+  ctx.font = 'bold 15px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText(params.blackout ? 'FAULT' : 'ZUBR OK', 64, 24);
+
+  ctx.fillStyle = params.blackout ? '#f87171' : '#34d399';
+  ctx.font = 'bold 34px monospace';
+  ctx.fillText(params.blackout ? '000V' : params.phases === 3 ? '398V' : '231V', 64, 62);
+
+  ctx.fillStyle = params.blackout ? '#fbbf24' : '#38bdf8';
+  ctx.font = 'bold 13px monospace';
+  ctx.fillText(params.blackout ? 'GRID OFF' : `${params.phases}Ф 50Hz`, 64, 84);
+}
+
+export function buildDetailedShieldAssembly(params: {
+  trackDisp: <T extends { dispose: () => void }>(item: T) => T;
+  maxAniso: number;
+  isSoftwareGl: boolean;
+  darkMetalMat: THREE.Material;
+  aluminumMat: THREE.Material;
+  housingWhiteMat: THREE.Material;
+}): DetailedShieldHandles {
+  const { trackDisp, maxAniso, isSoftwareGl, darkMetalMat, aluminumMat, housingWhiteMat } = params;
+
+  const group = new THREE.Group();
+
+  // Structural materials with distinct roughness / metalness contrast
+  const slateBackMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.78, metalness: 0.14 }),
+  );
+  const dinModuleMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.36, metalness: 0.06 }),
+  );
+  const darkMoldedMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0x263142, roughness: 0.44, metalness: 0.22 }),
+  );
+  const brassMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0xd9a429, roughness: 0.24, metalness: 0.85 }),
+  );
+  const copperMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0xb86b35, roughness: 0.26, metalness: 0.86 }),
+  );
+  const ceramicMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0xfef3c7, roughness: 0.55, metalness: 0.04 }),
+  );
+  const spdOrangeMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.34, metalness: 0.1 }),
+  );
+  const batEmeraldMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0x10b981, roughness: 0.34, metalness: 0.14 }),
+  );
+  const acIndigoMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0x6366f1, roughness: 0.34, metalness: 0.12 }),
+  );
+  const loadBlueMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0x0284c7, roughness: 0.34, metalness: 0.12 }),
+  );
+  const peYellowMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.42, metalness: 0.1 }),
+  );
+  const nBlueMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.42, metalness: 0.1 }),
+  );
+  const redCableMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0xdc2626, roughness: 0.56, metalness: 0.08 }),
+  );
+  const blackCableMat = trackDisp(
+    new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.6, metalness: 0.08 }),
+  );
+
+  // Pedestal, Wall Post & Recessed Cabinet Enclosure (outer footprint 0.92 x 1.24 x 0.30)
+  const pedestal = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.98, 0.08, 0.44)), darkMetalMat);
+  pedestal.position.y = 0.04;
+  const post = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.82, 1.54, 0.08)), darkMetalMat);
+  post.position.set(0, 0.8, -0.14);
+
+  const cabBack = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.92, 1.24, 0.05)), housingWhiteMat);
+  cabBack.position.set(0, 0.98, -0.085);
+  cabBack.castShadow = true;
+  const cabTop = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.92, 0.045, 0.25)), housingWhiteMat);
+  cabTop.position.set(0, 1.577, 0.065);
+  const cabBot = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.92, 0.045, 0.25)), housingWhiteMat);
+  cabBot.position.set(0, 0.382, 0.065);
+  const cabLeft = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.045, 1.15, 0.25)), housingWhiteMat);
+  cabLeft.position.set(-0.437, 0.98, 0.065);
+  const cabRight = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.045, 1.15, 0.25)), housingWhiteMat);
+  cabRight.position.set(0.437, 0.98, 0.065);
+
+  const innerBackplane = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.83, 1.15, 0.02)), slateBackMat);
+  innerBackplane.position.set(0, 0.98, -0.05);
+  innerBackplane.receiveShadow = true;
+
+  // Header badge & 3 galvanized 35mm DIN rails
+  const headerTex = makeMiniLabelTex(trackDisp, maxAniso, '#0f172a', '#fbbf24', 'SHIELD DIN-35', 'SPD + MCB + AVR');
+  const headerPlate = new THREE.Mesh(
+    trackDisp(new THREE.BoxGeometry(0.76, 0.065, 0.015)),
+    trackDisp(new THREE.MeshBasicMaterial({ map: headerTex })),
+  );
+  headerPlate.position.set(0, 1.505, -0.032);
+
+  const dinRailGeo = trackDisp(new THREE.BoxGeometry(0.78, 0.042, 0.014));
+  for (const ry of [1.32, 1.00, 0.68]) {
+    const rail = new THREE.Mesh(dinRailGeo, aluminumMat);
+    rail.position.set(0, ry, -0.032);
+    group.add(rail);
+  }
+
+  const groundStake = new THREE.Mesh(
+    trackDisp(new THREE.CylinderGeometry(0.025, 0.025, 0.32, 10)),
+    brassMat,
+  );
+  groundStake.position.set(0.5, 0.12, -0.06);
+
+  group.add(
+    pedestal,
+    post,
+    cabBack,
+    cabTop,
+    cabBot,
+    cabLeft,
+    cabRight,
+    innerBackplane,
+    headerPlate,
+    groundStake,
+  );
+
+  // Shared miniature sub-geometries
+  const poleBodyGeo = trackDisp(new THREE.BoxGeometry(0.046, 0.185, 0.085));
+  const poleStepGeo = trackDisp(new THREE.BoxGeometry(0.046, 0.105, 0.11));
+  const screwHoleGeo = trackDisp(new THREE.CylinderGeometry(0.009, 0.009, 0.02, 8));
+  const flagGeo = trackDisp(new THREE.BoxGeometry(0.024, 0.014, 0.012));
+  const toggleBarGeo = trackDisp(new THREE.BoxGeometry(0.034, 0.018, 0.038));
+
+  const createFlagMat = (hex = 0x22c55e) =>
+    trackDisp(new THREE.MeshStandardMaterial({ color: hex, emissive: hex, emissiveIntensity: 0.45, roughness: 0.3 }));
+
+  const addBadge = (
+    parent: THREE.Object3D,
+    x: number,
+    y: number,
+    z: number,
+    w: number,
+    h: number,
+    bg: string,
+    fg: string,
+    l1: string,
+    l2 = '',
+  ) => {
+    const tex = makeMiniLabelTex(trackDisp, maxAniso, bg, fg, l1, l2);
+    const badge = new THREE.Mesh(
+      trackDisp(new THREE.PlaneGeometry(w, h)),
+      trackDisp(new THREE.MeshBasicMaterial({ map: tex })),
+    );
+    badge.position.set(x, y, z);
+    parent.add(badge);
+  };
+
+  // --- 1. dc_pv_spd: Top Left (2P DC Breaker + 3-Cartridge SPD 1000V) ---
+  const pvGroup = new THREE.Group();
+  pvGroup.position.set(-0.25, 1.32, 0.02);
+
+  // 2P DC MCB (local x = -0.07)
+  for (const px of [-0.094, -0.046]) {
+    const body = new THREE.Mesh(poleBodyGeo, dinModuleMat);
+    body.position.set(px, 0, 0);
+    body.castShadow = true;
+    const step = new THREE.Mesh(poleStepGeo, dinModuleMat);
+    step.position.set(px, 0, 0.015);
+    const sTop = new THREE.Mesh(screwHoleGeo, brassMat);
+    sTop.rotation.x = Math.PI / 2;
+    sTop.position.set(px, 0.072, 0.038);
+    const sBot = new THREE.Mesh(screwHoleGeo, brassMat);
+    sBot.rotation.x = Math.PI / 2;
+    sBot.position.set(px, -0.072, 0.038);
+    pvGroup.add(body, step, sTop, sBot);
+  }
+  const pvFlagMat = createFlagMat(0x22c55e);
+  const pvFlag = new THREE.Mesh(flagGeo, pvFlagMat);
+  pvFlag.position.set(-0.07, 0.038, 0.07);
+  const pvTogglePivot = new THREE.Group();
+  pvTogglePivot.position.set(-0.07, 0.005, 0.072);
+  const pvToggle = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.078, 0.02, 0.042)), spdOrangeMat);
+  pvToggle.position.set(0, 0, 0.016);
+  pvTogglePivot.add(pvToggle);
+  pvTogglePivot.rotation.x = -0.45; // UP = ON
+  addBadge(pvGroup, -0.07, -0.044, 0.072, 0.076, 0.034, '#fffbeb', '#b45309', 'PV DC', '2P 25A');
+
+  // PV incoming leads (+ red / - black)
+  const pvLeadPos = new THREE.Mesh(trackDisp(new THREE.CylinderGeometry(0.01, 0.01, 0.14, 8)), redCableMat);
+  pvLeadPos.position.set(-0.094, 0.15, 0.01);
+  const pvLeadNeg = new THREE.Mesh(trackDisp(new THREE.CylinderGeometry(0.01, 0.01, 0.14, 8)), blackCableMat);
+  pvLeadNeg.position.set(-0.046, 0.15, 0.01);
+
+  // Type II 1000V DC SPD with 3 pluggable orange varistor cartridges (local x = +0.06)
+  const spdBase = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.125, 0.185, 0.08)), darkMoldedMat);
+  spdBase.position.set(0.06, 0, 0);
+  spdBase.castShadow = true;
+  pvGroup.add(spdBase, pvFlag, pvTogglePivot, pvLeadPos, pvLeadNeg);
+
+  const spdFlags: THREE.MeshStandardMaterial[] = [];
+  for (let c = 0; c < 3; c++) {
+    const cx = 0.02 + c * 0.04;
+    const cart = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.034, 0.12, 0.06)), spdOrangeMat);
+    cart.position.set(cx, 0.005, 0.052);
+    cart.castShadow = true;
+    const fMat = createFlagMat(0x22c55e);
+    spdFlags.push(fMat);
+    const fMesh = new THREE.Mesh(flagGeo, fMat);
+    fMesh.position.set(cx, 0.042, 0.084);
+    pvGroup.add(cart, fMesh);
+  }
+  addBadge(pvGroup, 0.06, -0.058, 0.083, 0.105, 0.034, '#fff7ed', '#c2410c', 'SPD II', '1000V');
+  group.add(pvGroup);
+
+  // --- 2. dc_bat_fuse: Top Center-Left (125A-200A DC MCCB / NH00 Knife Fuse-Switch) ---
+  const batGroup = new THREE.Group();
+  batGroup.position.set(-0.01, 1.32, 0.025);
+
+  const batBody = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.142, 0.21, 0.11)), darkMoldedMat);
+  batBody.castShadow = true;
+  const batShroudTop = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.132, 0.03, 0.095)), housingWhiteMat);
+  batShroudTop.position.set(0, 0.11, -0.005);
+  const batShroudBot = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.132, 0.03, 0.095)), housingWhiteMat);
+  batShroudBot.position.set(0, -0.11, -0.005);
+
+  // Twin NH00 ceramic fuse links visible in recessed pocket
+  for (const fx of [-0.034, 0.034]) {
+    const fuseCeramic = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.04, 0.065, 0.022)), ceramicMat);
+    fuseCeramic.position.set(fx, 0.042, 0.052);
+    const bladeTop = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.018, 0.016, 0.02)), copperMat);
+    bladeTop.position.set(fx, 0.08, 0.052);
+    batGroup.add(fuseCeramic, bladeTop);
+  }
+
+  const batFlagMat = createFlagMat(0x10b981);
+  const batFlag = new THREE.Mesh(flagGeo, batFlagMat);
+  batFlag.position.set(0, 0.085, 0.058);
+
+  const batHandlePivot = new THREE.Group();
+  batHandlePivot.position.set(0, -0.01, 0.06);
+  const batLever = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.092, 0.024, 0.05)), batEmeraldMat);
+  batLever.position.set(0, 0, 0.022);
+  batHandlePivot.add(batLever);
+  batHandlePivot.rotation.x = -0.45;
+
+  const batLeadPos = new THREE.Mesh(trackDisp(new THREE.CylinderGeometry(0.015, 0.015, 0.11, 10)), redCableMat);
+  batLeadPos.position.set(-0.036, -0.16, 0.01);
+  const batLeadNeg = new THREE.Mesh(trackDisp(new THREE.CylinderGeometry(0.015, 0.015, 0.11, 10)), blackCableMat);
+  batLeadNeg.position.set(0.036, -0.16, 0.01);
+
+  addBadge(batGroup, 0, -0.065, 0.058, 0.115, 0.036, '#ecfdf5', '#065f46', 'BAT NH00', '125A DC');
+  batGroup.add(batBody, batShroudTop, batShroudBot, batFlag, batHandlePivot, batLeadPos, batLeadNeg);
+  group.add(batGroup);
+
+  // --- 3. ac_in_ats: Top Right (1P+N/3P Main AC MCB + ZUBR Voltage Relay + AVR I-0-II Switch) ---
+  const acInGroup = new THREE.Group();
+  acInGroup.position.set(0.23, 1.32, 0.02);
+
+  // AC Main Input Breaker (poles at local -0.145, -0.110, optional -0.075 for 3P)
+  const poleAcGeo = trackDisp(new THREE.BoxGeometry(0.034, 0.185, 0.085));
+  const poleAcStepGeo = trackDisp(new THREE.BoxGeometry(0.034, 0.105, 0.11));
+  for (const px of [-0.145, -0.11]) {
+    const b = new THREE.Mesh(poleAcGeo, dinModuleMat);
+    b.position.set(px, 0, 0);
+    b.castShadow = true;
+    const st = new THREE.Mesh(poleAcStepGeo, dinModuleMat);
+    st.position.set(px, 0, 0.015);
+    acInGroup.add(b, st);
+  }
+  const acPole3Group = new THREE.Group();
+  const b3 = new THREE.Mesh(poleAcGeo, dinModuleMat);
+  b3.position.set(-0.075, 0, 0);
+  const st3 = new THREE.Mesh(poleAcStepGeo, dinModuleMat);
+  st3.position.set(-0.075, 0, 0.015);
+  acPole3Group.add(b3, st3);
+  acInGroup.add(acPole3Group);
+
+  const acFlagMat = createFlagMat(0x22c55e);
+  const acFlag = new THREE.Mesh(flagGeo, acFlagMat);
+  acFlag.position.set(-0.125, 0.038, 0.07);
+  const acTogglePivot = new THREE.Group();
+  acTogglePivot.position.set(-0.112, 0.005, 0.072);
+  const acToggle = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.088, 0.018, 0.038)), acIndigoMat);
+  acToggle.position.set(0, 0, 0.015);
+  acTogglePivot.add(acToggle);
+  acTogglePivot.rotation.x = -0.45;
+  addBadge(acInGroup, -0.115, -0.044, 0.072, 0.082, 0.034, '#eef2ff', '#3730a3', 'AC IN', 'C32/C40');
+  acInGroup.add(acFlag, acTogglePivot);
+
+  // ZUBR Digital Voltage Relay (local x = +0.015)
+  const zubrBody = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.088, 0.185, 0.09)), dinModuleMat);
+  zubrBody.position.set(0.015, 0, 0.002);
+  zubrBody.castShadow = true;
+  const zubrStep = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.088, 0.115, 0.11)), dinModuleMat);
+  zubrStep.position.set(0.015, 0, 0.016);
+
+  const zubrCanvas = document.createElement('canvas');
+  zubrCanvas.width = 128;
+  zubrCanvas.height = 96;
+  const zubrTex = trackDisp(new THREE.CanvasTexture(zubrCanvas));
+  zubrTex.colorSpace = THREE.SRGBColorSpace;
+  zubrTex.anisotropy = maxAniso;
+  drawZubrRelayCanvas(zubrCanvas, { phases: 1, blackout: false });
+
+  const zubrScreen = new THREE.Mesh(
+    trackDisp(new THREE.PlaneGeometry(0.072, 0.056)),
+    trackDisp(new THREE.MeshBasicMaterial({ map: zubrTex })),
+  );
+  zubrScreen.position.set(0.015, 0.018, 0.073);
+
+  for (let bIdx = 0; bIdx < 3; bIdx++) {
+    const btn = new THREE.Mesh(
+      trackDisp(new THREE.CylinderGeometry(0.007, 0.007, 0.012, 8)),
+      darkMoldedMat,
+    );
+    btn.rotation.x = Math.PI / 2;
+    btn.position.set(-0.008 + bIdx * 0.023, -0.026, 0.074);
+    acInGroup.add(btn);
+  }
+  addBadge(acInGroup, 0.015, -0.062, 0.058, 0.078, 0.028, '#f1f5f9', '#0f172a', 'ZUBR', 'RELAY');
+  acInGroup.add(zubrBody, zubrStep, zubrScreen);
+
+  // Manual/Auto AVR I-0-II Rotary Switch (local x = +0.118)
+  const avrBody = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.078, 0.185, 0.09)), dinModuleMat);
+  avrBody.position.set(0.118, 0, 0.002);
+  avrBody.castShadow = true;
+  const avrDialPlate = new THREE.Mesh(
+    trackDisp(new THREE.CylinderGeometry(0.032, 0.032, 0.018, 18)),
+    darkMoldedMat,
+  );
+  avrDialPlate.rotation.x = Math.PI / 2;
+  avrDialPlate.position.set(0.118, 0.012, 0.055);
+
+  const avrKnobPivot = new THREE.Group();
+  avrKnobPivot.position.set(0.118, 0.012, 0.07);
+  const avrKnobBar = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.016, 0.054, 0.026)), loadBlueMat);
+  avrKnobBar.position.set(0, 0, 0.006);
+  avrKnobPivot.add(avrKnobBar);
+  avrKnobPivot.rotation.z = 0.52; // I = Grid
+
+  const avrLedMat = createFlagMat(0x22c55e);
+  const avrLed = new THREE.Mesh(flagGeo, avrLedMat);
+  avrLed.position.set(0.118, 0.065, 0.054);
+  addBadge(acInGroup, 0.118, -0.058, 0.054, 0.07, 0.03, '#e0f2fe', '#0369a1', 'AVR', 'I-0-II');
+  acInGroup.add(avrBody, avrDialPlate, avrKnobPivot, avrLed);
+  group.add(acInGroup);
+
+  // --- 4. ac_load_groups: Middle & Lower DIN Rails (RCD ПЗВ 30mA + QF1..QF8 + PE/N Busbars) ---
+  const loadGroupsObj = new THREE.Group();
+
+  // Master RCD / ПЗВ 30mA (Middle rail left, x = -0.315, y = 1.00)
+  for (const px of [-0.338, -0.292]) {
+    const b = new THREE.Mesh(poleBodyGeo, dinModuleMat);
+    b.position.set(px, 1.00, 0.02);
+    b.castShadow = true;
+    const st = new THREE.Mesh(poleStepGeo, dinModuleMat);
+    st.position.set(px, 1.00, 0.035);
+    loadGroupsObj.add(b, st);
+  }
+  const rcdTestBtn = new THREE.Mesh(
+    trackDisp(new THREE.CylinderGeometry(0.01, 0.01, 0.016, 10)),
+    nBlueMat,
+  );
+  rcdTestBtn.rotation.x = Math.PI / 2;
+  rcdTestBtn.position.set(-0.338, 1.036, 0.09);
+  const rcdFlagMat = createFlagMat(0x22c55e);
+  const rcdFlag = new THREE.Mesh(flagGeo, rcdFlagMat);
+  rcdFlag.position.set(-0.292, 1.038, 0.09);
+  const rcdToggle = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.068, 0.02, 0.04)), loadBlueMat);
+  rcdToggle.position.set(-0.315, 1.005, 0.105);
+  rcdToggle.rotation.x = -0.45;
+  addBadge(loadGroupsObj, -0.315, 0.956, 0.092, 0.082, 0.032, '#e0f2fe', '#075985', 'ПЗВ', '30 mA');
+  loadGroupsObj.add(rcdTestBtn, rcdFlag, rcdToggle);
+
+  // 8 Individual Circuit Breakers QF1..QF8 across Middle Rail (QF1..4) & Lower Rail (QF5..8)
+  const qfCoords: Array<{ x: number; y: number; code: string; sub: string }> = [
+    { x: -0.145, y: 1.00, code: 'QF1', sub: 'CRIT' },
+    { x: 0.01, y: 1.00, code: 'QF2', sub: 'CRIT' },
+    { x: 0.165, y: 1.00, code: 'QF3', sub: 'LINE' },
+    { x: 0.32, y: 1.00, code: 'QF4', sub: 'LINE' },
+    { x: -0.255, y: 0.68, code: 'QF5', sub: 'LIGHT' },
+    { x: -0.085, y: 0.68, code: 'QF6', sub: 'PWR' },
+    { x: 0.085, y: 0.68, code: 'QF7', sub: 'CLIM' },
+    { x: 0.255, y: 0.68, code: 'QF8', sub: 'HEAVY' },
+  ];
+
+  const qfToggles: THREE.Group[] = [];
+  const qfFlags: THREE.MeshStandardMaterial[] = [];
+
+  for (const qf of qfCoords) {
+    const qBody = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.086, 0.185, 0.085)), dinModuleMat);
+    qBody.position.set(qf.x, qf.y, 0.02);
+    qBody.castShadow = true;
+    const qStep = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.086, 0.105, 0.11)), dinModuleMat);
+    qStep.position.set(qf.x, qf.y, 0.035);
+
+    const fMat = createFlagMat(0x22c55e);
+    qfFlags.push(fMat);
+    const fMesh = new THREE.Mesh(flagGeo, fMat);
+    fMesh.position.set(qf.x, qf.y + 0.038, 0.09);
+
+    const togglePivot = new THREE.Group();
+    togglePivot.position.set(qf.x, qf.y + 0.005, 0.09);
+    const lever = new THREE.Mesh(toggleBarGeo, loadBlueMat);
+    lever.scale.set(1.5, 1, 1);
+    lever.position.set(0, 0, 0.016);
+    togglePivot.add(lever);
+    togglePivot.rotation.x = -0.45;
+    qfToggles.push(togglePivot);
+
+    addBadge(loadGroupsObj, qf.x, qf.y - 0.044, 0.092, 0.076, 0.032, '#f8fafc', '#0f172a', qf.code, qf.sub);
+    loadGroupsObj.add(qBody, qStep, fMesh, togglePivot);
+  }
+
+  // Bottom PE (Brass/Yellow) and N (Copper/Blue) Busbars (y = 0.455)
+  const peHolder = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.32, 0.052, 0.042)), peYellowMat);
+  peHolder.position.set(-0.19, 0.455, 0.005);
+  const peBrassStrip = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.28, 0.022, 0.032)), brassMat);
+  peBrassStrip.position.set(-0.19, 0.455, 0.026);
+  const nHolder = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.32, 0.052, 0.042)), nBlueMat);
+  nHolder.position.set(0.19, 0.455, 0.005);
+  const nCopperStrip = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.28, 0.022, 0.032)), copperMat);
+  nCopperStrip.position.set(0.19, 0.455, 0.026);
+
+  const busScrewGeo = trackDisp(new THREE.CylinderGeometry(0.008, 0.008, 0.016, 8));
+  for (let i = 0; i < 5; i++) {
+    const sxPe = -0.3 + i * 0.055;
+    const sc1 = new THREE.Mesh(busScrewGeo, aluminumMat);
+    sc1.rotation.x = Math.PI / 2;
+    sc1.position.set(sxPe, 0.455, 0.044);
+    const sxN = 0.08 + i * 0.055;
+    const sc2 = new THREE.Mesh(busScrewGeo, aluminumMat);
+    sc2.rotation.x = Math.PI / 2;
+    sc2.position.set(sxN, 0.455, 0.044);
+    loadGroupsObj.add(sc1, sc2);
+  }
+  loadGroupsObj.add(peHolder, peBrassStrip, nHolder, nCopperStrip);
+  group.add(loadGroupsObj);
+
+  // --- Selection Highlight Bracket Frame ---
+  const highlightGroup = new THREE.Group();
+  const hlMat = trackDisp(
+    new THREE.MeshBasicMaterial({
+      color: 0xf59e0b,
+      transparent: true,
+      opacity: 0.92,
+      depthWrite: false,
+    }),
+  );
+  const hlTop = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(1, 0.016, 0.016)), hlMat);
+  const hlBot = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(1, 0.016, 0.016)), hlMat);
+  const hlLeft = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.016, 1, 0.016)), hlMat);
+  const hlRight = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.016, 1, 0.016)), hlMat);
+  highlightGroup.add(hlTop, hlBot, hlLeft, hlRight);
+  highlightGroup.visible = false;
+  group.add(highlightGroup);
+
+  // --- Hinged Smoked-Glass Door (pivots smoothly open on inspection!) ---
+  const doorPivot = new THREE.Group();
+  doorPivot.position.set(-0.44, 0.98, 0.205);
+
+  const doorGlassMat = trackDisp(
+    new THREE.MeshPhysicalMaterial({
+      color: 0xbae6fd,
+      transparent: true,
+      opacity: isSoftwareGl ? 0.18 : 0.14,
+      roughness: 0.08,
+      metalness: 0.05,
+      depthWrite: false,
+    }),
+  );
+  const doorGlass = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.84, 1.12, 0.014)), doorGlassMat);
+  doorGlass.position.set(0.44, 0, 0);
+  doorGlass.renderOrder = 2;
+
+  const doorFrameTop = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.88, 0.032, 0.024)), darkMetalMat);
+  doorFrameTop.position.set(0.44, 0.565, 0);
+  const doorFrameBot = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.88, 0.032, 0.024)), darkMetalMat);
+  doorFrameBot.position.set(0.44, -0.565, 0);
+  const doorFrameL = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.032, 1.16, 0.024)), darkMetalMat);
+  doorFrameL.position.set(0.015, 0, 0);
+  const doorFrameR = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.032, 1.16, 0.024)), darkMetalMat);
+  doorFrameR.position.set(0.865, 0, 0);
+  const doorLatch = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.024, 0.11, 0.038)), aluminumMat);
+  doorLatch.position.set(0.855, 0, 0.018);
+
+  doorPivot.add(doorGlass, doorFrameTop, doorFrameBot, doorFrameL, doorFrameR, doorLatch);
+  doorPivot.rotation.y = -0.06;
+  group.add(doorPivot);
+
+  // --- Layer 1 Hit Proxies for individual DIN modules + cabinet body ---
+  const hitProxies: THREE.Mesh[] = [];
+  const addSubProxy = (
+    shieldElementId: ShieldElementId | null,
+    pos: [number, number, number],
+    size: [number, number, number],
+  ) => {
+    const proxy = new THREE.Mesh(
+      trackDisp(new THREE.BoxGeometry(...size)),
+      trackDisp(new THREE.MeshBasicMaterial({ visible: false })),
+    );
+    proxy.position.set(...pos);
+    proxy.layers.set(1);
+    proxy.userData.nodeId = 'shield';
+    proxy.userData.shieldElementId = shieldElementId;
+    group.add(proxy);
+    hitProxies.push(proxy);
+  };
+
+  addSubProxy('dc_pv_spd', [-0.25, 1.32, 0.06], [0.26, 0.24, 0.2]);
+  addSubProxy('dc_bat_fuse', [-0.01, 1.32, 0.06], [0.16, 0.25, 0.2]);
+  addSubProxy('ac_in_ats', [0.23, 1.32, 0.06], [0.28, 0.24, 0.2]);
+  addSubProxy('ac_load_groups', [0.0, 0.78, 0.06], [0.78, 0.66, 0.2]);
+  addSubProxy(null, [0.0, 0.98, -0.08], [0.96, 1.3, 0.16]);
+
+  return {
+    group,
+    doorPivot,
+    hitProxies,
+    updateState: ({
+      phases,
+      blackout,
+      includePanels,
+      includeBattery,
+      includeInverter,
+      loadWarning,
+      breakerStates,
+      selectedShieldElementId,
+    }) => {
+      // 1. PV DC + SPD
+      pvTogglePivot.rotation.x = includePanels ? -0.45 : 0.45;
+      pvFlagMat.color.setHex(includePanels ? 0x22c55e : 0xef4444);
+      pvFlagMat.emissive.setHex(includePanels ? 0x22c55e : 0xef4444);
+      for (const f of spdFlags) {
+        f.color.setHex(includePanels ? 0x22c55e : 0x64748b);
+        f.emissive.setHex(includePanels ? 0x22c55e : 0x64748b);
+      }
+
+      // 2. Battery NH00 Isolator
+      batHandlePivot.rotation.x = includeBattery ? -0.45 : 0.45;
+      batFlagMat.color.setHex(includeBattery ? 0x10b981 : 0xef4444);
+      batFlagMat.emissive.setHex(includeBattery ? 0x10b981 : 0xef4444);
+
+      // 3. AC Main + ZUBR Voltage Relay + AVR I-0-II
+      const acActive = !blackout && (includeInverter || includeBattery || includePanels);
+      acPole3Group.visible = phases === 3;
+      acTogglePivot.rotation.x = acActive ? -0.45 : 0.45;
+      acFlagMat.color.setHex(acActive ? 0x22c55e : 0xef4444);
+      acFlagMat.emissive.setHex(acActive ? 0x22c55e : 0xef4444);
+
+      drawZubrRelayCanvas(zubrCanvas, { phases, blackout });
+      zubrTex.needsUpdate = true;
+
+      avrKnobPivot.rotation.z = blackout ? -0.52 : 0.52;
+      avrLedMat.color.setHex(blackout ? 0xf59e0b : 0x22c55e);
+      avrLedMat.emissive.setHex(blackout ? 0xf59e0b : 0x22c55e);
+
+      // 4. RCD + QF1..QF8 breaker levers
+      rcdFlagMat.color.setHex(loadWarning ? 0xf59e0b : 0x22c55e);
+      rcdFlagMat.emissive.setHex(loadWarning ? 0xf59e0b : 0x22c55e);
+
+      for (let i = 0; i < qfToggles.length; i++) {
+        const active = breakerStates[i] ?? true;
+        qfToggles[i].rotation.x = active ? -0.45 : 0.45;
+        const flagColor = !active ? 0xef4444 : loadWarning ? 0xf59e0b : 0x22c55e;
+        qfFlags[i].color.setHex(flagColor);
+        qfFlags[i].emissive.setHex(flagColor);
+      }
+
+      // Highlight bracket frame around selected shield sub-element
+      if (selectedShieldElementId) {
+        const spec = SHIELD_ELEMENT_FOCUS_OFFSETS[selectedShieldElementId];
+        const [cx, cy, cz] = spec.frameCenter;
+        const [fw, fh] = spec.frameSize;
+        highlightGroup.visible = true;
+        highlightGroup.position.set(cx, cy, cz);
+        hlMat.color.set(spec.accentHex);
+        hlTop.scale.set(fw, 1, 1);
+        hlTop.position.set(0, fh / 2, 0);
+        hlBot.scale.set(fw, 1, 1);
+        hlBot.position.set(0, -fh / 2, 0);
+        hlLeft.scale.set(1, fh, 1);
+        hlLeft.position.set(-fw / 2, 0, 0);
+        hlRight.scale.set(1, fh, 1);
+        hlRight.position.set(fw / 2, 0, 0);
+      } else {
+        highlightGroup.visible = false;
+      }
+    },
+    stepAnimation: (delta, elapsed, doorOpen) => {
+      const targetAngle = doorOpen ? -1.22 : -0.06;
+      doorPivot.rotation.y = THREE.MathUtils.damp(doorPivot.rotation.y, targetAngle, 7.0, delta);
+      if (highlightGroup.visible) {
+        hlMat.opacity = 0.72 + Math.sin(elapsed * 5.0) * 0.22;
+      }
+    },
+  };
+}
+

@@ -83,8 +83,10 @@ export interface ActiveFacilityLoadState {
   hoursPerDay: number;
 }
 
+export type ShieldElementId = 'dc_pv_spd' | 'dc_bat_fuse' | 'ac_in_ats' | 'ac_load_groups';
+
 export interface ProtectionElementSpec {
-  id: string;
+  id: ShieldElementId;
   group: 'dc_pv' | 'dc_bat' | 'ac_in' | 'ac_load';
   titleUk: string;
   titleRu: string;

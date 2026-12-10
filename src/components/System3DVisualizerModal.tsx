@@ -31,6 +31,7 @@ import {
   type EquipmentReplacementPatch,
   type FacilityMode3D,
   type Season3D,
+  type ShieldElementId,
   type System3DConfig,
   type SystemNode3DId,
 } from '../lib/system3dSimulation.ts';
@@ -61,6 +62,7 @@ export function System3DVisualizerModal({
   const [selectedHour, setSelectedHour] = useState<number>(13);
   const [blackout, setBlackout] = useState<boolean>(false);
   const [selectedNodeId, setSelectedNodeId] = useState<SystemNode3DId | null>(null);
+  const [selectedShieldElementId, setSelectedShieldElementId] = useState<ShieldElementId | null>(null);
   const [activeTab, setActiveTab] = useState<InspectorTab>('consumers');
   const [localConfig, setLocalConfig] = useState<System3DConfig>(config);
   const [hasCustomEdits, setHasCustomEdits] = useState<boolean>(false);
@@ -94,6 +96,7 @@ export function System3DVisualizerModal({
     setHomeLoadStates(createInitialLoadStates('home', config.monthlyKwh));
     setWarehouseLoadStates(createInitialLoadStates('warehouse', config.monthlyKwh));
     setSelectedNodeId(null);
+    setSelectedShieldElementId(null);
   }, [open, config]);
 
   useEffect(() => {
@@ -352,10 +355,14 @@ export function System3DVisualizerModal({
               selectedHour={selectedHour}
               blackout={blackout}
               selectedNodeId={selectedNodeId}
+              selectedShieldElementId={selectedShieldElementId}
               simulation={simulation}
               loadStates={activeLoadStates}
               onSelectNode={(id) => {
                 setSelectedNodeId(id);
+                if (id !== 'shield') {
+                  setSelectedShieldElementId(null);
+                }
                 if (id === 'inverter' || id === 'battery' || id === 'panels') {
                   setActiveTab('scheme');
                   setSwapTarget(id);
@@ -365,6 +372,14 @@ export function System3DVisualizerModal({
                   setSwapTarget(null);
                 } else if (id === 'facility') {
                   setActiveTab('consumers');
+                }
+              }}
+              onSelectShieldElement={(elId) => {
+                setSelectedShieldElementId(elId);
+                if (elId) {
+                  setSelectedNodeId('shield');
+                  setActiveTab('scheme');
+                  setSwapTarget(null);
                 }
               }}
               onChangeHour={setSelectedHour}
@@ -1121,40 +1136,73 @@ export function System3DVisualizerModal({
 
                   {/* Protection Shield, MCBs, Relays, and Wiring Specs */}
                   <div className="space-y-2 pt-2 border-t border-slate-200">
-                    <div className="flex items-center gap-1.5 text-xs font-extrabold text-[#07213e]">
-                      <Cable className="w-3.5 h-3.5 text-[#0b66b2]" />
-                      <span>{tr('Щит, автомати, УЗІП і кабельні траси', 'Щит, автоматы, УЗИП и кабельные трассы')}</span>
+                    <div className="flex items-center justify-between gap-2 text-xs font-extrabold text-[#07213e]">
+                      <div className="flex items-center gap-1.5">
+                        <Cable className="w-3.5 h-3.5 text-[#0b66b2]" />
+                        <span>{tr('Щит, автомати, УЗІП і кабельні траси', 'Щит, автоматы, УЗИП и кабельные трассы')}</span>
+                      </div>
+                      {selectedNodeId === 'shield' && selectedShieldElementId && (
+                        <button
+                          type="button"
+                          onClick={() => setSelectedShieldElementId(null)}
+                          className="text-[10.5px] font-bold text-[#0b66b2] hover:text-[#07213e] px-2 py-0.5 rounded bg-sky-50 border border-sky-200 cursor-pointer shrink-0"
+                        >
+                          {tr('Увесь щит', 'Весь щит')}
+                        </button>
+                      )}
                     </div>
                     <div className="space-y-2">
-                      {protectionScheme.map((el) => (
-                        <button
-                          key={el.id}
-                          type="button"
-                          onClick={() => setSelectedNodeId('shield')}
-                          className={`w-full text-left rounded-xl border p-2.5 transition-colors cursor-pointer ${
-                            el.active
-                              ? 'border-slate-200 bg-white hover:border-sky-300'
-                              : 'border-slate-200/60 bg-slate-50 opacity-55'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-xs font-extrabold text-[#07213e]">
-                              {tr(el.titleUk, el.titleRu)}
-                            </span>
-                            <span
-                              className="font-mono text-[10.5px] font-extrabold px-1.5 py-0.5 rounded bg-slate-100 text-[#07213e] shrink-0"
-                            >
-                              {el.rating}
-                            </span>
-                          </div>
-                          <div className="text-[11px] font-mono text-[#0b66b2] mt-1">
-                            {el.cableSpec}
-                          </div>
-                          <p className="text-[11px] text-slate-600 mt-1 leading-snug">
-                            {tr(el.purposeUk, el.purposeRu)}
-                          </p>
-                        </button>
-                      ))}
+                      {protectionScheme.map((el) => {
+                        const isFocused = selectedNodeId === 'shield' && selectedShieldElementId === el.id;
+                        return (
+                          <button
+                            key={el.id}
+                            id={`shield-scheme-card-${el.id}`}
+                            type="button"
+                            onClick={() => {
+                              setSelectedNodeId('shield');
+                              setSelectedShieldElementId(el.id);
+                            }}
+                            className={`w-full text-left rounded-xl border p-2.5 transition-all cursor-pointer ${
+                              isFocused
+                                ? 'border-[#0b66b2] bg-sky-50/90 ring-2 ring-[#0b66b2]/25 shadow-xs'
+                                : el.active
+                                  ? 'border-slate-200 bg-white hover:border-sky-300'
+                                  : 'border-slate-200/60 bg-slate-50 opacity-55 hover:opacity-80'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-xs font-extrabold text-[#07213e] inline-flex items-center gap-1.5">
+                                <span
+                                  className="inline-block w-2 h-2 rounded-full shrink-0"
+                                  style={{ backgroundColor: el.colorHex }}
+                                />
+                                <span>{tr(el.titleUk, el.titleRu)}</span>
+                              </span>
+                              <span
+                                className={`font-mono text-[10.5px] font-extrabold px-1.5 py-0.5 rounded shrink-0 ${
+                                  isFocused
+                                    ? 'bg-[#0b66b2] text-white'
+                                    : 'bg-slate-100 text-[#07213e]'
+                                }`}
+                              >
+                                {el.rating}
+                              </span>
+                            </div>
+                            <div className="flex items-center justify-between gap-2 mt-1">
+                              <span className="text-[11px] font-mono text-[#0b66b2]">
+                                {el.cableSpec}
+                              </span>
+                              <span className="text-[10px] font-bold text-slate-500">
+                                {isFocused ? tr('У фокусі 3D', 'В фокусе 3D') : tr('Показати у 3D →', 'Показать в 3D →')}
+                              </span>
+                            </div>
+                            <p className="text-[11px] text-slate-600 mt-1 leading-snug">
+                              {tr(el.purposeUk, el.purposeRu)}
+                            </p>
+                          </button>
+                        );
+                      })}
                     </div>
                   </div>
                 </div>

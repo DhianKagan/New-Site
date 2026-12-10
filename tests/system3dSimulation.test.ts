@@ -23,6 +23,7 @@ import {
   getModeStaticCollisionProps,
   MAX_PV_PANELS_3D,
   resolveTechRoomEquipmentLayout,
+  SHIELD_ELEMENT_FOCUS_OFFSETS,
 } from '../src/lib/system3dSceneBuilders.ts';
 import type { Product } from '../src/types.ts';
 
@@ -410,6 +411,32 @@ test('3D collision model detects zero overlaps across all extreme equipment, pan
       }
     }
   }
+});
+
+test('3D protection shield provides individual 3D DIN-rail element models and interactive sub-element switching', () => {
+  const scheme = getSystemProtectionScheme(makeBaseConfig());
+  assert.equal(scheme.length, 4);
+
+  for (const el of scheme) {
+    const offset = SHIELD_ELEMENT_FOCUS_OFFSETS[el.id];
+    assert.ok(offset, `Missing 3D focus preset for shield element ${el.id}`);
+    assert.equal(offset.targetOffset.length, 3);
+    assert.equal(offset.cameraOffset.length, 3);
+    assert.ok(offset.cameraOffset[2] > offset.targetOffset[2], 'Camera must sit cleanly in front of shield module');
+    assert.ok(offset.frameSize[0] > 0 && offset.frameSize[1] > 0);
+  }
+
+  const canvasSrc = fs.readFileSync(new URL('../src/components/System3DVisualizerCanvas.tsx', import.meta.url), 'utf8');
+  const modalSrc = fs.readFileSync(new URL('../src/components/System3DVisualizerModal.tsx', import.meta.url), 'utf8');
+  const howItWorksSrc = fs.readFileSync(new URL('../src/components/HowItWorks3DCanvas.tsx', import.meta.url), 'utf8');
+
+  assert.match(canvasSrc, /buildDetailedShieldAssembly/);
+  assert.match(canvasSrc, /SHIELD_ELEMENT_FOCUS_OFFSETS/);
+  assert.match(canvasSrc, /shield-element-dock-switcher/);
+  assert.match(canvasSrc, /selectedShieldElementId/);
+  assert.match(modalSrc, /selectedShieldElementId/);
+  assert.match(modalSrc, /shield-scheme-card-\$\{el\.id\}/);
+  assert.match(howItWorksSrc, /buildDetailedShieldAssembly/);
 });
 
 

@@ -17,21 +17,23 @@ import {
   type FacilityMode3D,
   type FacilitySimulationResult,
   type Season3D,
+  type ShieldElementId,
   type System3DConfig,
   type SystemNode3DId,
 } from '../lib/system3dSimulation.ts';
 import {
   buildDetailedHome,
+  buildDetailedShieldAssembly,
   buildDetailedWarehouse,
   computeRoofPanelTransforms,
   createSolarCellTexture,
   drawBatteryDial,
-  drawBreakerShieldCanvas,
   drawInverterScreen,
   drawMeterScreen,
   MAX_PV_PANELS_3D,
   MAX_PV_RAILS_3D,
   resolveTechRoomEquipmentLayout,
+  SHIELD_ELEMENT_FOCUS_OFFSETS,
 } from '../lib/system3dSceneBuilders.ts';
 
 export interface System3DVisualizerCanvasProps {
@@ -41,9 +43,11 @@ export interface System3DVisualizerCanvasProps {
   selectedHour: number;
   blackout: boolean;
   selectedNodeId: SystemNode3DId | null;
+  selectedShieldElementId: ShieldElementId | null;
   simulation: FacilitySimulationResult;
   loadStates: Record<string, ActiveFacilityLoadState>;
   onSelectNode: (id: SystemNode3DId | null) => void;
+  onSelectShieldElement: (id: ShieldElementId | null) => void;
   onChangeHour: (hour: number) => void;
   onToggleBlackout: () => void;
 }
@@ -81,9 +85,11 @@ export function System3DVisualizerCanvas({
   selectedHour,
   blackout,
   selectedNodeId,
+  selectedShieldElementId,
   simulation,
   loadStates,
   onSelectNode,
+  onSelectShieldElement,
   onChangeHour,
   onToggleBlackout,
 }: System3DVisualizerCanvasProps) {
@@ -100,6 +106,7 @@ export function System3DVisualizerCanvas({
     selectedHour,
     blackout,
     selectedNodeId,
+    selectedShieldElementId,
     simulation,
     loadStates,
     autoPlay,
@@ -111,6 +118,7 @@ export function System3DVisualizerCanvas({
     selectedHour,
     blackout,
     selectedNodeId,
+    selectedShieldElementId,
     simulation,
     loadStates,
     autoPlay,
@@ -118,19 +126,21 @@ export function System3DVisualizerCanvas({
 
   const onSelectNodeRef = useRef(onSelectNode);
   onSelectNodeRef.current = onSelectNode;
+  const onSelectShieldElementRef = useRef(onSelectShieldElement);
+  onSelectShieldElementRef.current = onSelectShieldElement;
   const onChangeHourRef = useRef(onChangeHour);
   onChangeHourRef.current = onChangeHour;
 
-  const focusNodeFnRef = useRef<((nodeId: SystemNode3DId | null) => void) | null>(null);
+  const focusNodeFnRef = useRef<((nodeId: SystemNode3DId | null, shieldElId?: ShieldElementId | null) => void) | null>(null);
   const syncSceneFnRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
-    focusNodeFnRef.current?.(selectedNodeId);
-  }, [selectedNodeId, facilityMode]);
+    focusNodeFnRef.current?.(selectedNodeId, selectedShieldElementId);
+  }, [selectedNodeId, selectedShieldElementId, facilityMode]);
 
   useEffect(() => {
     syncSceneFnRef.current?.();
-  }, [config, facilityMode, season, selectedHour, blackout, simulation, loadStates]);
+  }, [config, facilityMode, season, selectedHour, blackout, simulation, loadStates, selectedShieldElementId]);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -153,7 +163,7 @@ export function System3DVisualizerCanvas({
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.12;
+    renderer.toneMappingExposure = 1.03;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
     renderer.shadowMap.enabled = !isSoftwareGl;
@@ -193,7 +203,7 @@ export function System3DVisualizerCanvas({
     const controls = new OrbitControls(camera, renderer.domElement);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.07;
-    controls.minDistance = 3.6;
+    controls.minDistance = 0.85;
     controls.maxDistance = 24.0;
     controls.minPolarAngle = 0.24;
     controls.maxPolarAngle = Math.PI / 2 - 0.05;
@@ -290,7 +300,7 @@ export function System3DVisualizerCanvas({
       new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.72, roughness: 0.28 }),
     );
     const housingWhiteMat = trackDisp(
-      new THREE.MeshStandardMaterial({ color: 0xf1f5f9, metalness: 0.1, roughness: 0.45 }),
+      new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.08, roughness: 0.34 }),
     );
     const winterSnowMat = trackDisp(
       new THREE.MeshStandardMaterial({ color: 0xf8fafc, metalness: 0.04, roughness: 0.9 }),
@@ -322,13 +332,6 @@ export function System3DVisualizerCanvas({
     const batTex = trackDisp(new THREE.CanvasTexture(batCanvas));
     batTex.colorSpace = THREE.SRGBColorSpace;
     batTex.anisotropy = maxAniso;
-
-    const shieldCanvas = document.createElement('canvas');
-    shieldCanvas.width = 512;
-    shieldCanvas.height = 640;
-    const shieldTex = trackDisp(new THREE.CanvasTexture(shieldCanvas));
-    shieldTex.colorSpace = THREE.SRGBColorSpace;
-    shieldTex.anisotropy = maxAniso;
 
     const meterCanvas = document.createElement('canvas');
     meterCanvas.width = 256;
@@ -451,6 +454,8 @@ export function System3DVisualizerCanvas({
     invBase.position.y = 0.04;
     const invMountPlate = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.92, 1.64, 0.08)), darkMetalMat);
     invMountPlate.position.set(0, 0.86, -0.18);
+    const invBackBezel = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(1.01, 1.23, 0.06)), darkMetalMat);
+    invBackBezel.position.set(0, 1.12, -0.13);
     const invChassis = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.96, 1.18, 0.34)), housingWhiteMat);
     invChassis.position.set(0, 1.12, 0.02);
     invChassis.castShadow = true;
@@ -499,7 +504,7 @@ export function System3DVisualizerCanvas({
       g.position.set(gx, 0.22, 0.04);
       inverterGroup.add(g);
     }
-    inverterGroup.add(invBase, invMountPlate, invChassis, invLowerBay, invMedallion, invThreePhaseTop);
+    inverterGroup.add(invBase, invMountPlate, invBackBezel, invChassis, invLowerBay, invMedallion, invThreePhaseTop);
     registerNode('inverter', inverterGroup, '#38bdf8', [1.3, 2.0, 0.9], [0, 1.0, 0], 0.85);
 
     // 4. MODULAR LiFePO4 BATTERY BANK (Cutaway Technical Room, scales 1..10 modules across 1 or 2 stacks!)
@@ -546,42 +551,38 @@ export function System3DVisualizerCanvas({
     batteryGroup.add(batCap1, batCap2, batDialFace);
     registerNode('battery', batteryGroup, '#10b981', [1.5, 1.85, 0.9], [0.25, 0.9, 0], 0.9);
 
-    // 5. ELECTRICAL PROTECTION & DISTRIBUTION SHIELD (Inside Cutaway Technical Room)
-    const shieldGroup = new THREE.Group();
-    const shieldPedestal = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.98, 0.08, 0.44)), darkMetalMat);
-    shieldPedestal.position.y = 0.04;
-    const shieldPost = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.82, 1.54, 0.08)), darkMetalMat);
-    shieldPost.position.set(0, 0.8, -0.14);
-    const shieldCab = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.92, 1.24, 0.3)), housingWhiteMat);
-    shieldCab.position.set(0, 0.98, 0.04);
-    shieldCab.castShadow = true;
+    // 5. ELECTRICAL PROTECTION & DISTRIBUTION SHIELD (3D DIN-Rail Modules + Interactive Sub-Elements)
+    const shieldHandles = buildDetailedShieldAssembly({
+      trackDisp,
+      maxAniso,
+      isSoftwareGl,
+      darkMetalMat,
+      aluminumMat,
+      housingWhiteMat,
+    });
+    const shieldGroup = shieldHandles.group;
+    shieldGroup.userData.nodeId = 'shield';
+    scene.add(shieldGroup);
+    nodeGroups.set('shield', shieldGroup);
 
-    const shieldFrontFace = new THREE.Mesh(
-      trackDisp(new THREE.PlaneGeometry(0.84, 1.12)),
-      trackDisp(new THREE.MeshBasicMaterial({ map: shieldTex })),
-    );
-    shieldFrontFace.position.set(0, 0.98, 0.194);
-
-    const shieldDoorMat = trackDisp(
-      new THREE.MeshPhysicalMaterial({
-        color: 0xbae6fd,
+    const shieldRingMat = trackDisp(
+      new THREE.MeshBasicMaterial({
+        color: '#fbbf24',
+        side: THREE.DoubleSide,
         transparent: true,
-        opacity: isSoftwareGl ? 0.22 : 0.18,
-        roughness: 0.08,
+        opacity: 0.16,
         depthWrite: false,
       }),
     );
-    const shieldDoor = new THREE.Mesh(trackDisp(new THREE.BoxGeometry(0.88, 1.16, 0.03)), shieldDoorMat);
-    shieldDoor.position.set(0, 0.98, 0.214);
-    shieldDoor.renderOrder = 2;
-
-    const groundStake = new THREE.Mesh(
-      trackDisp(new THREE.CylinderGeometry(0.025, 0.025, 0.32, 10)),
-      trackDisp(new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.4, metalness: 0.6 })),
-    );
-    groundStake.position.set(0.5, 0.12, -0.06);
-    shieldGroup.add(shieldPedestal, shieldPost, shieldCab, shieldFrontFace, shieldDoor, groundStake);
-    registerNode('shield', shieldGroup, '#fbbf24', [1.15, 1.85, 0.85], [0, 0.95, 0], 0.8);
+    const shieldRing = new THREE.Mesh(ringGeo, shieldRingMat);
+    shieldRing.rotation.x = -Math.PI / 2;
+    shieldRing.position.set(shieldGroup.position.x, 0.08, shieldGroup.position.z);
+    shieldRing.scale.setScalar(0.8);
+    scene.add(shieldRing);
+    nodeRings.set('shield', shieldRing);
+    for (const subProxy of shieldHandles.hitProxies) {
+      hitProxyList.push(subProxy);
+    }
 
     // 6. UTILITY GRID POLE & BIDIRECTIONAL SMART METER
     const gridGroup = new THREE.Group();
@@ -669,7 +670,7 @@ export function System3DVisualizerCanvas({
       camTransitionActive = false;
     });
 
-    focusNodeFnRef.current = (nodeId: SystemNode3DId | null) => {
+    focusNodeFnRef.current = (nodeId: SystemNode3DId | null, shieldElId: ShieldElementId | null = null) => {
       if (!nodeId) {
         camGoalPos.copy(DEFAULT_CAM_POS);
         camGoalTarget.copy(DEFAULT_CAM_TARGET);
@@ -692,8 +693,15 @@ export function System3DVisualizerCanvas({
         camGoalTarget.set(layout.inverterPos[0], 1.35, layout.inverterPos[2]);
         camGoalPos.set(layout.inverterPos[0] + 0.15, 2.55, layout.inverterPos[2] + 4.9);
       } else if (nodeId === 'shield') {
-        camGoalTarget.set(layout.shieldPos[0], 1.3, layout.shieldPos[2]);
-        camGoalPos.set(layout.shieldPos[0] + 0.15, 2.45, layout.shieldPos[2] + 4.8);
+        const [sx, sy, sz] = layout.shieldPos;
+        if (shieldElId) {
+          const offset = SHIELD_ELEMENT_FOCUS_OFFSETS[shieldElId];
+          camGoalTarget.set(sx + offset.targetOffset[0], sy + offset.targetOffset[1], sz + offset.targetOffset[2]);
+          camGoalPos.set(sx + offset.cameraOffset[0], sy + offset.cameraOffset[1], sz + offset.cameraOffset[2]);
+        } else {
+          camGoalTarget.set(sx, sy + 0.98, sz + 0.06);
+          camGoalPos.set(sx + 0.14, sy + 1.18, sz + 2.32);
+        }
       } else if (nodeId === 'grid') {
         camGoalTarget.set(layout.gridPos[0], 1.45, layout.gridPos[2]);
         camGoalPos.set(layout.gridPos[0] + 1.9, 3.1, layout.gridPos[2] + 4.6);
@@ -739,6 +747,7 @@ export function System3DVisualizerCanvas({
       batteryGroup.position.set(...layout.batteryPos);
       inverterGroup.position.set(...layout.inverterPos);
       shieldGroup.position.set(...layout.shieldPos);
+      shieldGroup.updateMatrixWorld(true);
       gridGroup.position.set(...layout.gridPos);
 
       const updateProxyAndRing = (
@@ -916,11 +925,11 @@ export function System3DVisualizerCanvas({
         keyLight.position.set(sx * 0.72, Math.max(4.5, sy), sz * 0.72);
         _cKey.set(prof.ambientSunHex);
         keyLight.color.copy(_cKey);
-        keyLight.intensity = 1.45 + Math.sin(arcAngle) * 1.1;
+        keyLight.intensity = 1.3 + Math.sin(arcAngle) * 0.88;
         _cSkyZenith.set(prof.skyZenithHex);
         _cSkyHorizon.set(prof.skyHorizonHex);
         _cHemiSky.set('#bae6fd');
-        hemiLight.intensity = 0.76;
+        hemiLight.intensity = 0.64;
       } else {
         sunOrb.visible = false;
         keyLight.position.set(-5, 8, 6);
@@ -963,16 +972,18 @@ export function System3DVisualizerCanvas({
       drawBatteryDial(batCanvas, pt.batterySocPct, pt.batteryFlowKw, cfg.recommendedBatteryKwh);
       batTex.needsUpdate = true;
 
-      const breakerStates = sim.loadBreakdown.map((b) => b.enabled);
-      drawBreakerShieldCanvas(shieldCanvas, {
+      const breakerStates = sim.loadBreakdown.map((b) => b.enabled && (!blk || b.item.critical));
+      shieldHandles.updateState({
         phases: cfg.phases,
         blackout: blk,
         includePanels: cfg.includePanels,
         includeBattery: cfg.includeBattery,
-        breakerStates,
+        includeInverter: cfg.includeInverter,
         loadWarning: sim.breakerWarning,
+        breakerStates,
+        selectedShieldElementId:
+          stateRef.current.selectedNodeId === 'shield' ? stateRef.current.selectedShieldElementId : null,
       });
-      shieldTex.needsUpdate = true;
 
       drawMeterScreen(meterCanvas, pt.gridFlowKw, blk);
       meterTex.needsUpdate = true;
@@ -1058,9 +1069,18 @@ export function System3DVisualizerCanvas({
       pointerNdc.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
       raycaster.setFromCamera(pointerNdc, camera);
       const hits = raycaster.intersectObjects(hitProxyList, false);
-      const hitNode = hits[0]?.object?.userData?.nodeId as SystemNode3DId | undefined;
+      const hitObj = hits[0]?.object;
+      const hitNode = hitObj?.userData?.nodeId as SystemNode3DId | undefined;
       if (hitNode) {
-        onSelectNodeRef.current(hitNode);
+        if (hitNode === 'shield') {
+          const hitSub = (hitObj?.userData?.shieldElementId ?? null) as ShieldElementId | null;
+          const alreadyFocusedOnShield = stateRef.current.selectedNodeId === 'shield';
+          onSelectNodeRef.current('shield');
+          onSelectShieldElementRef.current(alreadyFocusedOnShield ? hitSub : null);
+        } else {
+          onSelectShieldElementRef.current(null);
+          onSelectNodeRef.current(hitNode);
+        }
       }
     };
     renderer.domElement.addEventListener('pointerdown', onPointerDown);
@@ -1133,7 +1153,10 @@ export function System3DVisualizerCanvas({
         _vTargetLook.copy(camGoalTarget);
         camera.position.lerp(_vCamTarget, factor);
         controls.target.lerp(_vTargetLook, factor);
-        if (camera.position.distanceTo(camGoalPos) < 0.04) {
+        if (
+          camera.position.distanceTo(camGoalPos) < 0.03 &&
+          controls.target.distanceTo(camGoalTarget) < 0.03
+        ) {
           camTransitionActive = false;
         }
       }
@@ -1143,6 +1166,8 @@ export function System3DVisualizerCanvas({
         const targetOpacity = selId === nId ? 0.65 : 0.14;
         mat.opacity = THREE.MathUtils.damp(mat.opacity, targetOpacity, 6, delta);
       }
+
+      shieldHandles.stepAnimation(delta, elapsed, selId === 'shield');
 
       // Spin outdoor HVAC / Chiller fans when active
       if (fMode === 'home' && (lSt.home_climate?.enabled ?? true)) {
@@ -1306,7 +1331,10 @@ export function System3DVisualizerCanvas({
                     <button
                       key={cam.id ?? 'overview'}
                       type="button"
-                      onClick={() => onSelectNode(cam.id)}
+                      onClick={() => {
+                        onSelectShieldElement(null);
+                        onSelectNode(cam.id);
+                      }}
                       className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
                         active
                           ? 'bg-[#0b66b2] text-white'
@@ -1319,7 +1347,10 @@ export function System3DVisualizerCanvas({
                 })}
                 <button
                   type="button"
-                  onClick={() => onSelectNode(null)}
+                  onClick={() => {
+                    onSelectShieldElement(null);
+                    onSelectNode(null);
+                  }}
                   title={tr('Скинути камеру', 'Сбросить камеру')}
                   aria-label={tr('Скинути камеру', 'Сбросить камеру')}
                   className="p-1.5 rounded-md bg-white/10 hover:bg-white/20 text-sky-200 cursor-pointer"
@@ -1341,6 +1372,41 @@ export function System3DVisualizerCanvas({
                 <span>{blackout ? tr('Блекаут: УВІМК', 'Блэкаут: ВКЛ') : tr('Тест блекауту', 'Тест блэкаута')}</span>
               </button>
             </div>
+
+            {selectedNodeId === 'shield' && (
+              <div
+                id="shield-element-dock-switcher"
+                className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-white/10"
+              >
+                <span className="text-[10.5px] font-bold text-amber-300/90 mr-1">
+                  {tr('Вузли щита:', 'Узлы щита:')}
+                </span>
+                {(
+                  [
+                    { id: null, labelUk: 'Увесь щит', labelRu: 'Весь щит', activeCls: 'bg-amber-500 text-slate-950' },
+                    { id: 'dc_pv_spd', labelUk: 'PV DC + УЗІП', labelRu: 'PV DC + УЗИП', activeCls: 'bg-amber-500 text-slate-950' },
+                    { id: 'dc_bat_fuse', labelUk: 'АКБ NH00', labelRu: 'АКБ NH00', activeCls: 'bg-emerald-500 text-slate-950' },
+                    { id: 'ac_in_ats', labelUk: 'Ввід + ZUBR + АВР', labelRu: 'Ввод + ZUBR + АВР', activeCls: 'bg-indigo-500 text-white' },
+                    { id: 'ac_load_groups', labelUk: 'ПЗВ + QF1–8 + Шини', labelRu: 'УЗО + QF1–8 + Шины', activeCls: 'bg-sky-500 text-slate-950' },
+                  ] as const
+                ).map((item) => {
+                  const isActive = selectedShieldElementId === item.id;
+                  return (
+                    <button
+                      key={item.id ?? 'all'}
+                      id={`shield-dock-el-${item.id ?? 'all'}`}
+                      type="button"
+                      onClick={() => onSelectShieldElement(item.id)}
+                      className={`px-2 py-0.5 rounded text-[10.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                        isActive ? item.activeCls : 'bg-white/10 text-sky-100 hover:bg-white/20'
+                      }`}
+                    >
+                      {tr(item.labelUk, item.labelRu)}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
 
             <div className="flex items-center gap-3">
               <button

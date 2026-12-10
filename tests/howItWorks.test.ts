@@ -79,6 +79,15 @@ test('HowItWorks component splits node breakdown into three separate cards and p
   assert.match(source, /grid grid-cols-1 md:grid-cols-3 gap-4/);
   assert.match(source, /class Scene3DErrorBoundary/);
   assert.match(source, /lazyWithRetry/);
+
+  const canvasSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'HowItWorks3DCanvas.tsx'),
+    'utf-8',
+  );
+  assert.match(canvasSource, /buildDetailedHome/);
+  assert.match(canvasSource, /buildDetailedWarehouse/);
+  assert.match(canvasSource, /resolveTechRoomEquipmentLayout/);
+  assert.match(canvasSource, /computeRoofPanelTransforms/);
 });
 
 test('isDynamicImportError and retryDynamicImport recover transient module fetch failures', async () => {
