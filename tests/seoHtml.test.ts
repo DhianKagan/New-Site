@@ -324,3 +324,67 @@ test('renderRouteSeoHtml renders authoritative /services JSON-LD (OfferCatalog, 
   assert.match(servicesViewSource, /SERVICES_FAQ_ITEMS/);
 });
 
+test('renderRouteSeoHtml injects geo meta, search-query title/desc, and semantic SSR HTML across all public routes', () => {
+  const homeHtml = renderRouteSeoHtml({
+    template,
+    baseUrl: 'https://energocomfort.shop',
+    rawPath: '/',
+    categoryProducts: [sampleProduct],
+    usdUahRate: 42,
+  });
+  assert.match(homeHtml, /<meta name="geo\.region" content="UA-51" \/>/);
+  assert.match(homeHtml, /<meta name="geo\.placename" content="Одеса" \/>/);
+  assert.match(homeHtml, /data-ssr-authority="home"/);
+  assert.match(homeHtml, /<h1>Сонячні електростанції \(СЕС\) та системи резервного живлення в Одесі<\/h1>/);
+
+  const searchHtml = renderRouteSeoHtml({
+    template,
+    baseUrl: 'https://energocomfort.shop',
+    rawPath: '/shop',
+    querySearch: 'Deye 8kW',
+    categoryProducts: [sampleProduct],
+    usdUahRate: 42,
+  });
+  assert.match(searchHtml, /<title>Deye 8kW — купити в Одесі \| Каталог Energo Comfort<\/title>/);
+  assert.match(searchHtml, /<link rel="canonical" href="https:\/\/energocomfort\.shop\/shop" \/>/);
+  assert.match(searchHtml, /data-ssr-authority="shop"/);
+  assert.match(searchHtml, /63(?:\s|\u00a0)000 ₴/);
+
+  const productHtml = renderRouteSeoHtml({
+    template,
+    baseUrl: 'https://energocomfort.shop',
+    rawPath: '/shop/deye-sun-8k',
+    product: sampleProduct,
+    usdUahRate: 42,
+  });
+  assert.match(productHtml, /data-ssr-authority="product"/);
+  assert.match(productHtml, /SKU\): 10018/);
+  assert.match(productHtml, /<meta property="og:image:alt" content="Гібридний інвертор Deye 8kW/);
+
+  const creditHtml = renderRouteSeoHtml({
+    template,
+    baseUrl: 'https://energocomfort.shop',
+    rawPath: '/credit-terms',
+  });
+  assert.match(creditHtml, /data-ssr-authority="credit-terms"/);
+  assert.match(creditHtml, /КМУ №673/);
+
+  const projectsHtml = renderRouteSeoHtml({
+    template,
+    baseUrl: 'https://energocomfort.shop',
+    rawPath: '/projects',
+  });
+  assert.match(projectsHtml, /data-ssr-authority="projects"/);
+  assert.match(projectsHtml, /СТО для вантажного транспорту/);
+
+  const crmHtml = renderRouteSeoHtml({
+    template,
+    baseUrl: 'https://energocomfort.shop',
+    rawPath: '/crm',
+  });
+  assert.doesNotMatch(crmHtml, /data-ssr-authority=/);
+  assert.doesNotMatch(crmHtml, /<meta name="geo\.region"/);
+  assert.match(crmHtml, /<div id="root"><\/div>/);
+});
+
+

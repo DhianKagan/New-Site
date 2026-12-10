@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import path from 'node:path';
 import express from 'express';
+import compression from 'compression';
 import {
   checkDatabaseHealth,
   claimMasterAdminAccount,
@@ -174,6 +175,8 @@ import {
   saveCommercialRate,
 } from './server/exchangeRate.ts';
 import {
+  buildLlmsFullTxt,
+  buildLlmsTxt,
   extractCategorySlugFromShopPath,
   renderRouteSeoHtml,
   resolveGoogleProductCategory,
@@ -331,6 +334,7 @@ async function buildRouteSeoHtml(template: string, req: express.Request): Promis
 
   let product = null;
   let categoryProducts = undefined;
+  let projectCases = undefined;
   let socialLinks = {
     telegram: 'https://t.me/+380507777172',
     instagram: '',
@@ -351,7 +355,14 @@ async function buildRouteSeoHtml(template: string, req: express.Request): Promis
       const effectiveCat = isValidProductCategory(queryCat)
         ? queryCat
         : extractCategorySlugFromShopPath(rawPath);
-      categoryProducts = await listProducts(effectiveCat ? { cat: effectiveCat } : undefined);
+      categoryProducts = await listProducts({
+        ...(effectiveCat ? { cat: effectiveCat } : {}),
+        ...(querySearch ? { q: querySearch } : {}),
+      });
+    } else if (rawPath === '/') {
+      categoryProducts = (await listProducts()).slice(0, 8);
+    } else if (rawPath === '/projects') {
+      projectCases = await listProjectCases();
     }
 
     socialLinks = await getSocialLinks();
@@ -371,6 +382,7 @@ async function buildRouteSeoHtml(template: string, req: express.Request): Promis
     querySearch,
     product,
     categoryProducts,
+    projectCases,
     usdUahRate,
     socialLinks,
   });
@@ -425,6 +437,7 @@ async function startServer() {
     }
     next();
   });
+  app.use(compression({ threshold: 1024 }));
   app.use(express.json({ limit: '1mb' }));
   app.use(
     '/uploads',
@@ -567,7 +580,7 @@ async function startServer() {
     return { customerId: fresh.id, customerEmail: fresh.email };
   }
 
-  // SEO: robots.txt, llms.txt, sitemap.xml & Merchant XML Feed (Meta / Google Shopping)
+  // SEO: robots.txt, llms.txt, llms-full.txt, sitemap.xml & Merchant XML Feed (Meta / Google Shopping)
   app.get('/robots.txt', (req, res) => {
     const baseUrl = getBaseUrl(req);
     const commonRules = [
@@ -577,6 +590,7 @@ async function startServer() {
       'Disallow: /login',
       'Disallow: /account',
     ];
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
     res.type('text/plain; charset=utf-8').send(
       [
         'User-agent: *',
@@ -597,64 +611,63 @@ async function startServer() {
         'User-agent: ClaudeBot',
         ...commonRules,
         '',
+        'User-agent: Claude-SearchBot',
+        ...commonRules,
+        '',
+        'User-agent: Claude-User',
+        ...commonRules,
+        '',
         'User-agent: Google-Extended',
         ...commonRules,
         '',
+        'User-agent: Applebot',
+        ...commonRules,
+        '',
+        'User-agent: Applebot-Extended',
+        ...commonRules,
+        '',
+        'User-agent: bingbot',
+        ...commonRules,
+        '',
         `Sitemap: ${baseUrl}/sitemap.xml`,
+        `# LLMs: ${baseUrl}/llms.txt`,
+        `# LLMs-Full: ${baseUrl}/llms-full.txt`,
       ].join('\n'),
     );
   });
 
   app.get('/llms.txt', asyncHandler(async (req, res) => {
     const baseUrl = getBaseUrl(req);
-    const {
-      COMMISSIONING_STEPS,
-      ENGINEERING_STANDARDS,
-      SERVICE_AUTHORITY_SPECS,
-      SERVICES_FAQ_ITEMS,
-      SERVICES_LAST_UPDATED_ISO,
-    } = await import('./src/data/servicesAuthority.ts');
-    const { COMPANY_INFO, EXTRA_SERVICES, MONTAGE_SERVICES } = await import('./src/data/siteContent.ts');
+    const [products, projectCases, rateInfo] = await Promise.all([
+      listProducts().catch(() => []),
+      listProjectCases().catch(() => []),
+      getActiveStorefrontRate().catch(() => null),
+    ]);
+    const txt = buildLlmsTxt({
+      baseUrl,
+      products,
+      projectCases,
+      usdUahRate: rateInfo?.rate ?? getCachedActiveRateSync(),
+    });
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.type('text/plain; charset=utf-8').send(txt);
+  }));
 
-    const lines = [
-      `# ${COMPANY_INFO.name}`,
-      '',
-      `> Інженерна компанія та офіційний постачальник обладнання для сонячних електростанцій (СЕС) і систем резервного живлення (ДБЖ / СНЕ LiFePO4) в Одесі та Одеській області.`,
-      '',
-      `- Website: ${baseUrl}`,
-      `- Authoritative Services Reference: ${baseUrl}/services`,
-      `- Equipment Catalog: ${baseUrl}/shop`,
-      `- Verified Projects: ${baseUrl}/projects`,
-      `- 0% Government Credit (Oschadbank KMU #673): ${baseUrl}/credit-terms`,
-      `- Address: ${COMPANY_INFO.address}`,
-      `- Phones: ${COMPANY_INFO.phone1}, ${COMPANY_INFO.phone2}`,
-      `- Schedule: ${COMPANY_INFO.schedule}`,
-      `- Last Updated: ${SERVICES_LAST_UPDATED_ISO}`,
-      '',
-      '## Engineering & Installation Services (/services)',
-      '',
-      ...[...MONTAGE_SERVICES, ...EXTRA_SERVICES].map((svc) => {
-        const spec = SERVICE_AUTHORITY_SPECS[svc.id];
-        return `- **${svc.title}** (${spec ? `${spec.code}, ${spec.powerRangeUk}, ${spec.slaUk}` : svc.priceLabel}): ${svc.summary}`;
-      }),
-      '',
-      '## Commissioning Standard (IEC 62446-1 / ПУЕ)',
-      '',
-      ...COMMISSIONING_STEPS.map(
-        (st) => `${st.stepNumber}. **${st.titleUk}**: ${st.summaryUk} (${st.toolsAndNormsUk})`,
-      ),
-      '',
-      '## Applicable Standards & Programs',
-      '',
-      ...ENGINEERING_STANDARDS.map((std) => `- **${std.code} (${std.titleUk})**: ${std.scopeUk}`),
-      '',
-      '## Technical FAQ',
-      '',
-      ...SERVICES_FAQ_ITEMS.map((item) => `### ${item.qUk}\n${item.aUk}\n`),
-    ];
-
-    res.setHeader('Cache-Control', 'public, max-age=300');
-    res.type('text/plain; charset=utf-8').send(lines.join('\n'));
+  app.get('/llms-full.txt', asyncHandler(async (req, res) => {
+    const baseUrl = getBaseUrl(req);
+    const [products, projectCases, rateInfo] = await Promise.all([
+      listProducts().catch(() => []),
+      listProjectCases().catch(() => []),
+      getActiveStorefrontRate().catch(() => null),
+    ]);
+    const txt = buildLlmsFullTxt({
+      baseUrl,
+      products,
+      projectCases,
+      usdUahRate: rateInfo?.rate ?? getCachedActiveRateSync(),
+    });
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.type('text/plain; charset=utf-8').send(txt);
   }));
 
   app.get('/sitemap.xml', asyncHandler(async (req, res) => {
@@ -792,6 +805,7 @@ async function startServer() {
       getPublicAnalyticsConfig(),
       getSocialLinks(),
     ]);
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json({
       ...analytics,
       socialLinks,
@@ -799,6 +813,7 @@ async function startServer() {
   }));
 
   app.get('/api/projects', asyncHandler(async (_req, res) => {
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json({ projects: await listProjectCases() });
   }));
 

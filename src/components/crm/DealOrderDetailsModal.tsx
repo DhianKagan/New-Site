@@ -329,11 +329,11 @@ export function DealOrderDetailsModal({
       aria-labelledby="deal-order-details-title"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl"
+        className="ec-modal-surface rounded-2xl border w-full max-w-3xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl ec-modal-panel-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Sticky Header */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-start justify-between gap-3 bg-slate-50 sticky top-0 z-10">
+        <div className="ec-modal-header px-4 sm:px-6 py-3.5 sm:py-4 border-b flex items-start justify-between gap-3 sticky top-0 z-10">
           <div className="min-w-0 space-y-1.5">
             <div className="flex flex-wrap items-center gap-2">
               <button

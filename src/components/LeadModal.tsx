@@ -176,10 +176,10 @@ export function LeadModal({
       aria-labelledby="lead-modal-title"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 w-full max-w-md shadow-2xl overflow-hidden"
+        className="ec-modal-surface rounded-2xl border w-full max-w-md shadow-2xl overflow-hidden ec-modal-panel-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3 px-6 py-4 border-b border-slate-200 bg-slate-50">
+        <div className="ec-modal-header flex items-start justify-between gap-3 px-6 py-4 border-b">
           <div>
             <div className="text-[11px] font-bold text-[#1769aa]">{tr('Зв’язок з інженером', 'Связь с инженером')}</div>
             <h3 id="lead-modal-title" className="text-lg font-extrabold text-[#0d1f33] mt-0.5">
@@ -190,7 +190,7 @@ export function LeadModal({
             type="button"
             onClick={handleResetAndClose}
             aria-label={tr('Закрити')}
-            className="w-8 h-8 rounded-lg border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-100 cursor-pointer shrink-0"
+            className="w-8 h-8 rounded-lg border border-sky-200/80 bg-white/85 flex items-center justify-center text-[#07213e] hover:bg-white cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>

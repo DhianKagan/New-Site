@@ -102,6 +102,7 @@ export default defineConfig(() => {
             /^\/robots\.txt$/,
             /^\/feed\.xml$/,
             /^\/products\.xml$/,
+            /^\/llms(?:-full)?\.txt$/,
           ],
           runtimeCaching: [
             {

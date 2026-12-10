@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -35,7 +35,12 @@ import {
   type System3DConfig,
   type SystemNode3DId,
 } from '../lib/system3dSimulation.ts';
-import { System3DVisualizerCanvas } from './System3DVisualizerCanvas.tsx';
+import { lazyWithRetry } from '../lib/lazyWithRetry.ts';
+
+const System3DVisualizerCanvas = lazyWithRetry(
+  () => import('./System3DVisualizerCanvas.tsx').then((m) => ({ default: m.System3DVisualizerCanvas })),
+  { componentName: 'System3DVisualizerCanvas' },
+);
 
 export interface System3DVisualizerModalProps {
   open: boolean;
@@ -221,10 +226,10 @@ export function System3DVisualizerModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-[1400px] h-[calc(100dvh-1rem)] sm:h-[calc(100dvh-2rem)] rounded-2xl border border-sky-400/30 bg-[#081526] text-white shadow-2xl flex flex-col overflow-hidden"
+        className="ec-modal-surface-dark w-full max-w-[1400px] h-[calc(100dvh-1rem)] sm:h-[calc(100dvh-2rem)] rounded-2xl border text-white shadow-2xl flex flex-col overflow-hidden"
       >
         {/* Top Engineering Modal Header */}
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-sky-300/20 bg-[#07172b] shrink-0">
+        <div className="ec-modal-header-dark flex flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b border-sky-300/20 shrink-0">
           <div className="min-w-0">
             <h2
               id="system-3d-modal-title"
@@ -348,49 +353,57 @@ export function System3DVisualizerModal({
         <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12">
           {/* 3D Viewport */}
           <div className="lg:col-span-7 xl:col-span-8 min-h-[380px] lg:min-h-0 relative">
-            <System3DVisualizerCanvas
-              config={effectiveConfig}
-              facilityMode={facilityMode}
-              season={season}
-              selectedHour={selectedHour}
-              blackout={blackout}
-              selectedNodeId={selectedNodeId}
-              selectedShieldElementId={selectedShieldElementId}
-              simulation={simulation}
-              loadStates={activeLoadStates}
-              onSelectNode={(id) => {
-                setSelectedNodeId(id);
-                if (id !== 'shield') {
-                  setSelectedShieldElementId(null);
-                }
-                if (id === 'inverter' || id === 'battery' || id === 'panels') {
-                  setActiveTab('scheme');
-                  setSwapTarget(id);
-                  setSwapQuery('');
-                } else if (id === 'shield') {
-                  setActiveTab('scheme');
-                  setSwapTarget(null);
-                } else if (id === 'facility') {
-                  setActiveTab('consumers');
-                }
-              }}
-              onSelectShieldElement={(elId) => {
-                setSelectedShieldElementId(elId);
-                if (elId) {
-                  setSelectedNodeId('shield');
-                  setActiveTab('scheme');
-                  setSwapTarget(null);
-                }
-              }}
-              onChangeHour={setSelectedHour}
-              onToggleBlackout={() => setBlackout((v) => !v)}
-            />
+            <Suspense
+              fallback={
+                <div className="w-full h-full min-h-[380px] flex items-center justify-center bg-[#061830] text-sky-200/80 text-xs font-bold">
+                  {tr('Завантаження 3D-візуалізатора…', 'Загрузка 3D-визуализатора…')}
+                </div>
+              }
+            >
+              <System3DVisualizerCanvas
+                config={effectiveConfig}
+                facilityMode={facilityMode}
+                season={season}
+                selectedHour={selectedHour}
+                blackout={blackout}
+                selectedNodeId={selectedNodeId}
+                selectedShieldElementId={selectedShieldElementId}
+                simulation={simulation}
+                loadStates={activeLoadStates}
+                onSelectNode={(id) => {
+                  setSelectedNodeId(id);
+                  if (id !== 'shield') {
+                    setSelectedShieldElementId(null);
+                  }
+                  if (id === 'inverter' || id === 'battery' || id === 'panels') {
+                    setActiveTab('scheme');
+                    setSwapTarget(id);
+                    setSwapQuery('');
+                  } else if (id === 'shield') {
+                    setActiveTab('scheme');
+                    setSwapTarget(null);
+                  } else if (id === 'facility') {
+                    setActiveTab('consumers');
+                  }
+                }}
+                onSelectShieldElement={(elId) => {
+                  setSelectedShieldElementId(elId);
+                  if (elId) {
+                    setSelectedNodeId('shield');
+                    setActiveTab('scheme');
+                    setSwapTarget(null);
+                  }
+                }}
+                onChangeHour={setSelectedHour}
+                onToggleBlackout={() => setBlackout((v) => !v)}
+              />
+            </Suspense>
           </div>
 
           {/* Right Engineering Inspector */}
-          <div className="lg:col-span-5 xl:col-span-4 bg-white text-[#07213e] border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col min-h-0">
+          <div className="ec-modal-surface lg:col-span-5 xl:col-span-4 text-[#07213e] border-t lg:border-t-0 lg:border-l border-sky-200/60 flex flex-col min-h-0">
             {/* Live Telemetry 4-Tile Strip */}
-            <div className="p-3.5 sm:p-4 bg-[#f1f7fd] border-b border-slate-200 shrink-0 space-y-2.5">
+            <div className="p-3.5 sm:p-4 bg-white/55 border-b border-sky-200/70 shrink-0 space-y-2.5">
               <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 gap-2">
                 <div className="rounded-lg bg-white border border-slate-200 px-3 py-2">
                   <div className="text-[10.5px] font-bold text-slate-500">

@@ -227,10 +227,10 @@ export function ProductModal({
       aria-labelledby="product-modal-title"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl ec-modal-panel-in"
+        className="ec-modal-surface rounded-2xl border w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl ec-modal-panel-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-200">
+        <div className="ec-modal-header sticky top-0 z-20 flex items-center justify-between px-6 py-4 border-b">
           <div className="text-xs text-slate-500 font-medium flex items-center gap-2 truncate">
             <span>{tr(CAT_LABELS[product.cat] || product.cat)}</span>
             <span aria-hidden="true">·</span>
@@ -333,7 +333,7 @@ export function ProductModal({
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6">
-          <div className="bg-[#f8fafc] border border-slate-200 rounded-xl h-72 md:h-80 overflow-hidden flex items-center justify-center relative">
+          <div className="bg-white/80 border border-sky-200/75 rounded-xl h-72 md:h-80 overflow-hidden flex items-center justify-center relative">
             <SmartImage
               src={product.img}
               alt={title}

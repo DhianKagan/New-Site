@@ -376,11 +376,11 @@ export function CreateDealModal({
       aria-labelledby="create-deal-modal-title"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 w-full max-w-3xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl"
+        className="ec-modal-surface rounded-2xl border w-full max-w-3xl max-h-[calc(100dvh-1rem)] sm:max-h-[calc(100dvh-2rem)] overflow-y-auto shadow-2xl ec-modal-panel-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Header */}
-        <div className="px-4 sm:px-6 py-3.5 sm:py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50 sticky top-0 z-10">
+        <div className="ec-modal-header px-4 sm:px-6 py-3.5 sm:py-4 border-b flex items-center justify-between sticky top-0 z-10">
           <div className="min-w-0">
             <div className="font-mono text-xs sm:text-sm font-bold text-[#1769aa]">
               {tr('Новий запис у CRM · Energo Comfort', 'Новая запись в CRM · Energo Comfort')}

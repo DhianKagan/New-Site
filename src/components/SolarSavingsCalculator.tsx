@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { Suspense, useMemo, useRef, useState } from 'react';
 import { ArrowRight, Box, Calculator, Check, Sun, X, Zap } from 'lucide-react';
 import type { Product, ProductCategory } from '../types.ts';
 import {
@@ -20,8 +20,13 @@ import { track, trackEvent } from '../lib/analytics.ts';
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { SliderNumberField } from './SliderNumberField.tsx';
+import { lazyWithRetry } from '../lib/lazyWithRetry.ts';
 import type { System3DConfig } from '../lib/system3dSimulation.ts';
-import { System3DVisualizerModal } from './System3DVisualizerModal.tsx';
+
+const System3DVisualizerModal = lazyWithRetry(
+  () => import('./System3DVisualizerModal.tsx').then((m) => ({ default: m.System3DVisualizerModal })),
+  { componentName: 'System3DVisualizerModal' },
+);
 
 export interface SolarSavingsCalculatorProps {
   products: Product[];
@@ -167,7 +172,7 @@ export function SolarSavingsCalculator({
     <section
       id="solar-savings-calculator"
       aria-labelledby="solar-savings-calc-heading"
-      className="ec-glass-plate rounded-2xl border border-sky-200/90 p-5 sm:p-7 mb-7 break-words hyphens-none"
+      className={`${onClose ? 'ec-modal-surface ec-modal-panel-in' : 'ec-glass-plate mb-7'} rounded-2xl border p-5 sm:p-7 break-words hyphens-none`}
     >
       {/* Header Row */}
       <div className="flex flex-col lg:flex-row lg:items-start justify-between gap-4 pb-5 mb-6 border-b border-sky-200/80">
@@ -604,22 +609,26 @@ export function SolarSavingsCalculator({
         </div>
       </div>
 
-      <System3DVisualizerModal
-        open={show3DModal}
-        products={products}
-        usdUahRate={effectiveRate}
-        config={system3DConfig}
-        onClose={() => setShow3DModal(false)}
-        onRequestQuote={
-          onOpenCustomRequest
-            ? (summary) =>
-                onOpenCustomRequest(
-                  `3D-конфігурація СЕС ${result.recommendedKw} кВт (${result.safeMonthlyKwh} кВт·год/міс.)`,
-                  summary,
-                )
-            : undefined
-        }
-      />
+      {show3DModal && (
+        <Suspense fallback={null}>
+          <System3DVisualizerModal
+            open={show3DModal}
+            products={products}
+            usdUahRate={effectiveRate}
+            config={system3DConfig}
+            onClose={() => setShow3DModal(false)}
+            onRequestQuote={
+              onOpenCustomRequest
+                ? (summary) =>
+                    onOpenCustomRequest(
+                      `3D-конфігурація СЕС ${result.recommendedKw} кВт (${result.safeMonthlyKwh} кВт·год/міс.)`,
+                      summary,
+                    )
+                : undefined
+            }
+          />
+        </Suspense>
+      )}
     </section>
   );
 }

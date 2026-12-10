@@ -22,7 +22,7 @@ export function CaseModal({ project, onClose, onQuote }: CaseModalProps) {
       aria-labelledby="case-modal-title"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl"
+        className="ec-modal-surface rounded-2xl border w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl ec-modal-panel-in"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="relative h-64 bg-[#0d1f33]">
@@ -44,19 +44,19 @@ export function CaseModal({ project, onClose, onQuote }: CaseModalProps) {
         </div>
 
         <div className="p-6 space-y-3">
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div className="p-3.5 rounded-xl bg-white/70 border border-sky-200/75">
             <div className="text-[11px] font-bold text-slate-500 mb-1">{tr('Задача клієнта', 'Задача клиента')}</div>
             <div className="text-sm text-[#0d1f33] leading-relaxed">{isRussian ? project.taskRu ?? project.task : project.task}</div>
           </div>
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div className="p-3.5 rounded-xl bg-white/70 border border-sky-200/75">
             <div className="text-[11px] font-bold text-slate-500 mb-1">{tr('Інженерне рішення та обладнання', 'Инженерное решение и оборудование')}</div>
             <div className="text-sm text-[#0d1f33] leading-relaxed">{isRussian ? project.solutionRu ?? project.solution : project.solution}</div>
           </div>
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+          <div className="p-3.5 rounded-xl bg-white/70 border border-sky-200/75">
             <div className="text-[11px] font-bold text-slate-500 mb-1">{tr('Технічні параметри', 'Технические параметры')}</div>
             <div className="font-mono text-xs font-semibold text-[#1769aa]">{isRussian ? project.specsRu ?? project.specs : project.specs}</div>
           </div>
-          <div className="p-3.5 rounded-xl bg-emerald-50/70 border border-emerald-200">
+          <div className="p-3.5 rounded-xl bg-emerald-50/75 border border-emerald-300/70">
             <div className="text-[11px] font-bold text-[#169374] mb-1">{tr('Результат', 'Результат')}</div>
             <div className="text-sm text-[#0d1f33] leading-relaxed">{isRussian ? project.resultRu ?? project.result : project.result}</div>
           </div>

@@ -70,10 +70,10 @@ export function QuickViewModal({
       aria-labelledby="quick-view-modal-title"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl"
+        className="ec-modal-surface rounded-2xl border w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl ec-modal-panel-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between px-5 sm:px-6 py-4 border-b border-slate-200 gap-3">
+        <div className="ec-modal-header sticky top-0 z-20 flex items-center justify-between px-5 sm:px-6 py-4 border-b gap-3">
           <div className="text-xs text-slate-500 font-medium flex items-center gap-2 min-w-0 truncate">
             <span>{tr(CAT_LABELS[product.cat] || product.cat)}</span>
             <span aria-hidden="true">·</span>

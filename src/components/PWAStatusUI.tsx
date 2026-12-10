@@ -45,7 +45,7 @@ export function PWAInstallButton() {
             aria-label={tr('Встановлення на iPhone або iPad', 'Установка на iPhone или iPad')}
             className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
           >
-            <div className="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-6 text-[#0d1f33] shadow-xl">
+            <div className="ec-modal-surface w-full max-w-sm rounded-2xl border p-6 text-[#0d1f33] shadow-xl ec-modal-panel-in">
               <div className="flex items-start justify-between gap-3 mb-3">
                 <h3 className="text-base font-extrabold">
                   {tr('Встановити EnergoShop на iOS', 'Установить EnergoShop на iOS')}

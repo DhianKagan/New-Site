@@ -146,11 +146,11 @@ export function CompareDetailsModal({
       aria-labelledby="compare-details-modal-title"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 w-full max-w-7xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden"
+        className="ec-modal-surface rounded-2xl border w-full max-w-7xl max-h-[94vh] flex flex-col shadow-2xl overflow-hidden ec-modal-panel-in"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Top Modal Header */}
-        <div className="px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50/90 flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="ec-modal-header px-4 sm:px-6 py-4 border-b flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-[#0b66b2] text-white flex items-center justify-center shadow-xs shrink-0">
               <TableProperties className="w-5 h-5" />

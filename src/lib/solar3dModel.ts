@@ -98,13 +98,20 @@ export function deriveInitial3DConfig(params: {
       const matched = products.find((p) => p.id === item.productId);
       const pseudoProduct: Product = matched ?? {
         id: item.productId,
+        sku: item.sku || item.productId,
         cat: 'kits',
+        rawCats: [],
+        brand: '',
+        isKit: true,
         title: item.title,
         price: item.price,
+        oldPrice: 0,
         inStock: true,
+        statusLabel: 'В наявності',
         img: '',
         specs: [],
         description: item.title,
+        sourceUrl: '',
       };
       const kw = extractProductPowerKw(pseudoProduct);
       if (kw && (!detectedKw || kw > detectedKw)) {

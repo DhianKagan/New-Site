@@ -29,7 +29,7 @@ export const DialogContent = React.forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-[50%] top-[50%] z-[100] w-[calc(100vw-1rem)] sm:w-[calc(100%-2rem)] max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto translate-x-[-50%] translate-y-[-50%] rounded-2xl border border-slate-200 bg-white shadow-2xl focus:outline-none',
+        'ec-modal-surface fixed left-[50%] top-[50%] z-[100] w-[calc(100vw-1rem)] sm:w-[calc(100%-2rem)] max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto translate-x-[-50%] translate-y-[-50%] rounded-2xl border shadow-2xl focus:outline-none',
         className,
       )}
       {...props}
@@ -47,7 +47,7 @@ export const DialogContent = React.forwardRef<
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
 export const DialogHeader = ({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) => (
-  <div className={cn('sticky top-0 z-10 px-4 sm:px-6 py-4 border-b border-slate-200 bg-slate-50/95 backdrop-blur-sm pr-14', className)} {...props} />
+  <div className={cn('ec-modal-header sticky top-0 z-10 px-4 sm:px-6 py-4 border-b pr-14', className)} {...props} />
 );
 
 export const DialogTitle = React.forwardRef<

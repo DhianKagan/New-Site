@@ -52,10 +52,10 @@ export function ExpandableDetailModal({ item, onClose }: ExpandableDetailModalPr
       onClick={onClose}
     >
       <div
-        className="w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border border-slate-200 bg-white shadow-2xl text-[#07213e]"
+        className="ec-modal-surface w-full max-w-2xl max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl border shadow-2xl text-[#07213e] ec-modal-panel-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-slate-200 bg-slate-50/95 backdrop-blur-sm px-5 py-4">
+        <div className="ec-modal-header sticky top-0 z-10 flex items-start justify-between gap-3 border-b px-5 py-4">
           <div className="min-w-0 space-y-1">
             <div className="flex flex-wrap items-center gap-2">
               {item.kicker && (
@@ -103,7 +103,7 @@ export function ExpandableDetailModal({ item, onClose }: ExpandableDetailModalPr
               {item.specs.map((spec) => (
                 <div
                   key={`${spec.label}-${spec.value}`}
-                  className="rounded-xl border border-sky-100 bg-sky-50/60 px-3.5 py-2.5"
+                  className="rounded-xl border border-sky-200/80 bg-white/70 px-3.5 py-2.5"
                 >
                   <div className="text-[11px] font-bold text-slate-500">{spec.label}</div>
                   <div className="font-mono text-sm font-extrabold text-[#07213e] mt-0.5 tabular-nums">

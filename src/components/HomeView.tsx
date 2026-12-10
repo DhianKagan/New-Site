@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
+import { Suspense, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
@@ -51,8 +51,13 @@ import {
 } from '../lib/calculators.ts';
 import { getActiveLocale, tr } from '../lib/i18n.ts';
 import { formatUaPhone, isValidUaPhone } from '../lib/leadForm.ts';
+import { lazyWithRetry } from '../lib/lazyWithRetry.ts';
 import type { System3DConfig } from '../lib/system3dSimulation.ts';
-import { System3DVisualizerModal } from './System3DVisualizerModal.tsx';
+
+const System3DVisualizerModal = lazyWithRetry(
+  () => import('./System3DVisualizerModal.tsx').then((m) => ({ default: m.System3DVisualizerModal })),
+  { componentName: 'System3DVisualizerModal' },
+);
 
 interface HomeViewProps {
   products: Product[];
@@ -1905,9 +1910,9 @@ export function HomeView({
                   >
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="w-full max-w-6xl max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl border border-sky-200/70 bg-gradient-to-b from-[#f0f7ff] via-[#f8fbff] to-white shadow-[0_28px_80px_rgba(4,18,36,0.55)] text-[#07213e]"
+                  className="ec-modal-surface w-full max-w-6xl max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl border shadow-[0_28px_80px_rgba(4,18,36,0.55)] text-[#07213e] ec-modal-panel-in"
                 >
-                  <div className="sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-7 py-4 border-b border-sky-200/80 bg-white/95 backdrop-blur-md">
+                  <div className="ec-modal-header sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-7 py-4 border-b">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#0b66b2]">
@@ -1929,14 +1934,14 @@ export function HomeView({
                       type="button"
                       onClick={() => setCalcModalOpen(false)}
                       aria-label={tr('Закрити вікно калькулятора', 'Закрыть окно калькулятора')}
-                      className="w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-100 hover:text-[#07213e] cursor-pointer shrink-0 transition-colors"
+                      className="w-10 h-10 rounded-xl border border-sky-200/80 bg-white/85 flex items-center justify-center text-[#07213e] hover:bg-white cursor-pointer shrink-0 transition-colors"
                     >
                       <X className="w-5 h-5" />
                     </button>
                   </div>
 
                   <div className="p-4 sm:p-6 lg:p-7 space-y-6">
-                    <div className="rounded-2xl bg-sky-50/85 border border-sky-200/80 p-4 space-y-3">
+                    <div className="rounded-2xl bg-white/65 border border-sky-200/80 p-4 space-y-3">
                       {renderComponentBlocks(true)}
                     </div>
 
@@ -2006,22 +2011,26 @@ export function HomeView({
                 return typeof document !== 'undefined' ? createPortal(modalNode, document.body) : modalNode;
               })()}
 
-            <System3DVisualizerModal
-              open={show3DModal}
-              products={products}
-              usdUahRate={resolvedUsdRate}
-              config={homeSystem3DConfig}
-              onClose={() => setShow3DModal(false)}
-              onRequestQuote={(summary) => {
-                setShow3DModal(false);
-                onOpenLeadModal(
-                  `3D-конфігурація (${[includeInverter && 'Інвертор', includeBattery && 'АКБ', includePanels && 'СЕС'].filter(Boolean).join('+')}) — ~${totalCostUah.toLocaleString('uk-UA')} ₴`,
-                  Math.round(totalCostUah / resolvedUsdRate),
-                  'section',
-                  summary,
-                );
-              }}
-            />
+            {show3DModal && (
+              <Suspense fallback={null}>
+                <System3DVisualizerModal
+                  open={show3DModal}
+                  products={products}
+                  usdUahRate={resolvedUsdRate}
+                  config={homeSystem3DConfig}
+                  onClose={() => setShow3DModal(false)}
+                  onRequestQuote={(summary) => {
+                    setShow3DModal(false);
+                    onOpenLeadModal(
+                      `3D-конфігурація (${[includeInverter && 'Інвертор', includeBattery && 'АКБ', includePanels && 'СЕС'].filter(Boolean).join('+')}) — ~${totalCostUah.toLocaleString('uk-UA')} ₴`,
+                      Math.round(totalCostUah / resolvedUsdRate),
+                      'section',
+                      summary,
+                    );
+                  }}
+                />
+              </Suspense>
+            )}
           </>
         );
       })()}

@@ -148,10 +148,10 @@ export function ProductPaybackModal({
       aria-labelledby="product-payback-modal-title"
     >
       <div
-        className="bg-white rounded-2xl border border-slate-200 w-full max-w-3xl max-h-[92vh] overflow-y-auto shadow-2xl"
+        className="ec-modal-surface rounded-2xl border w-full max-w-3xl max-h-[92vh] overflow-y-auto shadow-2xl ec-modal-panel-in"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b border-slate-200">
+        <div className="ec-modal-header sticky top-0 z-20 flex items-center justify-between gap-3 px-5 sm:px-6 py-4 border-b">
           <div className="flex items-center gap-2.5 min-w-0">
             <div className="w-8 h-8 rounded-lg bg-amber-50 border border-amber-200 text-[#d97706] flex items-center justify-center shrink-0">
               <Calculator className="w-4 h-4" />
@@ -181,7 +181,7 @@ export function ProductPaybackModal({
 
         <div className="p-5 sm:p-6 space-y-5">
           {/* Selected Product Strip */}
-          <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-[#f8fafc] border border-slate-200">
+          <div className="flex items-center gap-3.5 p-3.5 rounded-xl bg-white/70 border border-sky-200/80">
             <SmartImage
               src={product.img}
               alt={title}
@@ -210,7 +210,7 @@ export function ProductPaybackModal({
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
             {/* Interactive Inputs */}
-            <div className="md:col-span-6 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
+            <div className="md:col-span-6 rounded-xl border border-sky-200/80 bg-white/70 p-4 sm:p-5 space-y-4">
               <SliderNumberField
                 id="modal-payback-kwh"
                 label={tr('Середнє споживання', 'Среднее потребление')}

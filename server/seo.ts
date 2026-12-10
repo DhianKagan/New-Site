@@ -1,5 +1,11 @@
-import type { Product, ProductCategory, SocialLinksConfig } from '../src/types.ts';
-import { COMPANY_INFO, EXTRA_SERVICES, MONTAGE_SERVICES } from '../src/data/siteContent.ts';
+import type { Product, ProductCategory, ProjectCase, SocialLinksConfig } from '../src/types.ts';
+import {
+  COMPANY_INFO,
+  EXTRA_SERVICES,
+  FAQ_ITEMS,
+  MONTAGE_SERVICES,
+  PROJECTS,
+} from '../src/data/siteContent.ts';
 import {
   COMMISSIONING_STEPS,
   ENGINEERING_STANDARDS,
@@ -29,6 +35,31 @@ export {
 
 function safeJsonLdString(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+}
+
+function formatServerPriceLabel(priceUsd: number, usdUahRate?: number | null): string {
+  if (!(priceUsd > 0)) return 'За запитом';
+  if (usdUahRate && usdUahRate > 0) {
+    return `${Math.round(priceUsd * usdUahRate).toLocaleString('uk-UA')} ₴ ($${priceUsd.toLocaleString('uk-UA')})`;
+  }
+  return `$${priceUsd.toLocaleString('uk-UA')}`;
+}
+
+function buildSsrNavFooter(cleanBase: string): string {
+  return [
+    '<footer>',
+    `<p>${escapeXml(COMPANY_INFO.name)} · ${escapeXml(COMPANY_INFO.address)} · ${escapeXml(COMPANY_INFO.phone1)} · ${escapeXml(COMPANY_INFO.phone2)} · ${escapeXml(COMPANY_INFO.schedule)}</p>`,
+    '<nav aria-label="Основна навігація">',
+    `<a href="${escapeXml(cleanBase)}/">Головна</a> · `,
+    `<a href="${escapeXml(cleanBase)}/shop">Каталог обладнання</a> · `,
+    `<a href="${escapeXml(cleanBase)}/services">Послуги та монтаж СЕС</a> · `,
+    `<a href="${escapeXml(cleanBase)}/projects">Реалізовані об’єкти</a> · `,
+    `<a href="${escapeXml(cleanBase)}/credit-terms">Розстрочка 0% Ощадбанк</a> · `,
+    `<a href="${escapeXml(cleanBase)}/payment-delivery">Оплата і доставка</a> · `,
+    `<a href="${escapeXml(cleanBase)}/contacts">Контакти</a>`,
+    '</nav>',
+    '</footer>',
+  ].join('');
 }
 
 function buildServicesSsrHtml(baseUrl: string): string {
@@ -89,6 +120,176 @@ function buildServicesSsrHtml(baseUrl: string): string {
   ].join('');
 }
 
+function buildHomeSsrHtml(cleanBase: string, products: Product[] = [], usdUahRate?: number | null): string {
+  const categories = (['kits', 'inverters', 'batteries', 'panels', 'parts'] as const)
+    .map(
+      (cat) =>
+        `<li><a href="${escapeXml(cleanBase)}/shop?cat=${cat}">${escapeXml(CATEGORY_SEO_META[cat].breadcrumb)}</a> — ${escapeXml(CATEGORY_SEO_META[cat].description)}</li>`,
+    )
+    .join('');
+
+  const featuredProductsHtml = products
+    .slice(0, 8)
+    .map((p) => {
+      const priceLabel = formatServerPriceLabel(p.price, usdUahRate);
+      return `<li><a href="${escapeXml(cleanBase)}/shop/${encodeURIComponent(p.id)}">${escapeXml(p.title)}</a> · ${escapeXml(p.brand || COMPANY_INFO.name)} · ${escapeXml(priceLabel)} · ${escapeXml(p.statusLabel)}</li>`;
+    })
+    .join('');
+
+  const servicesSummaryHtml = [...MONTAGE_SERVICES, ...EXTRA_SERVICES]
+    .slice(0, 6)
+    .map((svc) => `<li><strong>${escapeXml(svc.title)}</strong> (${escapeXml(svc.priceLabel)}): ${escapeXml(svc.summary)}</li>`)
+    .join('');
+
+  const faqHtml = FAQ_ITEMS.map(
+    (item) => `<article><h3>${escapeXml(item.q)}</h3><p>${escapeXml(item.a)}</p></article>`,
+  ).join('');
+
+  return [
+    '<main data-ssr-authority="home" class="mx-auto max-w-5xl px-6 py-8 text-sky-100 bg-[#071526]">',
+    '<header>',
+    `<p>${escapeXml(COMPANY_INFO.name)} · ${escapeXml(COMPANY_INFO.address)} · ${escapeXml(COMPANY_INFO.schedule)}</p>`,
+    '<h1>Сонячні електростанції (СЕС) та системи резервного живлення в Одесі</h1>',
+    '<p>Інженерна компанія та офіційний постачальник обладнання Energo Comfort: гібридні й мережеві сонячні електростанції 3–150 кВт під ключ, безшумні ДБЖ для дому та квартири з акумуляторами LiFePO4 (час перемикання &lt; 10 мс), інвертори Deye, SolaX, Solis, Must, панелі Jinko, Trina, JA Solar та державна розстрочка 0% Ощадбанк (Постанова КМУ №673).</p>',
+    '</header>',
+    `<section><h2>Категорії обладнання СЕС та резервного живлення</h2><ul>${categories}</ul></section>`,
+    featuredProductsHtml ? `<section><h2>Популярні готові рішення та обладнання</h2><ul>${featuredProductsHtml}</ul></section>` : '',
+    `<section><h2>Інженерні послуги та монтаж під ключ</h2><ul>${servicesSummaryHtml}</ul><p><a href="${escapeXml(cleanBase)}/services">Детальний регламент монтажу за IEC 62446-1 та матриця послуг</a></p></section>`,
+    `<section><h2>Часті запитання про СЕС, ДБЖ та розстрочку 0%</h2>${faqHtml}</section>`,
+    buildSsrNavFooter(cleanBase),
+    '</main>',
+  ].join('');
+}
+
+function buildProductSsrHtml(cleanBase: string, product: Product, usdUahRate?: number | null): string {
+  const catMeta = isValidProductCategory(product.cat) ? CATEGORY_SEO_META[product.cat] : null;
+  const priceLabel = formatServerPriceLabel(product.price, usdUahRate);
+  const specsRows = (product.specs || [])
+    .slice(0, 20)
+    .map(([k, v]) => `<tr><th scope="row">${escapeXml(k)}</th><td>${escapeXml(v)}</td></tr>`)
+    .join('');
+
+  return [
+    `<main data-ssr-authority="product" class="mx-auto max-w-4xl px-6 py-8 text-sky-100 bg-[#071526]">`,
+    `<nav aria-label="Хлібні крихти"><a href="${escapeXml(cleanBase)}/">Головна</a> / <a href="${escapeXml(cleanBase)}/shop">Каталог</a>${catMeta ? ` / <a href="${escapeXml(cleanBase)}/shop?cat=${encodeURIComponent(product.cat)}">${escapeXml(catMeta.breadcrumb)}</a>` : ''} / <span>${escapeXml(product.title)}</span></nav>`,
+    `<h1>${escapeXml(product.title)}</h1>`,
+    `<p>Артикул (SKU): ${escapeXml(product.sku || product.id)} · Бренд: ${escapeXml(product.brand || COMPANY_INFO.name)} · Наявність: ${escapeXml(product.statusLabel || (product.inStock ? 'В наявності' : 'Під замовлення'))}</p>`,
+    `<p>Ціна: <strong>${escapeXml(priceLabel)}</strong> · Доступна держпрограма розстрочки 0% Ощадбанк (КМУ №673) та доставка по Україні зі складу в Одесі.</p>`,
+    product.description ? `<section><h2>Опис обладнання</h2><p>${escapeXml(product.description)}</p></section>` : '',
+    specsRows
+      ? `<section><h2>Технічні характеристики</h2><table><tbody>${specsRows}</tbody></table></section>`
+      : '',
+    buildSsrNavFooter(cleanBase),
+    '</main>',
+  ].join('');
+}
+
+function buildShopSsrHtml(
+  cleanBase: string,
+  shopCat: ProductCategory | 'all',
+  searchQuery: string | undefined,
+  categoryProducts: Product[] = [],
+  usdUahRate?: number | null,
+): string {
+  const trimmedSearch = searchQuery?.trim() ?? '';
+  const heading = trimmedSearch
+    ? `Результати пошуку в каталозі СЕС: «${trimmedSearch}»`
+    : shopCat !== 'all'
+      ? CATEGORY_SEO_META[shopCat].breadcrumb
+      : 'Каталог обладнання СЕС та систем резервного живлення';
+
+  const catLinks = (['kits', 'inverters', 'batteries', 'panels', 'parts'] as const)
+    .map(
+      (cat) =>
+        `<a href="${escapeXml(cleanBase)}/shop?cat=${cat}">${escapeXml(CATEGORY_SEO_META[cat].breadcrumb)}</a>`,
+    )
+    .join(' · ');
+
+  const productItems = categoryProducts
+    .slice(0, 48)
+    .map((p) => {
+      const priceLabel = formatServerPriceLabel(p.price, usdUahRate);
+      const specsSummary = (p.specs || []).slice(0, 3).map(([k, v]) => `${k}: ${v}`).join('; ');
+      return `<li><a href="${escapeXml(cleanBase)}/shop/${encodeURIComponent(p.id)}">${escapeXml(p.title)}</a> — ${escapeXml(p.brand || COMPANY_INFO.name)} (${escapeXml(priceLabel)}, ${escapeXml(p.statusLabel || (p.inStock ? 'В наявності' : 'Під замовлення'))})${specsSummary ? `. ${escapeXml(specsSummary)}` : ''}</li>`;
+    })
+    .join('');
+
+  return [
+    '<main data-ssr-authority="shop" class="mx-auto max-w-5xl px-6 py-8 text-sky-100 bg-[#071526]">',
+    `<nav aria-label="Категорії каталогу"><a href="${escapeXml(cleanBase)}/shop">Усі товари</a> · ${catLinks}</nav>`,
+    `<h1>${escapeXml(heading)}</h1>`,
+    `<p>Актуальна наявність обладнання зі складу Energo Comfort в Одесі (вул. Європейська 93) та швидка відправка по Україні: інвертори Deye, SolaX, Solis, Must, батареї LiFePO4, сонячні панелі Tier-1 та захисна автоматика DC/AC.</p>`,
+    productItems
+      ? `<section><h2>Товари каталогу (${categoryProducts.length})</h2><ul>${productItems}</ul></section>`
+      : '',
+    buildSsrNavFooter(cleanBase),
+    '</main>',
+  ].join('');
+}
+
+function buildProjectsSsrHtml(cleanBase: string, projectCases: ProjectCase[] = PROJECTS): string {
+  const list = (projectCases.length > 0 ? projectCases : PROJECTS)
+    .map(
+      (item) =>
+        `<article id="${escapeXml(item.id)}"><h2>${escapeXml(item.title)} (${escapeXml(item.tag)})</h2><p>Конфігурація: ${escapeXml(item.specs)}</p><p>Задача: ${escapeXml(item.task)}</p><p>Рішення: ${escapeXml(item.solution)}</p><p>Результат: ${escapeXml(item.result)}</p></article>`,
+    )
+    .join('');
+
+  return [
+    '<main data-ssr-authority="projects" class="mx-auto max-w-5xl px-6 py-8 text-sky-100 bg-[#071526]">',
+    '<h1>Реалізовані об’єкти СЕС та резервного живлення в Одесі й області</h1>',
+    '<p>Портфоліо комерційних (B2B) і приватних (B2C) сонячних електростанцій та систем резервного живлення від 6 кВт до 110 кВт, змонтованих інженерами Energo Comfort.</p>',
+    `<section>${list}</section>`,
+    buildSsrNavFooter(cleanBase),
+    '</main>',
+  ].join('');
+}
+
+function buildCreditTermsSsrHtml(cleanBase: string): string {
+  return [
+    '<main data-ssr-authority="credit-terms" class="mx-auto max-w-5xl px-6 py-8 text-sky-100 bg-[#071526]">',
+    '<h1>Умови державної розстрочки та кредиту 0% Ощадбанк на СЕС і ДБЖ (КМУ №673)</h1>',
+    '<p>Державна програма фінансової підтримки «Енергонезалежність фізичних осіб — власників домогосподарств» (Постанова КМУ №673) в Ощадбанку та програма фінансування бізнесу «5–7–9%».</p>',
+    '<section><h2>Ключові параметри програми Ощадбанку 0%</h2><ul>',
+    '<li>Максимальна сума пільгового кредиту без застави: до 480 000 ₴.</li>',
+    '<li>Ставка компенсації: 0% річних у 1-й рік кредитування (5% у 2-й рік, 7% у 3-й рік).</li>',
+    '<li>Строк кредитування: від 12 до 120 місяців, дострокове погашення без штрафних санкцій.</li>',
+    '<li>Вимоги до позичальника: фізична особа, громадянин України 21–65 років, власник або співвласник приватного будинку чи таунхауса з особовим рахунком за електроенергію.</li>',
+    '<li>Energo Comfort безкоштовно формує рахунок-фактуру, договір та технічну специфікацію під вимоги Ощадбанку (пакети G, GB, SGB).</li>',
+    '</ul></section>',
+    buildSsrNavFooter(cleanBase),
+    '</main>',
+  ].join('');
+}
+
+function buildContactsSsrHtml(cleanBase: string): string {
+  return [
+    '<main data-ssr-authority="contacts" class="mx-auto max-w-4xl px-6 py-8 text-sky-100 bg-[#071526]">',
+    '<h1>Контакти та графік роботи Energo Comfort в Одесі</h1>',
+    `<p>Адреса офісу та складу: ${escapeXml(COMPANY_INFO.address)}</p>`,
+    `<p>Телефони: <a href="${escapeXml(COMPANY_INFO.phone1Href)}">${escapeXml(COMPANY_INFO.phone1)}</a>, <a href="${escapeXml(COMPANY_INFO.phone2Href)}">${escapeXml(COMPANY_INFO.phone2)}</a></p>`,
+    `<p>Email: <a href="mailto:${escapeXml(COMPANY_INFO.email)}">${escapeXml(COMPANY_INFO.email)}</a> · Графік роботи: ${escapeXml(COMPANY_INFO.schedule)}</p>`,
+    buildSsrNavFooter(cleanBase),
+    '</main>',
+  ].join('');
+}
+
+function buildStaticInfoSsrHtml(
+  cleanBase: string,
+  view: Extract<BreadcrumbView, 'payment-delivery' | 'offer' | 'privacy' | 'terms'>,
+  title: string,
+  description: string,
+): string {
+  return [
+    `<main data-ssr-authority="${escapeXml(view)}" class="mx-auto max-w-4xl px-6 py-8 text-sky-100 bg-[#071526]">`,
+    `<h1>${escapeXml(title)}</h1>`,
+    `<p>${escapeXml(description)}</p>`,
+    `<p>Офіс та самовивіз в Одесі: ${escapeXml(COMPANY_INFO.address)} (${escapeXml(COMPANY_INFO.schedule)}), телефон ${escapeXml(COMPANY_INFO.phone1)}.</p>`,
+    buildSsrNavFooter(cleanBase),
+    '</main>',
+  ].join('');
+}
+
 export function extractCategorySlugFromShopPath(rawPath: string): ProductCategory | null {
   if (rawPath.startsWith('/shop/category/')) {
     const slug = decodeURIComponent(rawPath.slice('/shop/category/'.length).split('/')[0] || '').trim();
@@ -109,6 +310,7 @@ export interface RouteSeoInput {
   querySearch?: string;
   product?: Product | null;
   categoryProducts?: Product[];
+  projectCases?: ProjectCase[];
   usdUahRate?: number | null;
   socialLinks?: Partial<SocialLinksConfig>;
 }
@@ -116,6 +318,7 @@ export interface RouteSeoInput {
 export function renderRouteSeoHtml(input: RouteSeoInput): string {
   const baseUrl = input.baseUrl.replace(/\/+$/, '') || 'https://energocomfort.shop';
   const rawPath = (input.rawPath || '/').replace(/\/+$/, '') || '/';
+  const trimmedSearch = (input.querySearch ?? '').trim();
 
   let view: BreadcrumbView = 'home';
   let shopCat: ProductCategory | 'all' = 'all';
@@ -124,6 +327,7 @@ export function renderRouteSeoHtml(input: RouteSeoInput): string {
     'Сонячні електростанції та резервне живлення в Одесі: інвертори Deye, SolaX, Solis, АКБ LiFePO4, панелі та монтаж під ключ із гарантією. Замовте розрахунок!';
   let ogType = 'website';
   let ogImage = `${baseUrl}/assets/energocomfort/sto_110kw.jpg`;
+  let ogImageAlt = 'Сонячна електростанція Energo Comfort в Одесі';
   let robots = 'index, follow';
   let canonicalPath = rawPath;
   let extraProductMeta = '';
@@ -147,6 +351,7 @@ export function renderRouteSeoHtml(input: RouteSeoInput): string {
         ? product.img
         : `${baseUrl}${product.img.startsWith('/') ? '' : '/'}${product.img}`;
     }
+    ogImageAlt = product.title;
     canonicalPath = `/shop/${encodeURIComponent(product.id)}`;
 
     const availabilityOg = product.inStock ? 'in stock' : 'available for order';
@@ -168,7 +373,12 @@ export function renderRouteSeoHtml(input: RouteSeoInput): string {
     view = 'shop';
     const rawCat = (input.queryCat ?? '').trim();
     const matchedCat = isValidProductCategory(rawCat) ? rawCat : slugCategory;
-    if (matchedCat) {
+    if (trimmedSearch) {
+      shopCat = matchedCat ?? 'all';
+      title = `${trimmedSearch} — купити в Одесі | Каталог Energo Comfort`;
+      description = `Підбір та продаж «${trimmedSearch}» зі складу в Одесі: актуальна ціна в грн, характеристики, наявність, доставка по Україні та монтаж під ключ.`;
+      canonicalPath = matchedCat ? `/shop?cat=${encodeURIComponent(matchedCat)}` : '/shop';
+    } else if (matchedCat) {
       shopCat = matchedCat;
       title = CATEGORY_SEO_META[matchedCat].title;
       description = CATEGORY_SEO_META[matchedCat].description;
@@ -245,7 +455,7 @@ export function renderRouteSeoHtml(input: RouteSeoInput): string {
     title,
     description,
     shopCat,
-    searchQuery: input.querySearch,
+    searchQuery: trimmedSearch || undefined,
     selectedProduct: input.product ?? null,
     categoryProducts: input.categoryProducts,
     productImage: ogImage,
@@ -254,23 +464,23 @@ export function renderRouteSeoHtml(input: RouteSeoInput): string {
   });
 
   const isPrivateView = view === 'crm' || view === 'login' || view === 'account';
-  const keywordsMeta = !isPrivateView
+  const publicMetaBlock = !isPrivateView
     ? `\n    <meta name="keywords" content="${escapeXml(
         buildLongTailSolarKeywords({
           view,
           shopCat,
-          searchQuery: input.querySearch,
+          searchQuery: trimmedSearch || undefined,
           selectedProduct: input.product ?? null,
           categoryProducts: input.categoryProducts,
         }).join(', '),
-      )}" />`
+      )}" />\n    <meta name="geo.region" content="UA-51" />\n    <meta name="geo.placename" content="Одеса" />`
     : '';
 
   let html = input.template
     .replace(/<title>[\s\S]*?<\/title>/i, () => `<title>${escapeXml(title)}</title>`)
     .replace(
       /<meta\s+name="description"\s+content="[\s\S]*?"\s*\/?>/i,
-      () => `<meta name="description" content="${escapeXml(description)}" />${keywordsMeta}`,
+      () => `<meta name="description" content="${escapeXml(description)}" />${publicMetaBlock}`,
     )
     .replace(
       /<meta\s+name="robots"\s+content="[^"]*"\s*\/?>/i,
@@ -295,6 +505,10 @@ export function renderRouteSeoHtml(input: RouteSeoInput): string {
     .replace(
       /<meta\s+property="og:image"\s+content="[^"]*"\s*\/?>/i,
       () => `<meta property="og:image" content="${escapeXml(ogImage)}" />`,
+    )
+    .replace(
+      /<meta\s+property="og:image:alt"\s+content="[^"]*"\s*\/?>/i,
+      () => `<meta property="og:image:alt" content="${escapeXml(ogImageAlt)}" />`,
     )
     .replace(
       /<meta\s+name="twitter:title"\s+content="[^"]*"\s*\/?>/i,
@@ -323,10 +537,175 @@ export function renderRouteSeoHtml(input: RouteSeoInput): string {
     html = html.replace(/<script\s+type="application\/ld\+json"\s+id="ec-jsonld">[\s\S]*?<\/script>/i, () => '');
   }
 
-  if (view === 'services') {
-    const ssrServicesHtml = buildServicesSsrHtml(baseUrl);
-    html = html.replace(/<div\s+id="root"\s*><\/div>/i, () => `<div id="root">${ssrServicesHtml}</div>`);
+  if (!isPrivateView) {
+    let ssrRootHtml = '';
+    if (view === 'services') {
+      ssrRootHtml = buildServicesSsrHtml(baseUrl);
+    } else if (view === 'home') {
+      ssrRootHtml = buildHomeSsrHtml(baseUrl, input.categoryProducts, input.usdUahRate);
+    } else if (view === 'shop' && input.product) {
+      ssrRootHtml = buildProductSsrHtml(baseUrl, input.product, input.usdUahRate);
+    } else if (view === 'shop') {
+      ssrRootHtml = buildShopSsrHtml(baseUrl, shopCat, trimmedSearch || undefined, input.categoryProducts, input.usdUahRate);
+    } else if (view === 'projects') {
+      ssrRootHtml = buildProjectsSsrHtml(baseUrl, input.projectCases);
+    } else if (view === 'credit-terms') {
+      ssrRootHtml = buildCreditTermsSsrHtml(baseUrl);
+    } else if (view === 'contacts') {
+      ssrRootHtml = buildContactsSsrHtml(baseUrl);
+    } else if (view === 'payment-delivery' || view === 'offer' || view === 'privacy' || view === 'terms') {
+      ssrRootHtml = buildStaticInfoSsrHtml(baseUrl, view, title, description);
+    }
+    if (ssrRootHtml) {
+      html = html.replace(/<div\s+id="root"\s*><\/div>/i, () => `<div id="root">${ssrRootHtml}</div>`);
+    }
   }
 
   return html;
+}
+
+export function buildLlmsTxt(options: {
+  baseUrl: string;
+  products?: Product[];
+  projectCases?: ProjectCase[];
+  usdUahRate?: number | null;
+}): string {
+  const cleanBase = options.baseUrl.replace(/\/+$/, '') || 'https://energocomfort.shop';
+  const products = options.products ?? [];
+  const projectCases = (options.projectCases && options.projectCases.length > 0) ? options.projectCases : PROJECTS;
+
+  const categoryCounts: Record<ProductCategory, number> = {
+    kits: 0,
+    inverters: 0,
+    batteries: 0,
+    panels: 0,
+    parts: 0,
+  };
+  for (const p of products) {
+    if (p.cat in categoryCounts) categoryCounts[p.cat] += 1;
+  }
+
+  const lines = [
+    `# ${COMPANY_INFO.name}`,
+    '',
+    '> Інженерна компанія та офіційний постачальник обладнання для сонячних електростанцій (СЕС) і систем резервного живлення (ДБЖ / СНЕ LiFePO4) в Одесі та Одеській області.',
+    '',
+    `- Website: ${cleanBase}`,
+    `- Full AI Knowledge Base: ${cleanBase}/llms-full.txt`,
+    `- Equipment Catalog: ${cleanBase}/shop`,
+    `- Authoritative Services Reference: ${cleanBase}/services`,
+    `- Verified Projects Portfolio (${projectCases.length} cases): ${cleanBase}/projects`,
+    `- 0% Government Credit (Oschadbank KMU #673) & Business 5-7-9%: ${cleanBase}/credit-terms`,
+    `- Payment & Delivery: ${cleanBase}/payment-delivery`,
+    `- Contacts: ${cleanBase}/contacts`,
+    `- Sitemap: ${cleanBase}/sitemap.xml`,
+    `- Merchant Feed (RSS/Google Shopping): ${cleanBase}/feed.xml`,
+    `- Address: ${COMPANY_INFO.address}`,
+    `- Phones: ${COMPANY_INFO.phone1}, ${COMPANY_INFO.phone2}`,
+    `- Schedule: ${COMPANY_INFO.schedule}`,
+    ...(options.usdUahRate ? [`- Active Commercial Rate (USD/UAH): ${options.usdUahRate.toFixed(2)}`] : []),
+    `- Last Updated: ${SERVICES_LAST_UPDATED_ISO}`,
+    '',
+    '## Product Catalog Categories (/shop)',
+    '',
+    ...(['kits', 'inverters', 'batteries', 'panels', 'parts'] as const).map((cat) => {
+      const meta = CATEGORY_SEO_META[cat];
+      const countSuffix = products.length > 0 ? ` (${categoryCounts[cat]} items)` : '';
+      return `- [${meta.breadcrumb}](${cleanBase}/shop?cat=${cat})${countSuffix}: ${meta.description}`;
+    }),
+    '',
+    ...(products.length > 0
+      ? [
+          '## Featured Turnkey Solutions & Top Equipment',
+          '',
+          ...products.slice(0, 12).map((p) => {
+            const priceLabel = formatServerPriceLabel(p.price, options.usdUahRate);
+            return `- [${p.title}](${cleanBase}/shop/${encodeURIComponent(p.id)}) — SKU ${p.sku || p.id}, ${p.brand || COMPANY_INFO.name}, ${priceLabel}, ${p.inStock ? 'In Stock' : 'Preorder'}`;
+          }),
+          '',
+        ]
+      : []),
+    '## Engineering & Installation Services (/services)',
+    '',
+    ...[...MONTAGE_SERVICES, ...EXTRA_SERVICES].map((svc) => {
+      const spec = SERVICE_AUTHORITY_SPECS[svc.id];
+      return `- **${svc.title}** (${spec ? `${spec.code}, ${spec.powerRangeUk}, ${spec.slaUk}` : svc.priceLabel}): ${svc.summary}`;
+    }),
+    '',
+    '## Commissioning Standard (IEC 62446-1 / ПУЕ)',
+    '',
+    ...COMMISSIONING_STEPS.map(
+      (st) => `${st.stepNumber}. **${st.titleUk}**: ${st.summaryUk} (${st.toolsAndNormsUk})`,
+    ),
+    '',
+    '## Applicable Standards & Financing Programs',
+    '',
+    ...ENGINEERING_STANDARDS.map((std) => `- **${std.code} (${std.titleUk})**: ${std.scopeUk}`),
+    '',
+    '## Technical & Financing FAQ',
+    '',
+    ...SERVICES_FAQ_ITEMS.map((item) => `### ${item.qUk}\n${item.aUk}\n`),
+  ];
+
+  return lines.join('\n');
+}
+
+export function buildLlmsFullTxt(options: {
+  baseUrl: string;
+  products: Product[];
+  projectCases?: ProjectCase[];
+  usdUahRate?: number | null;
+}): string {
+  const cleanBase = options.baseUrl.replace(/\/+$/, '') || 'https://energocomfort.shop';
+  const projectCases = (options.projectCases && options.projectCases.length > 0) ? options.projectCases : PROJECTS;
+
+  const sections: string[] = [
+    buildLlmsTxt(options),
+    '',
+    '---',
+    '',
+    '## Full Equipment Catalog (Live Database Snapshot)',
+    '',
+  ];
+
+  for (const cat of ['kits', 'inverters', 'batteries', 'panels', 'parts'] as const) {
+    const items = options.products.filter((p) => p.cat === cat);
+    if (items.length === 0) continue;
+    sections.push(`### ${CATEGORY_SEO_META[cat].breadcrumb} (${items.length}) — ${cleanBase}/shop?cat=${cat}`);
+    sections.push('');
+    for (const p of items) {
+      const priceLabel = formatServerPriceLabel(p.price, options.usdUahRate);
+      const specsText = (p.specs || []).map(([k, v]) => `${k}: ${v}`).join('; ');
+      sections.push(
+        `- **${p.title}** ([Link](${cleanBase}/shop/${encodeURIComponent(p.id)})) | SKU: ${p.sku || p.id} | Brand: ${p.brand || COMPANY_INFO.name} | Price: ${priceLabel} | Status: ${p.inStock ? 'In Stock' : 'Preorder'}${specsText ? ` | Specs: ${specsText}` : ''}${p.description ? ` | ${p.description.replace(/\s+/g, ' ').trim()}` : ''}`,
+      );
+    }
+    sections.push('');
+  }
+
+  sections.push('## Engineering Comparison Matrix (/services)');
+  sections.push('');
+  for (const row of SERVICE_COMPARISON_MATRIX) {
+    sections.push(
+      `- **${row.solutionUk}**: Потужність ${row.powerRange}; Перемикання ${row.switchTime}; Захист: ${row.protectionUk}; Термін: ${row.timelineUk}; Гарантія: ${row.warrantyUk}; Призначення: ${row.bestForUk}.`,
+    );
+  }
+  sections.push('');
+
+  sections.push('## Verified Completed Projects (/projects)');
+  sections.push('');
+  for (const item of projectCases) {
+    sections.push(
+      `- **${item.title}** (${item.tag} · ${item.specs}): Задача — ${item.task} Рішення — ${item.solution} Результат — ${item.result}`,
+    );
+  }
+  sections.push('');
+
+  sections.push('## Storefront & Government 0% Financing FAQ');
+  sections.push('');
+  for (const faq of FAQ_ITEMS) {
+    sections.push(`### ${faq.q}\n${faq.a}\n`);
+  }
+
+  return sections.join('\n');
 }

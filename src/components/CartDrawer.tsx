@@ -149,10 +149,10 @@ export function CartDrawer({
       aria-labelledby="cart-drawer-title"
     >
       <div
-        className="bg-white w-full max-w-md h-full flex flex-col border-l border-slate-200 shadow-2xl"
+        className="ec-modal-surface w-full max-w-md h-full flex flex-col border-l shadow-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div className="ec-modal-header px-5 py-4 border-b flex items-center justify-between">
           <div className="flex items-center gap-2.5">
             <ShoppingBag className="w-4 h-4 text-[#1769aa]" />
             <h3 id="cart-drawer-title" className="text-base font-extrabold text-[#0d1f33]">
@@ -218,8 +218,8 @@ export function CartDrawer({
               )}
             </div>
           ) : items.length === 0 ? (
-            <div className="py-12 text-center border border-dashed border-slate-200 rounded-xl p-6 bg-slate-50">
-              <ShoppingBag className="w-8 h-8 text-slate-300 mx-auto mb-2" />
+            <div className="py-12 text-center border border-dashed border-sky-300/75 rounded-xl p-6 bg-white/65">
+              <ShoppingBag className="w-8 h-8 text-slate-400 mx-auto mb-2" />
               <p className="text-sm font-bold text-[#0d1f33] mb-1">{tr('Кошик порожній', 'Корзина пуста')}</p>
               <p className="text-xs text-slate-500">
                 {tr('Додайте інвертор, LiFePO4 акумулятор, сонячну панель або автоматику захисту з розділу «Обладнання».', 'Добавьте инвертор, аккумулятор LiFePO4, солнечную панель или защитную автоматику из раздела «Оборудование».')}
@@ -231,7 +231,7 @@ export function CartDrawer({
                 {items.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70"
+                    className="flex items-center gap-3 p-3 rounded-xl border border-sky-200/80 bg-white/70"
                   >
                     <div className="w-14 h-14 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0">
                       <SmartImage src={item.img} alt={item.title} className="w-full h-full object-contain p-1" />

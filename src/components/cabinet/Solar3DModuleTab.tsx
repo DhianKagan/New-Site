@@ -401,9 +401,9 @@ export function Solar3DModuleTab({
     let disposed = false;
     let lastTime = performance.now();
 
-    const afterDraw = (tick: () => void) => {
+    const afterDraw = (frameCallback: FrameRequestCallback) => {
       if (!isSoftwareGl) {
-        rafId = requestAnimationFrame(tick);
+        rafId = requestAnimationFrame(frameCallback);
         return;
       }
       const gl = renderer.getContext();
@@ -421,14 +421,14 @@ export function Solar3DModuleTab({
           } else {
             gl2.deleteSync(fence!);
             swTimerId = window.setTimeout(() => {
-              rafId = requestAnimationFrame(tick);
+              rafId = requestAnimationFrame(frameCallback);
             }, 80);
           }
         };
         swTimerId = window.setTimeout(check, 50);
       } else {
         swTimerId = window.setTimeout(() => {
-          rafId = requestAnimationFrame(tick);
+          rafId = requestAnimationFrame(frameCallback);
         }, 120);
       }
     };
