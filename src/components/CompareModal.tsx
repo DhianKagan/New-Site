@@ -354,7 +354,7 @@ export function CompareModal({
                       const title = isRussian
                         ? product.titleRu ?? localizeCatalogText(product.title)
                         : product.title;
-                      const canBuyDirect = !product.isKit && product.price > 0;
+                      const canBuyDirect = product.price > 0;
                       const discountPct =
                         product.oldPrice > product.price && product.price > 0
                           ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)

@@ -112,7 +112,7 @@ export function ClientCabinetView({
     [wishlistIds, products],
   );
   const purchasableWishlistProducts = useMemo(
-    () => wishlistProducts.filter((p) => !p.isKit && p.price > 0),
+    () => wishlistProducts.filter((p) => p.price > 0),
     [wishlistProducts],
   );
   const wishlistTotalUsd = useMemo(

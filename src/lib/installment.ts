@@ -354,3 +354,87 @@ export function getProductMonthlyAnchor(
     termMonths: credit.termMonths,
   };
 }
+
+export interface SolarPanelConditionalAnchor {
+  priceUsd: number;
+  priceUah: number | null;
+  eligibleDirectly: boolean;
+  conditionalEligible: boolean;
+  minOrderThresholdUah: number;
+  thresholdMonthlyUah: number;
+  minUnitsForThreshold: number;
+  minBatchTotalUah: number | null;
+  minBatchMonthlyUah: number | null;
+  termMonths: number;
+}
+
+/**
+ * Solar panels under 10 000 UAH per unit become eligible for Oschadbank 0%
+ * installment as soon as the total purchase exceeds 10 000 UAH (multiple panels
+ * or bundled with an inverter/battery).
+ */
+export function getSolarPanelConditionalAnchor(
+  priceUsd: number,
+  usdUahRate: number | null,
+  termMonths = OSCHAD_MAX_TERM_MONTHS,
+): SolarPanelConditionalAnchor {
+  const safeTerm = Number.isFinite(termMonths)
+    ? Math.max(OSCHAD_MIN_TERM_MONTHS, Math.min(OSCHAD_MAX_TERM_MONTHS, Math.round(termMonths)))
+    : OSCHAD_MAX_TERM_MONTHS;
+  const priceUah = usdToUah(priceUsd, usdUahRate);
+  const thresholdCredit = calculateOschadbankInstallment({
+    priceUah: OSCHAD_MIN_LOAN_UAH,
+    termMonths: safeTerm,
+  });
+
+  if (priceUah === null || priceUah <= 0) {
+    return {
+      priceUsd,
+      priceUah: null,
+      eligibleDirectly: false,
+      conditionalEligible: false,
+      minOrderThresholdUah: OSCHAD_MIN_LOAN_UAH,
+      thresholdMonthlyUah: thresholdCredit.year1MonthlyUah,
+      minUnitsForThreshold: 1,
+      minBatchTotalUah: null,
+      minBatchMonthlyUah: null,
+      termMonths: thresholdCredit.termMonths,
+    };
+  }
+
+  const directCredit = calculateOschadbankInstallment({ priceUah, termMonths: safeTerm });
+  if (directCredit.eligible) {
+    return {
+      priceUsd,
+      priceUah,
+      eligibleDirectly: true,
+      conditionalEligible: false,
+      minOrderThresholdUah: OSCHAD_MIN_LOAN_UAH,
+      thresholdMonthlyUah: thresholdCredit.year1MonthlyUah,
+      minUnitsForThreshold: 1,
+      minBatchTotalUah: priceUah,
+      minBatchMonthlyUah: directCredit.year1MonthlyUah,
+      termMonths: directCredit.termMonths,
+    };
+  }
+
+  const minUnitsForThreshold = Math.max(2, Math.floor(OSCHAD_MIN_LOAN_UAH / priceUah) + 1);
+  const minBatchTotalUah = minUnitsForThreshold * priceUah;
+  const batchCredit = calculateOschadbankInstallment({
+    priceUah: minBatchTotalUah,
+    termMonths: safeTerm,
+  });
+
+  return {
+    priceUsd,
+    priceUah,
+    eligibleDirectly: false,
+    conditionalEligible: true,
+    minOrderThresholdUah: OSCHAD_MIN_LOAN_UAH,
+    thresholdMonthlyUah: thresholdCredit.year1MonthlyUah,
+    minUnitsForThreshold,
+    minBatchTotalUah,
+    minBatchMonthlyUah: batchCredit.eligible ? batchCredit.year1MonthlyUah : thresholdCredit.year1MonthlyUah,
+    termMonths: thresholdCredit.termMonths,
+  };
+}

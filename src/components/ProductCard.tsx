@@ -3,7 +3,7 @@ import { ShoppingBag, ArrowUpRight, Eye, Heart, Calculator, Scale } from 'lucide
 import type { Product } from '../types.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { formatUahFromUsd } from '../lib/currency.ts';
-import { formatPlainUah, getProductMonthlyAnchor } from '../lib/installment.ts';
+import { formatPlainUah, getProductMonthlyAnchor, getSolarPanelConditionalAnchor } from '../lib/installment.ts';
 import { isFullSolarKit } from '../lib/calculators.ts';
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
 import { cn } from '../lib/utils.ts';
@@ -65,7 +65,7 @@ export const ProductCard = memo(function ProductCard({
     ? product.specsRu ?? product.specs.map(([key, value]) => [localizeCatalogText(key), localizeCatalogText(value)] as [string, string])
     : product.specs;
   const localizedTitle = isRussian ? product.titleRu ?? localizeCatalogText(product.title) : product.title;
-  const canBuyDirect = !product.isKit && product.price > 0;
+  const canBuyDirect = product.price > 0;
   const isKitProduct = product.isKit || product.cat === 'kits';
   const isBackupOnlyProduct = (!isFullSolarKit(product) && isKitProduct) || product.cat === 'batteries';
   const showPaybackButton = Boolean(onCalculatePayback && product.cat !== 'parts');
@@ -78,6 +78,10 @@ export const ProductCard = memo(function ProductCard({
 
   const useCoverImage = product.isKit && product.id !== 'vysokovoltna-sistema-solax-x3-ies-p15b15';
   const installment = getProductMonthlyAnchor(product.price, usdUahRate);
+  const panelConditional =
+    product.cat === 'panels' && product.price > 0 && !installment.eligibleForInstallment
+      ? getSolarPanelConditionalAnchor(product.price, usdUahRate)
+      : null;
 
   return (
     <article
@@ -230,6 +234,34 @@ export const ProductCard = memo(function ProductCard({
                           + {tr('внесок понад 480к', 'взнос свыше 480к')}: {formatPlainUah(installment.overLimitDownPaymentUah)}
                         </span>
                       ) : null}
+                      <a
+                        href="/credit-terms"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (onNavigateCreditTerms && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                            e.preventDefault();
+                            onNavigateCreditTerms();
+                          }
+                        }}
+                        className="mt-0.5 inline-block text-[10.5px] font-bold text-[#0b66b2] hover:underline"
+                      >
+                        {tr('Умови 0% →', 'Условия 0% →')}
+                      </a>
+                    </div>
+                  </div>
+                  ) : panelConditional?.conditionalEligible ? (
+                  <div>
+                    <div className="font-mono text-[16px] sm:text-[17px] leading-tight font-bold text-[#061c36] tabular-nums whitespace-nowrap">
+                      {formatUahFromUsd(product.price, usdUahRate)}
+                    </div>
+                    <div className="text-[11px] leading-snug font-medium text-[#133659] tabular-nums mt-0.5">
+                      <span className="font-bold text-[#0b66b2]">
+                        {tr('Розстрочка 0%', 'Рассрочка 0%')} · {tr('від', 'от')}{' '}
+                        {panelConditional.thresholdMonthlyUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
+                      </span>
+                      <span className="block text-[#061c36]">
+                        {tr('при покупці > 10 000 грн (120 міс.)', 'при покупке > 10 000 грн (120 мес.)')}
+                      </span>
                       <a
                         href="/credit-terms"
                         onClick={(e) => {

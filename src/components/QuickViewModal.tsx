@@ -2,7 +2,7 @@ import { X, ShoppingBag, ArrowUpRight, CheckCircle2, ExternalLink, Heart, Scale 
 import type { Product } from '../types.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { formatUahFromUsd } from '../lib/currency.ts';
-import { formatPlainUah, getProductMonthlyAnchor } from '../lib/installment.ts';
+import { formatPlainUah, getProductMonthlyAnchor, getSolarPanelConditionalAnchor } from '../lib/installment.ts';
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
 
 const CAT_LABELS: Record<string, string> = {
@@ -52,6 +52,10 @@ export function QuickViewModal({
 
   const hasPrice = product.price > 0;
   const installment = getProductMonthlyAnchor(product.price, usdUahRate);
+  const panelConditional =
+    product.cat === 'panels' && hasPrice && !installment.eligibleForInstallment
+      ? getSolarPanelConditionalAnchor(product.price, usdUahRate)
+      : null;
   const discountPct =
     product.oldPrice > product.price && product.price > 0
       ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)
@@ -191,14 +195,28 @@ export function QuickViewModal({
                       </div>
                     </div>
                   ) : (
-                    <div className="flex items-baseline gap-3">
-                      <span className="font-mono text-2xl font-extrabold text-[#0d1f33] tabular-nums">
-                        {formatUahFromUsd(product.price, usdUahRate)}
-                      </span>
-                      {product.oldPrice > product.price && (
-                        <span className="font-mono text-sm text-slate-400 line-through tabular-nums">
-                          {formatUahFromUsd(product.oldPrice, usdUahRate)}
+                    <div className="space-y-1.5">
+                      <div className="flex items-baseline gap-3">
+                        <span className="font-mono text-2xl font-extrabold text-[#0d1f33] tabular-nums">
+                          {formatUahFromUsd(product.price, usdUahRate)}
                         </span>
+                        {product.oldPrice > product.price && (
+                          <span className="font-mono text-sm text-slate-400 line-through tabular-nums">
+                            {formatUahFromUsd(product.oldPrice, usdUahRate)}
+                          </span>
+                        )}
+                      </div>
+                      {panelConditional?.conditionalEligible && (
+                        <div className="rounded-lg border border-sky-200 bg-[#eff6fc]/90 px-3 py-2 text-[11px] font-semibold text-[#133659]">
+                          <span className="font-extrabold text-[#0b66b2]">
+                            {tr('Розстрочка Ощадбанк 0% · від', 'Рассрочка Ощадбанк 0% · от')}{' '}
+                            {panelConditional.thresholdMonthlyUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
+                          </span>{' '}
+                          {tr(
+                            `(при покупці на суму > 10 000 ₴ — наприклад, від ${panelConditional.minUnitsForThreshold} шт. або з інвертором/АКБ, 120 міс.)`,
+                            `(при покупке на сумму > 10 000 ₴ — например, от ${panelConditional.minUnitsForThreshold} шт. или с инвертором/АКБ, 120 мес.)`,
+                          )}
+                        </div>
                       )}
                     </div>
                   )

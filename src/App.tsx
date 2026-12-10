@@ -1599,7 +1599,7 @@ function AppContent() {
   }, []);
 
   const handleAddManyToCart = useCallback((items: Product[]) => {
-    const buyable = items.filter((p) => !p.isKit && p.price > 0);
+    const buyable = items.filter((p) => p.price > 0);
     if (buyable.length === 0) return;
     setCart((prev) => {
       const next = [...prev];

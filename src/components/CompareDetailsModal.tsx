@@ -409,7 +409,7 @@ export function CompareDetailsModal({
                       const title = isRussian
                         ? product.titleRu ?? localizeCatalogText(product.title)
                         : product.title;
-                      const canBuyDirect = !product.isKit && product.price > 0;
+                      const canBuyDirect = product.price > 0;
                       const metrics = productMetrics[productIndex];
                       const winnerTags = productHighlightTags[productIndex] ?? [];
 

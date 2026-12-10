@@ -5,6 +5,7 @@ import { tr } from '../lib/i18n.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { track, trackEvent, getAttributionSummary, resolveAnalyticsMoney, toAnalyticsCartItem } from '../lib/analytics.ts';
 import { formatUahFromUsd } from '../lib/currency.ts';
+import { formatPlainUah, getProductMonthlyAnchor, OSCHAD_MIN_LOAN_UAH } from '../lib/installment.ts';
 import { formatUaPhone, isValidUaPhone } from '../lib/leadForm.ts';
 
 interface CartDrawerProps {
@@ -69,6 +70,11 @@ export function CartDrawer({
 
   const totalQty = items.reduce((s, i) => s + i.qty, 0);
   const subtotal = items.reduce((s, i) => s + i.price * i.qty, 0);
+  const cartInstallment = getProductMonthlyAnchor(subtotal, usdUahRate);
+  const remainingForInstallmentUah =
+    cartInstallment.priceUah !== null && cartInstallment.priceUah < OSCHAD_MIN_LOAN_UAH
+      ? OSCHAD_MIN_LOAN_UAH - cartInstallment.priceUah
+      : 0;
 
   async function handleCheckout(e: FormEvent) {
     e.preventDefault();
@@ -287,10 +293,20 @@ export function CartDrawer({
                 }}
                 className="block rounded-lg border border-sky-200 bg-sky-50/90 px-3 py-2 text-[11px] font-bold text-[#0b66b2] hover:bg-sky-100/80 transition-colors"
               >
-                {tr(
-                  'Замовлення від 10 000 ₴ можна оформити у держрозстрочку Ощадбанк 0% · Детальні умови →',
-                  'Заказ от 10 000 ₴ можно оформить в госрассрочку Ощадбанк 0% · Подробные условия →',
-                )}
+                {cartInstallment.eligibleForInstallment && cartInstallment.monthlyUah
+                  ? tr(
+                      `Замовлення доступне в держрозстрочку Ощадбанк 0%: від ${formatPlainUah(cartInstallment.monthlyUah)}/міс (120 міс.) · Умови →`,
+                      `Заказ доступен в госрассрочку Ощадбанк 0%: от ${formatPlainUah(cartInstallment.monthlyUah)}/мес (120 мес.) · Условия →`,
+                    )
+                  : remainingForInstallmentUah > 0
+                    ? tr(
+                        `Розстрочка Ощадбанк 0% діє при покупці від 10 000 ₴ (додайте ще на ${formatPlainUah(remainingForInstallmentUah)}) · Умови →`,
+                        `Рассрочка Ощадбанк 0% действует при покупке от 10 000 ₴ (добавьте ещё на ${formatPlainUah(remainingForInstallmentUah)}) · Условия →`,
+                      )
+                    : tr(
+                        'Замовлення від 10 000 ₴ можна оформити у держрозстрочку Ощадбанк 0% · Детальні умови →',
+                        'Заказ от 10 000 ₴ можно оформить в госрассрочку Ощадбанк 0% · Подробные условия →',
+                      )}
               </a>
 
               <form

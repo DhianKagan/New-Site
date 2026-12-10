@@ -21,6 +21,7 @@ import { formatUahFromUsd } from '../lib/currency.ts';
 import {
   calculateOschadbankInstallment,
   formatPlainUah,
+  getSolarPanelConditionalAnchor,
   OSCHAD_MAX_TERM_MONTHS,
   usdToUah,
 } from '../lib/installment.ts';
@@ -180,7 +181,7 @@ export function ProductModal({
     ? product.specsRu ?? product.specs.map(([key, value]) => [localizeCatalogText(key), localizeCatalogText(value)] as [string, string])
     : product.specs;
   const description = isRussian ? product.descriptionRu ?? localizeCatalogText(product.description) : product.description;
-  const canBuyDirect = !product.isKit && product.price > 0;
+  const canBuyDirect = product.price > 0;
   const discountPct =
     product.oldPrice > product.price && product.price > 0
       ? Math.round(((product.oldPrice - product.price) / product.oldPrice) * 100)
@@ -391,6 +392,10 @@ export function ProductModal({
                     const credit = priceUah
                       ? calculateOschadbankInstallment({ priceUah, termMonths: creditTermMonths })
                       : null;
+                    const panelConditional =
+                      product.cat === 'panels' && (!credit || !credit.eligible)
+                        ? getSolarPanelConditionalAnchor(product.price, usdUahRate, creditTermMonths)
+                        : null;
                     return (
                       <div className="space-y-2.5">
                         <div className="flex flex-wrap items-baseline gap-3">
@@ -415,7 +420,7 @@ export function ProductModal({
                           )}
                         </div>
 
-                        {credit && credit.eligible && (
+                        {credit && credit.eligible ? (
                           <div className="rounded-xl border border-sky-200 bg-[#eff6fc]/90 p-3 space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-[11px] font-extrabold text-[#07213e]">
@@ -482,7 +487,54 @@ export function ProductModal({
                               </a>
                             </div>
                           </div>
-                        )}
+                        ) : panelConditional?.conditionalEligible ? (
+                          <div className="rounded-xl border border-sky-200 bg-[#eff6fc]/90 p-3 space-y-2">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-[11px] font-extrabold text-[#07213e]">
+                                {tr('Розстрочка Ощадбанк 0% · при покупці > 10 000 ₴', 'Рассрочка Ощадбанк 0% · при покупке > 10 000 ₴')}
+                              </span>
+                              <div className="inline-flex rounded-lg border border-sky-200 bg-white p-0.5">
+                                {([12, 36, 60, 120] as const).map((m) => (
+                                  <button
+                                    key={m}
+                                    type="button"
+                                    onClick={() => setCreditTermMonths(m)}
+                                    className={`px-2 py-0.5 rounded text-[10.5px] font-mono font-bold cursor-pointer transition-colors ${
+                                      creditTermMonths === m
+                                        ? 'bg-[#0b66b2] text-white'
+                                        : 'text-[#1c3d5e] hover:text-[#07213e]'
+                                    }`}
+                                  >
+                                    {m} {tr('м', 'м')}
+                                  </button>
+                                ))}
+                              </div>
+                            </div>
+                            <p className="text-[11px] text-[#1c3d5e] leading-snug">
+                              {tr(
+                                `Сонячні панелі оформлюються у держрозстрочку 0% при сумі замовлення від 10 000 ₴ (від ${panelConditional.thresholdMonthlyUah.toLocaleString('uk-UA')} ₴/міс) — наприклад, комплектом від ${panelConditional.minUnitsForThreshold} шт. (${panelConditional.minBatchTotalUah ? formatPlainUah(panelConditional.minBatchTotalUah) : ''} ≈ ${panelConditional.minBatchMonthlyUah ? formatPlainUah(panelConditional.minBatchMonthlyUah) : ''}/міс) або разом з інвертором чи АКБ.`,
+                                `Солнечные панели оформляются в госрассрочку 0% при сумме заказа от 10 000 ₴ (от ${panelConditional.thresholdMonthlyUah.toLocaleString('uk-UA')} ₴/мес) — например, комплектом от ${panelConditional.minUnitsForThreshold} шт. (${panelConditional.minBatchTotalUah ? formatPlainUah(panelConditional.minBatchTotalUah) : ''} ≈ ${panelConditional.minBatchMonthlyUah ? formatPlainUah(panelConditional.minBatchMonthlyUah) : ''}/мес) или вместе с инвертором и АКБ.`,
+                              )}
+                            </p>
+                            <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-sky-200/70">
+                              <span className="text-[10.5px] text-[#1c3d5e]">
+                                {tr('Без застави · дострокове погашення 0%', 'Без залога · досрочное погашение 0%')}
+                              </span>
+                              <a
+                                href="/credit-terms"
+                                onClick={(e) => {
+                                  if (onNavigateCreditTerms && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+                                    e.preventDefault();
+                                    onNavigateCreditTerms();
+                                  }
+                                }}
+                                className="text-[11px] font-extrabold text-[#0b66b2] hover:underline"
+                              >
+                                {tr('Умови розстрочки та попередження →', 'Условия рассрочки и предупреждения →')}
+                              </a>
+                            </div>
+                          </div>
+                        ) : null}
                       </div>
                     );
                   })()

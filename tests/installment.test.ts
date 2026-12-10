@@ -4,6 +4,7 @@ import {
   calculateBusiness579Financing,
   calculateOschadbankInstallment,
   getProductMonthlyAnchor,
+  getSolarPanelConditionalAnchor,
   OSCHAD_MAX_LOAN_UAH,
   OSCHAD_MAX_TERM_MONTHS,
   OSCHAD_MIN_LOAN_UAH,
@@ -119,4 +120,36 @@ test('getProductMonthlyAnchor computes 120-month anchor and handles missing FX r
   assert.equal(noRateAnchor.priceUah, null);
   assert.equal(noRateAnchor.eligibleForInstallment, false);
   assert.equal(noRateAnchor.monthlyUah, null);
+});
+
+test('getSolarPanelConditionalAnchor surfaces 0% installment availability for panels on purchases over 10 000 UAH', () => {
+  // Single 500W panel (~103 USD * 42 = 4326 UAH < 10 000 UAH)
+  const panelConditional = getSolarPanelConditionalAnchor(103, 42, OSCHAD_MAX_TERM_MONTHS);
+  assert.equal(panelConditional.eligibleDirectly, false);
+  assert.equal(panelConditional.conditionalEligible, true);
+  assert.equal(panelConditional.minOrderThresholdUah, OSCHAD_MIN_LOAN_UAH);
+  assert.equal(panelConditional.thresholdMonthlyUah, Math.round(10_000 / 120));
+  assert.equal(panelConditional.minUnitsForThreshold, 3);
+  assert.equal(panelConditional.minBatchTotalUah, 4_326 * 3);
+  assert.equal(panelConditional.minBatchMonthlyUah, Math.round((4_326 * 3) / 120));
+
+  // Panel / pallet priced >= 10 000 UAH qualifies directly
+  const palletConditional = getSolarPanelConditionalAnchor(300, 42, OSCHAD_MAX_TERM_MONTHS);
+  assert.equal(palletConditional.eligibleDirectly, true);
+  assert.equal(palletConditional.conditionalEligible, false);
+  assert.equal(palletConditional.minBatchMonthlyUah, Math.round(12_600 / 120));
+});
+
+test('ProductCard lets priced kits be added to cart and displays solar panel > 10 000 UAH installment terms', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const cardSource = fs.readFileSync(
+    path.join(process.cwd(), 'src', 'components', 'ProductCard.tsx'),
+    'utf-8',
+  );
+
+  assert.match(cardSource, /const canBuyDirect = product\.price > 0;/);
+  assert.doesNotMatch(cardSource, /const canBuyDirect = !product\.isKit && product\.price > 0;/);
+  assert.match(cardSource, /getSolarPanelConditionalAnchor/);
+  assert.match(cardSource, /> 10 000 грн/);
 });
