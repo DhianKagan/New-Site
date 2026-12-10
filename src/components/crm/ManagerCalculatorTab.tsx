@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlignJustify,
   BatteryCharging,
   Calculator,
   Check,
@@ -8,6 +9,8 @@ import {
   EyeOff,
   FilePlus2,
   Hash,
+  LayoutGrid,
+  List,
   Minus,
   Package,
   Plus,
@@ -97,6 +100,8 @@ export function ManagerCalculatorTab({
   const [searchQuery, setSearchQuery] = useState('');
   const [catFilter, setCatFilter] = useState<'all' | ProductCategory>('all');
   const [onlyInStock, setOnlyInStock] = useState(false);
+  const [catalogViewMode, setCatalogViewMode] = useState<'names' | 'compact' | 'grid'>('compact');
+  const [catalogHeightScale, setCatalogHeightScale] = useState<'sm' | 'md' | 'lg'>('md');
   const [skuBatchOpen, setSkuBatchOpen] = useState(false);
   const [skuBatchInput, setSkuBatchInput] = useState('');
   const [skuBatchFeedback, setSkuBatchFeedback] = useState<{
@@ -668,12 +673,16 @@ export function ManagerCalculatorTab({
                         <tr key={product.id} className="hover:bg-slate-50/70">
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-3">
-                              <SmartImage
-                                src={product.img}
-                                alt={product.title}
-                                wrapperClassName="w-11 h-11 rounded-lg border border-slate-200 bg-white shrink-0"
-                                className="w-full h-full object-contain p-1"
-                              />
+                              <div className="w-11 h-11 rounded-lg border border-slate-200 bg-white shrink-0 overflow-hidden p-1 flex items-center justify-center">
+                                <SmartImage
+                                  src={product.img}
+                                  alt={product.title}
+                                  progressive
+                                  placeholderTone={product.cat}
+                                  wrapperClassName="w-full h-full"
+                                  className="w-full h-full object-contain"
+                                />
+                              </div>
                               <div className="min-w-0">
                                 <div className="font-bold text-[#0d1f33]">
                                   {isRu ? product.titleRu ?? localizeCatalogText(product.title) : product.title}
@@ -923,89 +932,306 @@ export function ManagerCalculatorTab({
               </label>
             </div>
 
-            {/* Category Filter Segmented Control */}
-            <div className="flex flex-wrap gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200">
-              {CAT_TABS.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => setCatFilter(tab.id)}
-                  className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
-                    catFilter === tab.id
-                      ? 'bg-white text-[#0d1f33] shadow-2xs'
-                      : 'text-slate-600 hover:text-[#0d1f33]'
-                  }`}
+            {/* Category Filter + View Scale Controls */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-1 p-1 bg-slate-100 rounded-xl border border-slate-200">
+                {CAT_TABS.map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setCatFilter(tab.id)}
+                    className={`px-3 py-1.5 text-xs font-bold rounded-lg transition-colors cursor-pointer whitespace-nowrap ${
+                      catFilter === tab.id
+                        ? 'bg-white text-[#0d1f33] shadow-2xs'
+                        : 'text-slate-600 hover:text-[#0d1f33]'
+                    }`}
+                  >
+                    {tr(tab.uk, tab.ru)}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                {/* Layout mode: Names only / Compact List / Tile Grid */}
+                <div
+                  role="group"
+                  aria-label={tr('Режим відображення товарів', 'Режим отображения товаров')}
+                  className="inline-flex items-center gap-0.5 p-1 bg-slate-100 rounded-xl border border-slate-200"
                 >
-                  {tr(tab.uk, tab.ru)}
-                </button>
-              ))}
+                  <button
+                    type="button"
+                    onClick={() => setCatalogViewMode('names')}
+                    title={tr('Тільки назви та артикули (без фото)', 'Только названия и артикулы (без фото)')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      catalogViewMode === 'names'
+                        ? 'bg-white text-[#0d1f33] shadow-2xs'
+                        : 'text-slate-600 hover:text-[#0d1f33]'
+                    }`}
+                  >
+                    <AlignJustify className="w-3.5 h-3.5" />
+                    <span>{tr('Назви', 'Названия')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCatalogViewMode('compact')}
+                    title={tr('Компактний список із мініатюрами', 'Компактный список с миниатюрами')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      catalogViewMode === 'compact'
+                        ? 'bg-white text-[#0d1f33] shadow-2xs'
+                        : 'text-slate-600 hover:text-[#0d1f33]'
+                    }`}
+                  >
+                    <List className="w-3.5 h-3.5" />
+                    <span>{tr('Список', 'Список')}</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCatalogViewMode('grid')}
+                    title={tr('Плитка карток', 'Плитка карточек')}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      catalogViewMode === 'grid'
+                        ? 'bg-white text-[#0d1f33] shadow-2xs'
+                        : 'text-slate-600 hover:text-[#0d1f33]'
+                    }`}
+                  >
+                    <LayoutGrid className="w-3.5 h-3.5" />
+                    <span>{tr('Плитка', 'Плитка')}</span>
+                  </button>
+                </div>
+
+                {/* Height scale: S / M / L */}
+                <div
+                  role="group"
+                  aria-label={tr('Масштаб висоти списку', 'Масштаб высоты списка')}
+                  className="inline-flex items-center gap-0.5 p-1 bg-slate-100 rounded-xl border border-slate-200"
+                >
+                  {(
+                    [
+                      { id: 'sm', labelUk: 'Вузько', labelRu: 'Узко' },
+                      { id: 'md', labelUk: 'Норма', labelRu: 'Норма' },
+                      { id: 'lg', labelUk: 'Широко', labelRu: 'Широко' },
+                    ] as const
+                  ).map((sz) => (
+                    <button
+                      key={sz.id}
+                      type="button"
+                      onClick={() => setCatalogHeightScale(sz.id)}
+                      className={`px-2 py-1.5 rounded-lg text-[11px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                        catalogHeightScale === sz.id
+                          ? 'bg-white text-[#0d1f33] shadow-2xs'
+                          : 'text-slate-600 hover:text-[#0d1f33]'
+                      }`}
+                    >
+                      {tr(sz.labelUk, sz.labelRu)}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </div>
 
-            {/* Search Results List */}
-            <div className="max-h-64 overflow-y-auto border border-slate-200 rounded-xl divide-y divide-slate-100 bg-white">
+            {/* Search Results List / Grid */}
+            <div
+              className={`overflow-y-auto border border-slate-200 rounded-xl bg-white ${
+                catalogHeightScale === 'sm'
+                  ? 'max-h-48'
+                  : catalogHeightScale === 'lg'
+                    ? 'max-h-[520px]'
+                    : 'max-h-72'
+              }`}
+            >
               {catalogMatches.length === 0 ? (
                 <div className="p-6 text-center text-sm text-slate-500">
                   {tr('Товарів за цим запитом не знайдено. Спробуйте інший артикул або скиньте фільтр.', 'Товаров по этому запросу не найдено. Попробуйте другой артикул или сбросьте фильтр.')}
                 </div>
-              ) : (
-                catalogMatches.map((product) => {
-                  const inQuote = items.find((i) => i.product.id === product.id);
-                  const priceUah = Math.round(product.price * quoteResult.safeRate);
-                  return (
-                    <div
-                      key={product.id}
-                      className="px-3.5 py-2.5 flex items-center justify-between gap-3 hover:bg-sky-50/55 transition-colors"
-                    >
-                      <div className="flex items-center gap-3 min-w-0 flex-1">
-                        <SmartImage
-                          src={product.img}
-                          alt={product.title}
-                          wrapperClassName="w-10 h-10 rounded-lg border border-slate-200 bg-white shrink-0"
-                          className="w-full h-full object-contain p-1"
-                        />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-sm font-bold text-[#0d1f33] truncate">
-                            {isRu ? product.titleRu ?? localizeCatalogText(product.title) : product.title}
+              ) : catalogViewMode === 'grid' ? (
+                <div className="p-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                  {catalogMatches.map((product) => {
+                    const inQuote = items.find((i) => i.product.id === product.id);
+                    const priceUah = Math.round(product.price * quoteResult.safeRate);
+                    const displayTitle = isRu
+                      ? product.titleRu ?? localizeCatalogText(product.title)
+                      : product.title;
+                    return (
+                      <div
+                        key={product.id}
+                        className="rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-white hover:border-[#1769aa]/50 p-2.5 flex flex-col justify-between gap-2 transition-colors min-w-0"
+                      >
+                        <div className="space-y-2 min-w-0">
+                          <div className="w-full h-24 rounded-lg border border-slate-200 bg-white overflow-hidden p-1.5 flex items-center justify-center">
+                            <SmartImage
+                              src={product.img}
+                              alt={displayTitle}
+                              progressive
+                              placeholderTone={product.cat}
+                              wrapperClassName="w-full h-full"
+                              className="w-full h-full object-contain"
+                            />
                           </div>
-                          <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-1.5">
-                            <span className="font-mono font-bold text-[#1769aa]">SKU {product.sku}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>{product.brand}</span>
-                            <span aria-hidden="true">·</span>
-                            <span className={product.inStock ? 'text-[#169374] font-semibold' : 'text-amber-700'}>
-                              {product.inStock ? tr('в наявності', 'в наличии') : tr('під замовлення', 'под заказ')}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="flex items-center gap-3 shrink-0">
-                        <div className="text-right">
-                          <div className="font-mono text-sm font-extrabold text-[#0d1f33] tabular-nums">
-                            {product.price > 0 ? `${priceUah.toLocaleString('uk-UA')} ₴` : tr('Запит', 'Запрос')}
-                          </div>
-                          {product.price > 0 && (
-                            <div className="font-mono text-[11px] text-slate-500 tabular-nums">
-                              ${product.price.toLocaleString('uk-UA')}
+                          <div className="min-w-0">
+                            <div className="text-xs font-bold text-[#0d1f33] line-clamp-2 leading-snug" title={displayTitle}>
+                              {displayTitle}
                             </div>
-                          )}
+                            <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-x-1.5">
+                              <span className="font-mono font-bold text-[#1769aa]">SKU {product.sku}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className={product.inStock ? 'text-[#169374] font-semibold' : 'text-amber-700'}>
+                                {product.inStock ? tr('в наявності', 'в наличии') : tr('під замовл.', 'под заказ')}
+                              </span>
+                            </div>
+                          </div>
                         </div>
-                        <button
-                          type="button"
-                          onClick={() => addProductToQuote(product, 1)}
-                          className={`inline-flex items-center gap-1 h-9 px-3 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
-                            inQuote
-                              ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
-                              : 'bg-[#1769aa] hover:bg-[#12568c] text-white'
-                          }`}
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          {inQuote ? `${tr('У кошторисі', 'В смете')} (${inQuote.qty})` : tr('Додати', 'Добавить')}
-                        </button>
+
+                        <div className="pt-2 border-t border-slate-200/80 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-mono text-xs sm:text-sm font-extrabold text-[#0d1f33] tabular-nums">
+                              {product.price > 0 ? `${priceUah.toLocaleString('uk-UA')} ₴` : tr('Запит', 'Запрос')}
+                            </div>
+                            {product.price > 0 && (
+                              <div className="font-mono text-[10px] text-slate-500 tabular-nums">
+                                ${product.price.toLocaleString('uk-UA')}
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => addProductToQuote(product, 1)}
+                            className={`inline-flex items-center gap-1 h-8 px-2.5 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap shrink-0 ${
+                              inQuote
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                : 'bg-[#1769aa] hover:bg-[#12568c] text-white'
+                            }`}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            {inQuote ? `(${inQuote.qty})` : tr('Додати', 'Добавить')}
+                          </button>
+                        </div>
                       </div>
-                    </div>
-                  );
-                })
+                    );
+                  })}
+                </div>
+              ) : catalogViewMode === 'names' ? (
+                <div className="divide-y divide-slate-100">
+                  {catalogMatches.map((product) => {
+                    const inQuote = items.find((i) => i.product.id === product.id);
+                    const priceUah = Math.round(product.price * quoteResult.safeRate);
+                    const displayTitle = isRu
+                      ? product.titleRu ?? localizeCatalogText(product.title)
+                      : product.title;
+                    return (
+                      <div
+                        key={product.id}
+                        className="px-3 py-1.5 flex items-center justify-between gap-2.5 hover:bg-sky-50/55 transition-colors"
+                      >
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
+                          <span className="font-mono text-[11px] font-bold text-[#1769aa] shrink-0 w-16 truncate">
+                            {product.sku}
+                          </span>
+                          <span
+                            className="text-xs sm:text-sm font-semibold text-[#0d1f33] truncate flex-1"
+                            title={displayTitle}
+                          >
+                            {displayTitle}
+                          </span>
+                          <span
+                            className={`hidden sm:inline text-[11px] shrink-0 ${
+                              product.inStock ? 'text-[#169374] font-semibold' : 'text-amber-700'
+                            }`}
+                          >
+                            {product.inStock ? tr('є', 'есть') : tr('замовл.', 'заказ')}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <span className="font-mono text-xs sm:text-sm font-extrabold text-[#0d1f33] tabular-nums">
+                            {product.price > 0
+                              ? `${priceUah.toLocaleString('uk-UA')} ₴ ($${product.price.toLocaleString('uk-UA')})`
+                              : tr('Запит', 'Запрос')}
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => addProductToQuote(product, 1)}
+                            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                              inQuote
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                : 'bg-[#1769aa] hover:bg-[#12568c] text-white'
+                            }`}
+                          >
+                            <Plus className="w-3 h-3" />
+                            {inQuote ? `${inQuote.qty}` : tr('Додати', 'Добавить')}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="divide-y divide-slate-100">
+                  {catalogMatches.map((product) => {
+                    const inQuote = items.find((i) => i.product.id === product.id);
+                    const priceUah = Math.round(product.price * quoteResult.safeRate);
+                    const displayTitle = isRu
+                      ? product.titleRu ?? localizeCatalogText(product.title)
+                      : product.title;
+                    return (
+                      <div
+                        key={product.id}
+                        className="px-3 py-2 flex items-center justify-between gap-3 hover:bg-sky-50/55 transition-colors"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          <div className="w-10 h-10 rounded-lg border border-slate-200 bg-white shrink-0 overflow-hidden p-1 flex items-center justify-center">
+                            <SmartImage
+                              src={product.img}
+                              alt={displayTitle}
+                              progressive
+                              placeholderTone={product.cat}
+                              wrapperClassName="w-full h-full"
+                              className="w-full h-full object-contain"
+                            />
+                          </div>
+                          <div className="min-w-0 flex-1">
+                            <div className="text-xs sm:text-sm font-bold text-[#0d1f33] truncate" title={displayTitle}>
+                              {displayTitle}
+                            </div>
+                            <div className="text-[11px] sm:text-xs text-slate-500 flex flex-wrap items-center gap-x-1.5">
+                              <span className="font-mono font-bold text-[#1769aa]">SKU {product.sku}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>{product.brand}</span>
+                              <span aria-hidden="true">·</span>
+                              <span className={product.inStock ? 'text-[#169374] font-semibold' : 'text-amber-700'}>
+                                {product.inStock ? tr('в наявності', 'в наличии') : tr('під замовлення', 'под заказ')}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <div className="text-right">
+                            <div className="font-mono text-xs sm:text-sm font-extrabold text-[#0d1f33] tabular-nums">
+                              {product.price > 0 ? `${priceUah.toLocaleString('uk-UA')} ₴` : tr('Запит', 'Запрос')}
+                            </div>
+                            {product.price > 0 && (
+                              <div className="font-mono text-[11px] text-slate-500 tabular-nums">
+                                ${product.price.toLocaleString('uk-UA')}
+                              </div>
+                            )}
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => addProductToQuote(product, 1)}
+                            className={`inline-flex items-center gap-1 h-8 px-3 rounded-lg text-xs font-bold cursor-pointer transition-colors whitespace-nowrap ${
+                              inQuote
+                                ? 'bg-emerald-600 hover:bg-emerald-700 text-white'
+                                : 'bg-[#1769aa] hover:bg-[#12568c] text-white'
+                            }`}
+                          >
+                            <Plus className="w-3.5 h-3.5" />
+                            {inQuote ? `${tr('У кошторисі', 'В смете')} (${inQuote.qty})` : tr('Додати', 'Добавить')}
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
               )}
             </div>
           </div>
