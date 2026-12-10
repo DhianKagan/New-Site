@@ -28,7 +28,6 @@ import {
   formatPlainUah,
   getProductMonthlyAnchor,
   OSCHAD_MAX_TERM_MONTHS,
-  OSCHAD_TERM_PRESETS,
 } from '../../lib/installment.ts';
 import {
   ENGINEER_INVERTER_SINGLE_PHASE_LIMIT_W,
@@ -36,6 +35,7 @@ import {
   INVERTER_IDLE_WH_PER_HOUR,
 } from '../../lib/engineerLoads.ts';
 import { SmartImage } from '../SmartImage.tsx';
+import { SliderNumberField } from '../SliderNumberField.tsx';
 import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { Card } from '../ui/card.tsx';
@@ -219,9 +219,9 @@ export function SolarConstructorTab({
     );
   }
 
-  function updateLoadQty(id: string, delta: number) {
+  function updateLoadQty(id: string, nextQty: number) {
     setLoads((prev) =>
-      prev.map((item) => (item.id === id ? { ...item, qty: Math.max(0, Math.min(20, item.qty + delta)) } : item)),
+      prev.map((item) => (item.id === id ? { ...item, qty: Math.max(0, Math.min(20, Math.round(nextQty))) } : item)),
     );
   }
 
@@ -386,141 +386,113 @@ export function SolarConstructorTab({
             </div>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {(Object.keys(PRESET_CONFIGS) as ObjectPresetId[]).map((id) => {
-              const active = preset === id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => applyPreset(id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors cursor-pointer ${
-                    active
-                      ? 'bg-[#0d1f33] text-white'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
+          <div className="w-full sm:w-56">
+            <label htmlFor="constructor-scenario-select" className="block text-[11px] font-bold text-[#0d1f33] mb-1">
+              {tr('Тип об’єкта', 'Тип объекта')}
+            </label>
+            <select
+              id="constructor-scenario-select"
+              value={preset}
+              onChange={(e) => applyPreset(e.target.value as ObjectPresetId)}
+              className="w-full px-3 py-2 rounded-lg border border-slate-300 bg-white text-xs font-bold text-[#0d1f33] focus:outline-none focus:border-[#1769aa]"
+            >
+              {(Object.keys(PRESET_CONFIGS) as ObjectPresetId[]).map((id) => (
+                <option key={id} value={id}>
                   {tr(PRESET_CONFIGS[id].uk, PRESET_CONFIGS[id].ru)}
-                </button>
-              );
-            })}
+                </option>
+              ))}
+            </select>
           </div>
         </div>
 
         {/* Sliders & Network Controls */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-2 border-t border-slate-100">
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-[#0d1f33]">
-              <span>{tr('Автономність без світла', 'Автономность без света')}</span>
-              <span className="font-mono text-[#1769aa]">{autonomyHours} {tr('год', 'ч')}</span>
-            </div>
-            <input
-              type="range"
-              min={2}
-              max={24}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 pt-3 border-t border-slate-100">
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <SliderNumberField
+              id="constructor-autonomy-hours"
+              label={tr('Автономність без світла', 'Автономность без света')}
+              unit={tr('год', 'ч')}
+              min={1}
+              max={48}
+              sliderMin={2}
+              sliderMax={24}
               step={1}
               value={autonomyHours}
-              onChange={(e) => setAutonomyHours(Number(e.target.value))}
-              className="w-full accent-[#1769aa] cursor-pointer"
+              onChange={setAutonomyHours}
+              minLabel={`2 ${tr('год', 'ч')}`}
+              midLabel={`12 ${tr('год', 'ч')}`}
+              maxLabel={`24 ${tr('год', 'ч')}`}
             />
-            <div className="flex justify-between text-[10px] text-slate-400">
-              <span>2 {tr('год', 'ч')}</span>
-              <span>12 {tr('год', 'ч')}</span>
-              <span>24 {tr('год', 'ч')}</span>
-            </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-[#0d1f33]">
-              <span>{tr('Сонячне поле', 'Солнечное поле')}</span>
-              <span className="font-mono text-amber-600">{solarKw} кВт</span>
-            </div>
-            <input
-              type="range"
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <SliderNumberField
+              id="constructor-solar-kw"
+              label={tr('Сонячне поле', 'Солнечное поле')}
+              unit="кВт"
               min={0}
-              max={60}
+              max={100}
+              sliderMin={0}
+              sliderMax={60}
               step={1}
               value={solarKw}
-              onChange={(e) => setSolarKw(Number(e.target.value))}
-              className="w-full accent-[#f59e0b] cursor-pointer"
+              onChange={setSolarKw}
+              minLabel="0 кВт"
+              midLabel="30 кВт"
+              maxLabel="60 кВт"
             />
-            <div className="flex justify-between text-[10px] text-slate-400">
-              <span>0 ({tr('без панелей', 'без панелей')})</span>
-              <span>30 кВт</span>
-              <span>60 кВт</span>
-            </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-[#0d1f33]">
-              <span>{tr('Одночасність приладів', 'Одновременность приборов')}</span>
-              <span className="font-mono text-[#169374]">{Math.round(simultaneity * 100)}%</span>
-            </div>
-            <input
-              type="range"
-              min={0.35}
-              max={1}
-              step={0.05}
-              value={simultaneity}
-              onChange={(e) => setSimultaneity(Number(e.target.value))}
-              className="w-full accent-[#169374] cursor-pointer"
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80">
+            <SliderNumberField
+              id="constructor-simultaneity"
+              label={tr('Одночасність приладів', 'Одновременность приборов')}
+              unit="%"
+              min={35}
+              max={100}
+              step={5}
+              value={Math.round(simultaneity * 100)}
+              onChange={(pct) => setSimultaneity(Math.round((pct / 100) * 100) / 100)}
+              minLabel="35%"
+              midLabel="65%"
+              maxLabel="100%"
             />
-            <div className="flex justify-between text-[10px] text-slate-400">
-              <span>35% ({tr('ощадно', 'экономно')})</span>
-              <span>65%</span>
-              <span>100% ({tr('усе разом', 'всё сразу')})</span>
-            </div>
           </div>
 
-          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2">
-            <div className="flex items-center justify-between text-xs font-bold text-[#0d1f33]">
-              <span>{tr('Мережа і сезон', 'Сеть и сезон')}</span>
-              <div className="inline-flex rounded-md border border-slate-300 bg-white overflow-hidden">
-                {([1, 3] as const).map((ph) => (
-                  <button
-                    key={ph}
-                    type="button"
-                    onClick={() => setPhases(ph)}
-                    className={`px-2 py-0.5 text-[10px] font-extrabold cursor-pointer ${
-                      phases === ph ? 'bg-[#0d1f33] text-white' : 'text-slate-600'
-                    }`}
-                  >
-                    {ph}Ф
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-1">
-              {(
-                [
-                  ['summer', tr('Літо', 'Лето')],
-                  ['spring_autumn', tr('Весна/Осінь', 'Весна/Осень')],
-                  ['winter', tr('Зима', 'Зима')],
-                ] as const
-              ).map(([s, label]) => (
-                <button
-                  key={s}
-                  type="button"
-                  onClick={() => setSeason(s)}
-                  className={`px-1.5 py-1 rounded text-[10px] font-bold truncate cursor-pointer ${
-                    season === s ? 'bg-[#1769aa] text-white' : 'bg-white border border-slate-200 text-slate-600'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center justify-between text-[10px] text-slate-500">
-              <span>{tr('Тариф:', 'Тариф:')}</span>
-              <input
-                type="number"
-                step="0.1"
-                min="1"
-                max="20"
-                value={tariffUah}
-                onChange={(e) => setTariffUah(Math.max(1, Number(e.target.value) || 4.32))}
-                className="w-16 text-right font-mono font-bold text-[#0d1f33] bg-white border border-slate-200 rounded px-1.5 py-0.5"
-              />
+          <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200/80 space-y-2.5">
+            <SliderNumberField
+              id="constructor-tariff-uah"
+              label={tr('Тариф (₴/кВт·год)', 'Тариф (₴/кВт·ч)')}
+              unit="₴"
+              min={1}
+              max={30}
+              sliderMin={1.5}
+              sliderMax={15}
+              step={0.1}
+              value={tariffUah}
+              onChange={setTariffUah}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+              <label className="inline-flex items-center gap-1.5 text-[11px] font-bold text-[#0d1f33] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={phases === 3}
+                  onChange={(e) => setPhases(e.target.checked ? 3 : 1)}
+                  className="w-3.5 h-3.5 rounded accent-[#1769aa] cursor-pointer"
+                />
+                <span>{tr('3Ф · 380В', '3Ф · 380В')}</span>
+              </label>
+              <select
+                id="constructor-season-select"
+                aria-label={tr('Сезон генерації', 'Сезон генерации')}
+                value={season}
+                onChange={(e) => setSeason(e.target.value as SeasonMode)}
+                className="px-2 py-1 rounded border border-slate-300 bg-white text-[11px] font-bold text-[#0d1f33] focus:outline-none focus:border-[#1769aa]"
+              >
+                <option value="summer">{tr('Літо', 'Лето')}</option>
+                <option value="spring_autumn">{tr('Весна/Осінь', 'Весна/Осень')}</option>
+                <option value="winter">{tr('Зима', 'Зима')}</option>
+              </select>
             </div>
           </div>
         </div>
@@ -593,24 +565,27 @@ export function SolarConstructorTab({
                       </label>
                     )}
 
-                    <div className="inline-flex items-center rounded-lg border border-slate-300 bg-white overflow-hidden">
-                      <button
-                        type="button"
-                        onClick={() => updateLoadQty(item.id, -1)}
-                        className="px-2 py-1 text-xs font-bold text-slate-600 hover:bg-slate-100 cursor-pointer"
-                      >
-                        −
-                      </button>
-                      <span className="px-2 text-xs font-mono font-extrabold text-[#0d1f33] min-w-[24px] text-center">
-                        {item.qty}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => updateLoadQty(item.id, 1)}
-                        className="px-2 py-1 text-xs font-bold text-[#1769aa] hover:bg-sky-50 cursor-pointer"
-                      >
-                        +
-                      </button>
+                    <div className="flex items-center gap-1.5">
+                      <input
+                        type="range"
+                        min={0}
+                        max={20}
+                        step={1}
+                        value={item.qty}
+                        aria-label={tr(item.nameUk, item.nameRu)}
+                        onChange={(e) => updateLoadQty(item.id, Number(e.target.value))}
+                        className="w-16 accent-[#1769aa] cursor-pointer"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        max={20}
+                        step={1}
+                        value={item.qty}
+                        aria-label={`${tr('Кількість', 'Количество')}: ${tr(item.nameUk, item.nameRu)}`}
+                        onChange={(e) => updateLoadQty(item.id, Number(e.target.value) || 0)}
+                        className="w-12 text-center font-mono text-xs font-extrabold text-[#0d1f33] border border-slate-300 rounded px-1 py-0.5 bg-white"
+                      />
                     </div>
 
                     {isCustom && (
@@ -795,32 +770,27 @@ export function SolarConstructorTab({
             {/* Oschadbank 0% (Home) vs Business 5-7-9% Credit Calculator inside Constructor */}
             {!isBusinessPreset && creditPlan.eligible && (
               <div className="rounded-xl bg-white/10 border border-amber-300/35 p-3.5 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[10.5px] font-bold uppercase tracking-wide text-[#fbbf24]">
-                      {tr('Держрозстрочка Ощадбанк 0% (1-й рік)', 'Госрассрочка Ощадбанк 0% (1-й год)')}
-                    </div>
-                    <div className="font-mono text-lg font-extrabold text-white tabular-nums">
-                      {tr('Від', 'От')} {formatPlainUah(creditPlan.year1MonthlyUah)}/{tr('міс', 'мес')}
-                    </div>
+                <div>
+                  <div className="text-[10.5px] font-bold uppercase tracking-wide text-[#fbbf24]">
+                    {tr('Держрозстрочка Ощадбанк 0% (1-й рік)', 'Госрассрочка Ощадбанк 0% (1-й год)')}
                   </div>
-                  <div className="flex flex-wrap gap-1">
-                    {OSCHAD_TERM_PRESETS.map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setCreditTermMonths(m)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer transition-colors ${
-                          creditTermMonths === m
-                            ? 'bg-[#f59e0b] text-[#0d1f33]'
-                            : 'bg-white/10 text-sky-100 hover:bg-white/20'
-                        }`}
-                      >
-                        {m} {tr('м', 'м')}
-                      </button>
-                    ))}
+                  <div className="font-mono text-lg font-extrabold text-white tabular-nums">
+                    {tr('Від', 'От')} {formatPlainUah(creditPlan.year1MonthlyUah)}/{tr('міс', 'мес')}
                   </div>
                 </div>
+                <SliderNumberField
+                  id="constructor-credit-term"
+                  label={tr('Строк розстрочки 0%', 'Срок рассрочки 0%')}
+                  unit={tr('міс', 'мес')}
+                  min={12}
+                  max={120}
+                  step={6}
+                  value={creditTermMonths}
+                  onChange={setCreditTermMonths}
+                  variant="dark"
+                  minLabel={`12 ${tr('міс', 'мес')}`}
+                  maxLabel={`120 ${tr('міс', 'мес')}`}
+                />
                 <div className="text-[10.5px] text-sky-100/90 flex flex-wrap gap-x-4 gap-y-1 font-mono">
                   <span>{tr('Тіло кредиту:', 'Тело кредита:')} {formatPlainUah(creditPlan.creditPrincipalUah)}</span>
                   <span>{tr('Комісія 1.5%:', 'Комиссия 1.5%:')} {formatPlainUah(creditPlan.oneTimeCommissionUah)}</span>
@@ -835,32 +805,27 @@ export function SolarConstructorTab({
 
             {isBusinessPreset && businessPlan.eligible && (
               <div className="rounded-xl bg-white/10 border border-amber-300/35 p-3.5 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div>
-                    <div className="text-[10.5px] font-bold uppercase tracking-wide text-[#fbbf24]">
-                      {tr('Бізнес-кредит «5–7–9%» (без ліміту 480к)', 'Бизнес-кредит «5–7–9%» (без лимита 480к)')}
-                    </div>
-                    <div className="font-mono text-lg font-extrabold text-white tabular-nums">
-                      ~{formatPlainUah(businessPlan.monthlyPaymentUah)}/{tr('міс', 'мес')}
-                    </div>
+                <div>
+                  <div className="text-[10.5px] font-bold uppercase tracking-wide text-[#fbbf24]">
+                    {tr('Бізнес-кредит «5–7–9%» (без ліміту 480к)', 'Бизнес-кредит «5–7–9%» (без лимита 480к)')}
                   </div>
-                  <div className="flex flex-wrap gap-1">
-                    {([12, 24, 36, 60] as const).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setCreditTermMonths(m)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer transition-colors ${
-                          Math.min(60, creditTermMonths) === m
-                            ? 'bg-[#f59e0b] text-[#0d1f33]'
-                            : 'bg-white/10 text-sky-100 hover:bg-white/20'
-                        }`}
-                      >
-                        {m} {tr('м', 'м')}
-                      </button>
-                    ))}
+                  <div className="font-mono text-lg font-extrabold text-white tabular-nums">
+                    ~{formatPlainUah(businessPlan.monthlyPaymentUah)}/{tr('міс', 'мес')}
                   </div>
                 </div>
+                <SliderNumberField
+                  id="constructor-business-term"
+                  label={tr('Строк фінансування бізнесу', 'Срок финансирования бизнеса')}
+                  unit={tr('міс', 'мес')}
+                  min={12}
+                  max={60}
+                  step={6}
+                  value={Math.min(60, creditTermMonths)}
+                  onChange={setCreditTermMonths}
+                  variant="dark"
+                  minLabel={`12 ${tr('міс', 'мес')}`}
+                  maxLabel={`60 ${tr('міс', 'мес')}`}
+                />
                 <div className="text-[10.5px] text-sky-100/90 flex flex-wrap gap-x-4 gap-y-1 font-mono">
                   <span>{tr('Тіло кредиту:', 'Тело кредита:')} {formatPlainUah(businessPlan.creditPrincipalUah)}</span>
                   <span>{tr('Ставка:', 'Ставка:')} ~7% / рік</span>
@@ -890,13 +855,6 @@ export function SolarConstructorTab({
                   <span className="font-mono text-[11px] font-bold text-[#169374]">
                     ≈ {formatUahFromUsd(matchedEquipment.estimatedEquipmentUsd, usdUahRate)}
                   </span>
-                  <div className="text-[10px] font-mono text-slate-500 mt-0.5">
-                    {rateMeta?.source === 'nbu' && rateMeta.nbuRate
-                      ? `${tr('Курс НБУ:', 'Курс НБУ:')} ${rateMeta.nbuRate.toFixed(2)} ₴/$`
-                      : rateMeta?.source === 'company' && usdUahRate
-                        ? `${tr('Курс компанії:', 'Курс компании:')} ${usdUahRate.toFixed(2)} ₴/$`
-                        : `${tr('Резервний курс:', 'Резервный курс:')} ${effectiveRate.toFixed(2)} ₴/$`}
-                  </div>
                 </div>
               )}
             </div>

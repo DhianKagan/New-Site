@@ -1,19 +1,24 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
+  ArrowRight,
   BatteryCharging,
+  Box,
   Calculator,
+  Check,
+  CheckCircle2,
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Check,
-  CheckCircle2,
-  ArrowRight,
+  Cpu,
   Info,
+  Maximize2,
   PhoneCall,
   Send,
   ShieldCheck,
+  Sun,
   Truck,
+  X,
   Zap,
 } from 'lucide-react';
 import type { Deal, Product, ProductCategory, ProjectCase } from '../types.ts';
@@ -21,32 +26,32 @@ import { BRAND_PARTNERS, COMPANY_INFO } from '../data/siteContent.ts';
 import { PerformanceProfiler } from './PerformanceProfiler.tsx';
 import { ProductCardSkeleton } from './CatalogSkeletons.tsx';
 import { ProductCard } from './ProductCard.tsx';
-import { BatterySizingCalculator } from './BatterySizingCalculator.tsx';
+import { ExpandableDetailModal, type ExpandableDetailItem } from './ExpandableDetailModal.tsx';
+import { SliderNumberField } from './SliderNumberField.tsx';
 import { SmartImage } from './SmartImage.tsx';
 import { HowItWorks } from './HowItWorks.tsx';
 import { OurTeamSection } from './OurTeamSection.tsx';
 import { FaqSection } from './FaqSection.tsx';
 import { VideoBackground } from './VideoBackground.tsx';
 import { getAttributionSummary, resolveAnalyticsMoney, track, trackEvent, type Property, type Scenario } from '../lib/analytics.ts';
-import { formatUahFromUsd, type ExchangeRateDisplayMeta } from '../lib/currency.ts';
+import { type ExchangeRateDisplayMeta } from '../lib/currency.ts';
 import {
   calculateBusiness579Financing,
   calculateOschadbankInstallment,
   formatPlainUah,
   getProductMonthlyAnchor,
   OSCHAD_MAX_TERM_MONTHS,
-  OSCHAD_STATE_COMPENSATION_PRESETS,
-  OSCHAD_TERM_PRESETS,
 } from '../lib/installment.ts';
 import {
-  calculateSolarPayback,
+  calculateUnifiedSystemEstimate,
   DEFAULT_BUSINESS_TARIFF_UAH,
   DEFAULT_RESIDENTIAL_TARIFF_UAH,
   ODESA_ANNUAL_YIELD_PER_KW,
-  type PaybackSystemMode,
 } from '../lib/calculators.ts';
 import { getActiveLocale, tr } from '../lib/i18n.ts';
 import { formatUaPhone, isValidUaPhone } from '../lib/leadForm.ts';
+import type { System3DConfig } from '../lib/system3dSimulation.ts';
+import { System3DVisualizerModal } from './System3DVisualizerModal.tsx';
 
 interface HomeViewProps {
   products: Product[];
@@ -79,7 +84,6 @@ interface HomeViewProps {
 }
 
 type ShowcaseTab = 'backup-kits' | 'solar-kits' | 'hardware';
-type HomeCalculatorMode = 'solar' | 'battery';
 
 const HOME_VIDEO_SEGMENTS = {
   hero: { start: 0, end: 6, tint: 'sky' },
@@ -120,11 +124,12 @@ export function HomeView({
   onLeadCreated,
   onOpenCrm,
   usdUahRate,
-  rateMeta,
+  rateMeta: _rateMeta,
 }: HomeViewProps) {
   const isRussian = getActiveLocale() === 'ru';
   const [showcaseTab, setShowcaseTab] = useState<ShowcaseTab>('backup-kits');
   const [showBankDetails, setShowBankDetails] = useState(false);
+  const [expandedDetail, setExpandedDetail] = useState<ExpandableDetailItem | null>(null);
   const [heroIdx, setHeroIdx] = useState(0);
   const [heroPaused, setHeroPaused] = useState(false);
   const [caseSeg, setCaseSeg] = useState<'all' | 'b2b' | 'b2c'>('all');
@@ -140,32 +145,67 @@ export function HomeView({
     return () => window.clearInterval(timer);
   }, [heroPaused, projects.length]);
 
-  // Unified Home Calculator state
-  const [calculatorMode, setCalculatorMode] = useState<HomeCalculatorMode>(() =>
-    typeof window !== 'undefined' && window.location.hash === '#battery-sizing-calculator' ? 'battery' : 'solar',
+  // Unified Single-Tab 3-Block Calculator state
+  const [calcModalOpen, setCalcModalOpen] = useState(false);
+  const [show3DModal, setShow3DModal] = useState(false);
+  const [includeInverter, setIncludeInverter] = useState(true);
+  const [includeBattery, setIncludeBattery] = useState(true);
+  const [includePanels, setIncludePanels] = useState(() =>
+    typeof window !== 'undefined' && window.location.hash === '#battery-sizing-calculator' ? false : true,
   );
-  const [batteryCriticalSharePct, setBatteryCriticalSharePct] = useState<65 | 100>(100);
+  const [blockGuardNotice, setBlockGuardNotice] = useState(false);
+  const [outageHours, setOutageHours] = useState(8);
+  const [criticalSharePct, setCriticalSharePct] = useState<number>(100);
   const [monthlyKwh, setMonthlyKwh] = useState(600);
-  const [monthlyKwhInput, setMonthlyKwhInput] = useState('600');
   const [calcTariffType, setCalcTariffType] = useState<'home' | 'business'>('home');
-  const [calcSystemMode, setCalcSystemMode] = useState<PaybackSystemMode>('hybrid');
   const [tariffUah, setTariffUah] = useState(DEFAULT_RESIDENTIAL_TARIFF_UAH);
-  const [tariffInput, setTariffInput] = useState(String(DEFAULT_RESIDENTIAL_TARIFF_UAH));
   const [creditTermMonths, setCreditTermMonths] = useState<number>(OSCHAD_MAX_TERM_MONTHS);
   const [stateCompensationPct, setStateCompensationPct] = useState<number>(0);
 
   useEffect(() => {
-    const syncCalcModeFromHash = () => {
+    const syncCalcFromHash = () => {
       if (window.location.hash === '#battery-sizing-calculator') {
-        setCalculatorMode('battery');
+        setIncludeInverter(true);
+        setIncludeBattery(true);
+        setIncludePanels(false);
         document.getElementById('payback-calculator')?.scrollIntoView({ behavior: 'smooth' });
-      } else if (window.location.hash === '#payback-calculator') {
-        setCalculatorMode('solar');
       }
     };
-    window.addEventListener('hashchange', syncCalcModeFromHash);
-    return () => window.removeEventListener('hashchange', syncCalcModeFromHash);
+    window.addEventListener('hashchange', syncCalcFromHash);
+    return () => window.removeEventListener('hashchange', syncCalcFromHash);
   }, []);
+
+  useEffect(() => {
+    if (!calcModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setCalcModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [calcModalOpen]);
+
+  function toggleComponentBlock(block: 'inverter' | 'battery' | 'panels') {
+    const activeCount = [includeInverter, includeBattery, includePanels].filter(Boolean).length;
+    const isCurrentlyOn =
+      block === 'inverter' ? includeInverter : block === 'battery' ? includeBattery : includePanels;
+
+    if (isCurrentlyOn && activeCount <= 1) {
+      setBlockGuardNotice(true);
+      window.setTimeout(() => setBlockGuardNotice(false), 2800);
+      return;
+    }
+
+    setBlockGuardNotice(false);
+    if (block === 'inverter') setIncludeInverter((v) => !v);
+    if (block === 'battery') setIncludeBattery((v) => !v);
+    if (block === 'panels') setIncludePanels((v) => !v);
+    if (!calcTrackedRef.current) {
+      calcTrackedRef.current = true;
+      trackEvent('calculator_used', { tariff_type: calcTariffType, block_toggled: block });
+    }
+  }
 
   // Engineering Brief Form state
   const [taskType, setTaskType] = useState('Резервне живлення (квартира / дім)');
@@ -246,50 +286,57 @@ export function HomeView({
     [projects, caseSeg],
   );
 
-  // Payback Calculator math (PVGIS Odesa ~1230 kWh/year per 1 kW PV + self-consumption & Net Billing)
-  const payback = useMemo(
+  // Unified 3-Block System Estimator (strictly UAH pricing, no FX exposure)
+  const resolvedUsdRate = usdUahRate && usdUahRate > 0 ? usdUahRate : 42;
+
+  const unified = useMemo(
     () =>
-      calculateSolarPayback({
-        monthlyKwh,
+      calculateUnifiedSystemEstimate({
+        includeInverter,
+        includeBattery,
+        includePanels,
         tariffType: calcTariffType,
-        systemMode: calcSystemMode,
+        monthlyKwh,
         tariffUah,
-        usdUahRate,
+        outageHours,
+        criticalSharePct,
+        usdUahRate: resolvedUsdRate,
         products,
       }),
-    [monthlyKwh, calcTariffType, calcSystemMode, tariffUah, usdUahRate, products],
+    [
+      includeInverter,
+      includeBattery,
+      includePanels,
+      calcTariffType,
+      monthlyKwh,
+      tariffUah,
+      outageHours,
+      criticalSharePct,
+      resolvedUsdRate,
+      products,
+    ],
   );
+
   const {
     safeMonthlyKwh,
     safeTariffUah,
-    recommendedKw,
+    safeOutageHours,
+    recommendedInverterKw,
+    recommendedBatteryKwh,
+    usableBatteryKwh,
+    recommendedPanelsKw,
+    panelsCount,
+    totalCostUah,
     estimatedAnnualGenKwh,
     annualSavingsUah,
     monthlySavingsUah,
     coveragePct,
     directSelfPct,
-    matchedProducts: matchedCalculatorProducts,
-    primaryKit: primaryCalcKit,
-    indicativeCapexUah,
     paybackMonths,
-  } = payback;
+    matchedProducts: matchedCalculatorProducts,
+  } = unified;
 
-  const resolvedUsdRate =
-    usdUahRate && usdUahRate > 0
-      ? usdUahRate
-      : rateMeta?.nbuRate && rateMeta.nbuRate > 0
-        ? rateMeta.nbuRate
-        : 42;
-
-  const fxBadgeText = useMemo(() => {
-    if (rateMeta?.source === 'nbu' && rateMeta.nbuRate) {
-      return `${tr('Курс НБУ (bank.gov.ua):', 'Курс НБУ (bank.gov.ua):')} ${rateMeta.nbuRate.toFixed(2)} ₴/$${rateMeta.nbuDate ? ` (${rateMeta.nbuDate})` : ''}`;
-    }
-    if (rateMeta?.source === 'company' && usdUahRate) {
-      return `${tr('Комерційний курс:', 'Коммерческий курс:')} ${usdUahRate.toFixed(2)} ₴/$`;
-    }
-    return `${tr('Резервний курс:', 'Резервный курс:')} ${resolvedUsdRate.toFixed(2)} ₴/$`;
-  }, [rateMeta, usdUahRate, resolvedUsdRate]);
+  const recommendedKw = includePanels ? recommendedPanelsKw : recommendedInverterKw;
 
   const heroMonthlyAnchors = useMemo(() => {
     const effRate = resolvedUsdRate;
@@ -308,34 +355,24 @@ export function HomeView({
     };
   }, [backupKits, fallbackKits, solarKits, resolvedUsdRate]);
 
-  const effectiveCalcCapexUah = useMemo(() => {
-    const effRate = resolvedUsdRate;
-    return (
-      indicativeCapexUah ??
-      (payback.usedCatalogKitPrice && primaryCalcKit && primaryCalcKit.price > 0
-        ? Math.round(primaryCalcKit.price * effRate)
-        : Math.round(recommendedKw * payback.capexPerKwUsd * effRate))
-    );
-  }, [indicativeCapexUah, payback.usedCatalogKitPrice, payback.capexPerKwUsd, primaryCalcKit, recommendedKw, resolvedUsdRate]);
-
   const creditPlan = useMemo(
     () =>
       calculateOschadbankInstallment({
-        priceUah: effectiveCalcCapexUah,
+        priceUah: totalCostUah,
         termMonths: creditTermMonths,
         stateCompensationPct,
       }),
-    [effectiveCalcCapexUah, creditTermMonths, stateCompensationPct],
+    [totalCostUah, creditTermMonths, stateCompensationPct],
   );
 
   const businessPlan = useMemo(
     () =>
       calculateBusiness579Financing({
-        priceUah: effectiveCalcCapexUah,
+        priceUah: totalCostUah,
         termMonths: Math.min(60, Math.max(12, creditTermMonths)),
         annualRatePct: 7,
       }),
-    [effectiveCalcCapexUah, creditTermMonths],
+    [totalCostUah, creditTermMonths],
   );
 
   const calcGridClass =
@@ -343,7 +380,9 @@ export function HomeView({
       ? 'grid grid-cols-1 max-w-md mx-auto gap-6'
       : matchedCalculatorProducts.length === 2
         ? 'grid grid-cols-1 md:grid-cols-2 gap-6'
-        : 'grid grid-cols-1 md:grid-cols-3 gap-6';
+        : matchedCalculatorProducts.length >= 4
+          ? 'grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6'
+          : 'grid grid-cols-1 md:grid-cols-3 gap-6';
 
   function toggleLoad(val: string) {
     setLoads((prev) => (prev.includes(val) ? prev.filter((item) => item !== val) : [...prev, val]));
@@ -446,16 +485,14 @@ export function HomeView({
                   'Энергонезависимость здесь и сейчас без лет ожидания накоплений: Deye, SolaX, Solis и Dyness под ключ в госрассрочку Ощадбанка — до 480 000 ₴ без залога, 0% в 1-й год и до 120 месяцев.',
                 )}
               </p>
-              <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-mono font-bold text-[#0b66b2]">
-                <span>{fxBadgeText}</span>
-                <span className="text-[#1c3d5e]/75">·</span>
+              <div className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] font-bold text-[#0b66b2]">
                 <button
                   type="button"
                   onClick={() => {
                     setShowBankDetails(true);
                     document.getElementById('oschad-program-details')?.scrollIntoView({ behavior: 'smooth' });
                   }}
-                  className="font-sans underline decoration-[#0b66b2]/45 hover:text-[#07213e] cursor-pointer"
+                  className="underline decoration-[#0b66b2]/45 hover:text-[#07213e] cursor-pointer"
                 >
                   {tr('Умови 1–10 кВт, ліміт 480к та попередження банку', 'Условия 1–10 кВт, лимит 480к и предупреждения банка')}
                 </button>
@@ -468,7 +505,7 @@ export function HomeView({
                       onNavigateCreditTerms();
                     }
                   }}
-                  className="font-sans underline decoration-[#0b66b2]/45 hover:text-[#07213e]"
+                  className="underline decoration-[#0b66b2]/45 hover:text-[#07213e]"
                 >
                   {tr('Повні умови розстрочки та кредиту →', 'Полные условия рассрочки и кредита →')}
                 </a>
@@ -482,7 +519,11 @@ export function HomeView({
                     title: tr('Резерв ДБЖ 6 кВт', 'Резерв ИБП 6 кВт'),
                     monthly: heroMonthlyAnchors.backupMonthly,
                     action: () => {
-                      setCalculatorMode('battery');
+                      setIncludeInverter(true);
+                      setIncludeBattery(true);
+                      setIncludePanels(false);
+                      setMonthlyKwh(450);
+                      setOutageHours(8);
                       document.getElementById('payback-calculator')?.scrollIntoView({ behavior: 'smooth' });
                     },
                   },
@@ -491,9 +532,11 @@ export function HomeView({
                     title: tr('СЕС 6 кВт + АКБ', 'СЭС 6 кВт + АКБ'),
                     monthly: heroMonthlyAnchors.solar6KwMonthly,
                     action: () => {
-                      setCalculatorMode('solar');
+                      setIncludeInverter(true);
+                      setIncludeBattery(true);
+                      setIncludePanels(true);
                       setCalcTariffType('home');
-                      setCalcSystemMode('hybrid');
+                      setTariffUah(DEFAULT_RESIDENTIAL_TARIFF_UAH);
                       setMonthlyKwh(600);
                       document.getElementById('payback-calculator')?.scrollIntoView({ behavior: 'smooth' });
                     },
@@ -503,10 +546,13 @@ export function HomeView({
                     title: tr('СЕС 10 кВт + 10 кВт·год', 'СЭС 10 кВт + 10 кВт·ч'),
                     monthly: heroMonthlyAnchors.solar10KwMonthly,
                     action: () => {
-                      setCalculatorMode('solar');
+                      setIncludeInverter(true);
+                      setIncludeBattery(true);
+                      setIncludePanels(true);
                       setCalcTariffType('home');
-                      setCalcSystemMode('hybrid');
+                      setTariffUah(DEFAULT_RESIDENTIAL_TARIFF_UAH);
                       setMonthlyKwh(1000);
+                      setOutageHours(10);
                       document.getElementById('payback-calculator')?.scrollIntoView({ behavior: 'smooth' });
                     },
                   },
@@ -529,7 +575,6 @@ export function HomeView({
                 <button
                   type="button"
                   onClick={() => {
-                    setCalculatorMode('battery');
                     document.getElementById('payback-calculator')?.scrollIntoView({ behavior: 'smooth' });
                   }}
                   className="inline-flex min-h-12 items-center gap-2 px-5 py-3 rounded-xl bg-[#f59e0b] hover:bg-[#fbbf24] text-[#07213e] text-sm font-extrabold transition-colors whitespace-nowrap cursor-pointer shadow-sm focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#07213e]"
@@ -666,7 +711,42 @@ export function HomeView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch break-words hyphens-none">
-            <div className="ec-glass-sapphire rounded-2xl p-6 flex flex-col justify-between gap-4 h-full min-w-0 hover:border-sky-300/60 transition-colors">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() =>
+                setExpandedDetail({
+                  kicker: tr('01. Квартира та дім · B2C', '01. Квартира и дом · B2C'),
+                  title: tr('Резервне живлення 0%', 'Резервное питание 0%'),
+                  badge: `${tr('Від', 'От')} ${heroMonthlyAnchors.backupMonthly.toLocaleString('uk-UA')} ₴/${tr('міс', 'мес')}`,
+                  summary: tr(
+                    'Гібридний інвертор та LiFePO4 акумулятор забезпечують автоматичне перемикання за ≤ 10 мс: опалення, холодильник, зв’язок і світло працюють безперебійно без шуму генератора.',
+                    'Гибридный инвертор и LiFePO4 аккумулятор обеспечивают автоматическое переключение за ≤ 10 мс: отопление, холодильник, связь и свет работают без перебоев и без шума генератора.',
+                  ),
+                  details: [
+                    tr('Перемикання ДБЖ до 10 мс — двоконтурний газовий котел, насоси та Wi-Fi не перезавантажуються.', 'Переключение ИБП до 10 мс — газовый котёл, насосы и Wi-Fi не перезагружаются.'),
+                    tr('Можна почати з Інвертора + АКБ, а сонячні панелі підключити пізніше без заміни інвертора.', 'Можно начать с Инвертора + АКБ, а солнечные панели добавить позже без замены инвертора.'),
+                    tr('Доступне оформлення за держпрограмою Ощадбанк 0% (1-й рік) до 120 місяців.', 'Доступно оформление по госпрограмме Ощадбанк 0% (1-й год) до 120 месяцев.'),
+                  ],
+                  primaryAction: {
+                    label: tr('Відкрити в калькуляторі (Інвертор + АКБ)', 'Открыть в калькуляторе (Инвертор + АКБ)'),
+                    onClick: () => {
+                      setIncludeInverter(true);
+                      setIncludeBattery(true);
+                      setIncludePanels(false);
+                      document.getElementById('payback-calculator')?.scrollIntoView({ behavior: 'smooth' });
+                    },
+                  },
+                })
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.currentTarget.click();
+                }
+              }}
+              className="ec-glass-sapphire rounded-2xl p-6 flex flex-col justify-between gap-4 h-full min-w-0 hover:border-sky-300/60 transition-colors cursor-pointer text-left"
+            >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <span className="text-xs font-bold text-sky-200">{tr('01. Квартира та дім', '01. Квартира и дом')}</span>
@@ -681,17 +761,53 @@ export function HomeView({
               </div>
               <button
                 type="button"
-                onClick={() => {
-                  setCalculatorMode('battery');
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setIncludeInverter(true);
+                  setIncludeBattery(true);
+                  setIncludePanels(false);
                   document.getElementById('payback-calculator')?.scrollIntoView({ behavior: 'smooth' });
                 }}
                 className="text-xs font-extrabold text-[#fbbf24] hover:underline text-left cursor-pointer pt-2 border-t border-sky-200/15"
               >
-                {tr('Підібрати за приладами та кредитом →', 'Подобрать по приборам и кредиту →')}
+                {tr('Підібрати Інвертор + АКБ в калькуляторі →', 'Подобрать Инвертор + АКБ в калькуляторе →')}
               </button>
             </div>
 
-            <div className="ec-glass-sapphire rounded-2xl p-6 flex flex-col justify-between gap-4 h-full min-w-0 hover:border-sky-300/60 transition-colors">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() =>
+                setExpandedDetail({
+                  kicker: tr('02. Приватний сектор · B2C', '02. Частный сектор · B2C'),
+                  title: tr('Сонячні станції під 0%', 'Солнечные станции под 0%'),
+                  badge: `${tr('Від', 'От')} ${heroMonthlyAnchors.solar6KwMonthly.toLocaleString('uk-UA')} ₴/${tr('міс', 'мес')}`,
+                  summary: tr(
+                    'Гібридні СЕС 6–12 кВт з інвертором, АКБ LiFePO4 та сонячними панелями N-type дають власну генерацію вдень і повний резерв уночі.',
+                    'Гибридные СЭС 6–12 кВт с инвертором, АКБ LiFePO4 и солнечными панелями N-type дают собственную генерацию днём и полный резерв ночью.',
+                  ),
+                  details: [
+                    tr('Середньорічна економія за тарифом 4.32 ₴/кВт·год допомагає перекривати щомісячний платіж.', 'Среднегодовая экономия по тарифу 4.32 ₴/кВт·ч помогает перекрывать ежемесячный платёж.'),
+                    tr('Сума держкредиту до 480 000 ₴ під 0% у 1-й рік, без застави до 120 місяців.', 'Сумма госкредита до 480 000 ₴ под 0% в 1-й год, без залога до 120 месяцев.'),
+                    tr('Повний комплект рахунку-фактури для банку та монтаж за 2–5 днів.', 'Полный пакет счёта-фактуры для банка и монтаж за 2–5 дней.'),
+                  ],
+                  primaryAction: {
+                    label: tr('Переглянути готові СЕС', 'Посмотреть готовые СЭС'),
+                    onClick: () => {
+                      setShowcaseTab('solar-kits');
+                      document.getElementById('home-kits')?.scrollIntoView({ behavior: 'smooth' });
+                    },
+                  },
+                })
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.currentTarget.click();
+                }
+              }}
+              className="ec-glass-sapphire rounded-2xl p-6 flex flex-col justify-between gap-4 h-full min-w-0 hover:border-sky-300/60 transition-colors cursor-pointer text-left"
+            >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <span className="text-xs font-bold text-sky-200">{tr('02. Приватний сектор', '02. Частный сектор')}</span>
@@ -706,7 +822,8 @@ export function HomeView({
               </div>
               <button
                 type="button"
-                onClick={() => {
+                onClick={(e) => {
+                  e.stopPropagation();
                   setShowcaseTab('solar-kits');
                   document.getElementById('home-kits')?.scrollIntoView({ behavior: 'smooth' });
                 }}
@@ -716,7 +833,37 @@ export function HomeView({
               </button>
             </div>
 
-            <div className="ec-glass-sapphire rounded-2xl p-6 flex flex-col justify-between gap-4 h-full min-w-0 hover:border-sky-300/60 transition-colors">
+            <div
+              role="button"
+              tabIndex={0}
+              onClick={() =>
+                setExpandedDetail({
+                  kicker: tr('03. Бізнес 380 В і магазин · B2B', '03. Бизнес 380 В и магазин · B2B'),
+                  title: tr('Станції 30–110 кВт та каталог', 'Станции 30–110 кВт и каталог'),
+                  badge: '5–7–9% / Net Billing',
+                  summary: tr(
+                    'Комерційні СЕС для підприємств, СТО, готелів, офісів і баз відпочинку на тарифі 9.60 ₴/кВт·год з окупністю від 2 років, а також прямий продаж інверторів, панелей і АКБ зі складу.',
+                    'Коммерческие СЭС для предприятий, СТО, отелей, офисов и баз отдыха на тарифе 9.60 ₴/кВт·ч с окупаемостью от 2 лет, а также прямая продажа инверторов, панелей и АКБ со склада.',
+                  ),
+                  details: [
+                    tr('Програма «5–7–9%» без обмеження 480 000 ₴ — до 60 місяців на основні засоби.', 'Программа «5–7–9%» без ограничения 480 000 ₴ — до 60 месяцев на основные средства.'),
+                    tr('Мережеві та гібридні рішення 380 В з балансуванням фаз і контролем перетоків Zero Export.', 'Сетевые и гибридные решения 380 В с балансировкой фаз и контролем перетоков Zero Export.'),
+                    tr('Повний каталог окремого обладнання в наявності в Одесі з офіційною гарантією.', 'Полный каталог отдельного оборудования в наличии в Одессе с официальной гарантией.'),
+                  ],
+                  primaryAction: {
+                    label: tr('Відкрити каталог обладнання', 'Открыть каталог оборудования'),
+                    onClick: () => onNavigateShop('inverters'),
+                  },
+                })
+              }
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  e.currentTarget.click();
+                }
+              }}
+              className="ec-glass-sapphire rounded-2xl p-6 flex flex-col justify-between gap-4 h-full min-w-0 hover:border-sky-300/60 transition-colors cursor-pointer text-left"
+            >
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <span className="text-xs font-bold text-sky-200">{tr('03. Бізнес 380 В і магазин', '03. Бизнес 380 В и магазин')}</span>
@@ -729,7 +876,10 @@ export function HomeView({
               </div>
               <button
                 type="button"
-                onClick={() => onNavigateShop('inverters')}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onNavigateShop('inverters');
+                }}
                 className="text-xs font-extrabold text-[#fbbf24] hover:underline text-left cursor-pointer pt-2 border-t border-sky-200/15"
               >
                 {tr('Відкрити каталог (від ₴/міс) →', 'Открыть каталог (от ₴/мес) →')}
@@ -756,10 +906,31 @@ export function HomeView({
             </h2>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 flex-1">
               {BRAND_PARTNERS.map((b) => (
-                <div
+                <button
                   key={b.name}
+                  type="button"
                   title={b.name}
-                  className="h-14 px-3 rounded-xl border border-sky-100/90 bg-white/85 flex items-center justify-center overflow-hidden"
+                  onClick={() =>
+                    setExpandedDetail({
+                      kicker: tr('Офіційний партнер бренду', 'Официальный партнёр бренда'),
+                      title: b.name,
+                      badge: tr('Офіційна гарантія', 'Официальная гарантия'),
+                      summary: tr(
+                        `Energo Comfort постачає та монтує сертифіковане обладнання ${b.name} із гарантійною та сервісною підтримкою в Україні.`,
+                        `Energo Comfort поставляет и монтирует сертифицированное оборудование ${b.name} с гарантийной и сервисной поддержкой в Украине.`,
+                      ),
+                      details: [
+                        tr(`Оригінальні інвертори, АКБ або фотомодулі ${b.name} із перевіреною сумісністю.`, `Оригинальные инверторы, АКБ или фотомодули ${b.name} с проверенной совместимостью.`),
+                        tr('Повна підтримка офіційного гарантійного супроводу та оновлень моніторингу.', 'Полная поддержка официального гарантийного сопровождения и обновлений мониторинга.'),
+                        tr('Наявність позицій на складі в Одесі або швидка поставка під об’єкт.', 'Наличие позиций на складе в Одессе или быстрая поставка под объект.'),
+                      ],
+                      primaryAction: {
+                        label: tr('Дивитись обладнання в каталозі', 'Смотреть оборудование в каталоге'),
+                        onClick: () => onNavigateShop('all'),
+                      },
+                    })
+                  }
+                  className="h-14 px-3 rounded-xl border border-sky-100/90 bg-white/85 hover:bg-white hover:border-[#0b66b2] flex items-center justify-center overflow-hidden transition-colors cursor-pointer"
                 >
                   <SmartImage
                     src={b.logo}
@@ -767,14 +938,35 @@ export function HomeView({
                     loading="lazy"
                     className={`${b.sizeClass} object-contain`}
                   />
-                </div>
+                </button>
               ))}
             </div>
           </div>
 
           <div id="oschad-program-details" className="ec-glass-plate rounded-2xl p-4 sm:p-5 space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-stretch">
-              <div className="rounded-xl bg-white/80 border border-sky-200/80 p-3.5">
+              <button
+                type="button"
+                onClick={() =>
+                  setExpandedDetail({
+                    kicker: tr('Держпрограма 0% · Етап 01', 'Госпрограмма 0% · Этап 01'),
+                    title: tr('Інженерний підбір та рахунок-фактура', 'Инженерный подбор и счёт-фактура'),
+                    summary: tr(
+                      'Інженер перевіряє фазність вашого вводу, пускові струми та готує офіційний рахунок-фактуру під вимоги Ощадбанку за 1 день.',
+                      'Инженер проверяет фазность вашего ввода, пусковые токи и готовит официальный счёт-фактуру под требования Ощадбанка за 1 день.',
+                    ),
+                    details: [
+                      tr('Складаємо специфікацію сумісного обладнання 1–10 кВт (СЕС, гібридний інвертор, LiFePO4 АКБ).', 'Составляем спецификацию совместимого оборудования 1–10 кВт (СЭС, гибридный инвертор, LiFePO4 АКБ).'),
+                      tr('Якщо вартість станції перевищує ліміт 480 000 ₴ — готуємо рахунок із прозорим виділенням суми кредиту та власного внеску.', 'Если стоимость станции превышает лимит 480 000 ₴ — готовим счёт с прозрачным выделением суммы кредита и собственного взноса.'),
+                    ],
+                    primaryAction: {
+                      label: tr('Запросити рахунок для банку', 'Запросить счёт для банка'),
+                      onClick: () => onOpenLeadModal('Рахунок-фактура для Ощадбанк 0%'),
+                    },
+                  })
+                }
+                className="rounded-xl bg-white/80 hover:bg-white border border-sky-200/80 hover:border-[#0b66b2] p-3.5 text-left transition-colors cursor-pointer"
+              >
                 <div className="text-[11px] font-extrabold text-[#0b66b2] mb-1">
                   {tr('01. Інженерний підбір та рахунок', '01. Инженерный подбор и счёт')}
                 </div>
@@ -784,8 +976,29 @@ export function HomeView({
                 <p className="text-[11.5px] text-[#1c3d5e] leading-snug">
                   {tr('Перевіряємо фази, пускові струми й виставляємо офіційний рахунок-фактуру під вимоги банку (у т.ч. якщо вартість > 480 тис. ₴).', 'Проверяем фазы, пусковые токи и выставляем официальный счёт-фактуру для банка (в т.ч. если стоимость > 480 тыс. ₴).')}
                 </p>
-              </div>
-              <div className="rounded-xl bg-white/80 border border-sky-200/80 p-3.5">
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setExpandedDetail({
+                    kicker: tr('Держпрограма 0% · Етап 02', 'Госпрограмма 0% · Этап 02'),
+                    title: tr('Погодження Ощадбанком під 0%', 'Согласование Ощадбанком под 0%'),
+                    summary: tr(
+                      'Фінансування від 10 000 до 480 000 ₴ без застави на строк до 120 місяців за Постановою КМУ №673.',
+                      'Финансирование от 10 000 до 480 000 ₴ без залога на срок до 120 месяцев по Постановлению КМУ №673.',
+                    ),
+                    details: [
+                      tr('Пільгова ставка: 0% у 1-й рік, 5% у 2-й рік, 7% у 3-й рік, далі UIRD 3м + 7%.', 'Льготная ставка: 0% в 1-й год, 5% во 2-й год, 7% в 3-й год, далее UIRD 3м + 7%.'),
+                      tr('Разова комісія за видачу — 1.5%; дострокове погашення без будь-яких штрафів у будь-який момент.', 'Разовая комиссия за выдачу — 1.5%; досрочное погашение без каких-либо штрафов в любой момент.'),
+                    ],
+                    primaryAction: {
+                      label: tr('Повні умови розстрочки', 'Полные условия рассрочки'),
+                      onClick: () => onNavigateCreditTerms?.(),
+                    },
+                  })
+                }
+                className="rounded-xl bg-white/80 hover:bg-white border border-sky-200/80 hover:border-[#0b66b2] p-3.5 text-left transition-colors cursor-pointer"
+              >
                 <div className="text-[11px] font-extrabold text-[#0b66b2] mb-1">
                   {tr('02. Погодження Ощадбанком під 0%', '02. Согласование Ощадбанком под 0%')}
                 </div>
@@ -795,8 +1008,29 @@ export function HomeView({
                 <p className="text-[11.5px] text-[#1c3d5e] leading-snug">
                   {tr('1-й рік 0%, 2-й — 5%, 3-й — 7%, з 4-го — UIRD 3м + 7% (комісія 1.5%). Дострокове погашення без штрафів у будь-який момент.', '1-й год 0%, 2-й — 5%, 3-й — 7%, с 4-го — UIRD 3м + 7% (комиссия 1.5%). Досрочное погашение без штрафов в любой момент.')}
                 </p>
-              </div>
-              <div className="rounded-xl bg-white/80 border border-sky-200/80 p-3.5">
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  setExpandedDetail({
+                    kicker: tr('Держпрограма 0% · Етап 03', 'Госпрограмма 0% · Этап 03'),
+                    title: tr('Монтаж за 2–5 днів і підтвердження в банку', 'Монтаж за 2–5 дней и подтверждение в банке'),
+                    summary: tr(
+                      'Власна монтажна бригада Energo Comfort в Одесі та області виконує встановлення системи, пусконалагодження та надає повний пакет актів для банку.',
+                      'Своя монтажная бригада Energo Comfort в Одессе и области выполняет установку системы, пусконаладку и предоставляет полный пакет актов для банка.',
+                    ),
+                    details: [
+                      tr('Дотримання строку введення в експлуатацію до 180 днів з дати видачі кредиту.', 'Соблюдение срока ввода в эксплуатацию до 180 дней с даты выдачи кредита.'),
+                      tr('Передача фотофіксації, актів виконаних робіт та підключення хмарного моніторингу.', 'Передача фотофиксации, актов выполненных работ и подключение облачного мониторинга.'),
+                    ],
+                    primaryAction: {
+                      label: tr('Замовити монтаж під ключ', 'Заказать монтаж под ключ'),
+                      onClick: () => onOpenLeadModal('Монтаж по держпрограмі 0%'),
+                    },
+                  })
+                }
+                className="rounded-xl bg-white/80 hover:bg-white border border-sky-200/80 hover:border-[#0b66b2] p-3.5 text-left transition-colors cursor-pointer"
+              >
                 <div className="text-[11px] font-extrabold text-[#0d9488] mb-1">
                   {tr('03. Монтаж за 2–5 днів і запуск до 180 дн.', '03. Монтаж за 2–5 дней и ввод до 180 дн.')}
                 </div>
@@ -806,7 +1040,7 @@ export function HomeView({
                 <p className="text-[11.5px] text-[#1c3d5e] leading-snug">
                   {tr('Власна бригада в Одесі монтує СЕС/ДБЖ та передає акт для підтвердження цільового використання в банку.', 'Своя бригада в Одессе монтирует СЭС/ИБП и передаёт акт для подтверждения целевого использования в банке.')}
                 </p>
-              </div>
+              </button>
             </div>
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-sky-200/75 text-xs">
@@ -901,698 +1135,815 @@ export function HomeView({
       {/* Interactive 3D How It Works Section */}
       <HowItWorks onOpenLeadModal={onOpenLeadModal} />
 
-      {/* Unified Interactive Calculator (Solar Payback / LiFePO4 Battery Sizing) + Matched Catalog Solutions */}
-      <section id="payback-calculator" className="relative overflow-hidden isolate ec-section border-b border-sky-200/45">
-        <span id="battery-sizing-calculator" className="sr-only" aria-hidden="true" />
-        <VideoBackground
-          position="absolute"
-          tone="light"
-          tint={HOME_VIDEO_SEGMENTS.calculator.tint}
-          start={HOME_VIDEO_SEGMENTS.calculator.start}
-          end={HOME_VIDEO_SEGMENTS.calculator.end}
-          brightness={0.54}
-        />
-        <div className="relative ec-container break-words hyphens-none">
-          <div className="ec-glass-plate rounded-2xl p-4 sm:p-6 lg:p-7 mb-6 flex flex-col gap-5">
-            {/* Top Mode Switcher Bar */}
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-sky-200/70">
-              <div
-                role="tablist"
-                aria-label={tr('Вибір режиму калькулятора', 'Выбор режима калькулятора')}
-                className="inline-flex p-1 bg-sky-100/90 border border-sky-200/90 rounded-xl self-start max-w-full overflow-x-auto"
-              >
+      {/* Single-Tab Unified 3-Block Calculator + Matched Catalog Solutions */}
+      {(() => {
+        const handleOpenLeadFromCalculator = () => {
+          const activeParts = [
+            includeInverter ? `${tr('Інвертор', 'Инвертор')}: ${recommendedInverterKw} кВт (${unified.inverterCostUah.toLocaleString('uk-UA')} ₴)` : '',
+            includeBattery ? `${tr('АКБ', 'АКБ')}: ${recommendedBatteryKwh} ${tr('кВт·год', 'кВт·ч')} (${unified.batteryCostUah.toLocaleString('uk-UA')} ₴)` : '',
+            includePanels ? `${tr('Сонячні батареї', 'Солнечные батареи')}: ${recommendedPanelsKw} кВт / ${panelsCount} шт. (${unified.panelsCostUah.toLocaleString('uk-UA')} ₴)` : '',
+          ].filter(Boolean);
+          const summaryNote = [
+            `${tr('Обрані блоки', 'Выбранные блоки')}: ${activeParts.join('; ')}`,
+            `${tr('Орієнтовна сума', 'Ориентировочная сумма')}: ~${totalCostUah.toLocaleString('uk-UA')} ₴`,
+            `${tr('Споживання', 'Потребление')}: ${safeMonthlyKwh} ${tr('кВт·год/міс', 'кВт·ч/мес')} · ${tr('Резерв', 'Резерв')}: ${safeOutageHours} ${tr('год', 'ч')} (${unified.safeCriticalSharePct}%)`,
+            includePanels ? `${tr('Економія', 'Экономия')}: ~${annualSavingsUah.toLocaleString('uk-UA')} ₴/${tr('рік', 'год')}` : '',
+          ]
+            .filter(Boolean)
+            .join('\n');
+          track({ name: 'cta_click', placement: 'section', scenario: includePanels ? 'solar' : 'backup' });
+          trackEvent('calculator_used', { tariff_type: calcTariffType, monthly_kwh: safeMonthlyKwh, total_uah: totalCostUah, submitted: true });
+          setCalcModalOpen(false);
+          onOpenLeadModal(
+            `Розрахунок (${[includeInverter && 'Інвертор', includeBattery && 'АКБ', includePanels && 'СЕС'].filter(Boolean).join('+')}) — ~${totalCostUah.toLocaleString('uk-UA')} ₴`,
+            Math.round(totalCostUah / resolvedUsdRate),
+            'section',
+            summaryNote,
+          );
+        };
+
+        const handleTariffInputChange = (nextTariff: number) => {
+          setTariffUah(nextTariff);
+          const nextType = nextTariff >= 7 ? 'business' : 'home';
+          setCalcTariffType(nextType);
+          if (nextType === 'business' && creditTermMonths > 60) {
+            setCreditTermMonths(60);
+          }
+        };
+
+        const renderComponentBlocks = (inModal: boolean) => (
+          <>
+            <div
+              id={inModal ? 'calc-modal-component-toggles' : 'calc-component-toggles'}
+              role="group"
+              aria-label={tr('Компоненти системи для розрахунку', 'Компоненты системы для расчёта')}
+              className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+            >
+              {[
+                {
+                  key: 'inverter' as const,
+                  id: inModal ? 'calc-modal-block-inverter' : 'calc-block-inverter',
+                  active: includeInverter,
+                  title: tr('1. Інвертор', '1. Инвертор'),
+                  subtitle: includeInverter
+                    ? `${recommendedInverterKw} кВт · ${unified.phases}Ф`
+                    : tr('Вимкнено з розрахунку', 'Отключён из расчёта'),
+                  costUah: unified.inverterCostUah,
+                  Icon: Cpu,
+                },
+                {
+                  key: 'battery' as const,
+                  id: inModal ? 'calc-modal-block-battery' : 'calc-block-battery',
+                  active: includeBattery,
+                  title: tr('2. АКБ LiFePO4', '2. АКБ LiFePO4'),
+                  subtitle: includeBattery
+                    ? `${recommendedBatteryKwh} ${tr('кВт·год', 'кВт·ч')} · ${safeOutageHours} ${tr('год', 'ч')}`
+                    : tr('Вимкнено з розрахунку', 'Отключён из расчёта'),
+                  costUah: unified.batteryCostUah,
+                  Icon: BatteryCharging,
+                },
+                {
+                  key: 'panels' as const,
+                  id: inModal ? 'calc-modal-block-panels' : 'calc-block-panels',
+                  active: includePanels,
+                  title: tr('3. Сонячні батареї', '3. Солнечные батареи'),
+                  subtitle: includePanels
+                    ? `${recommendedPanelsKw} кВт · ~${panelsCount} ${tr('шт.', 'шт.')}`
+                    : tr('Вимкнено з розрахунку', 'Отключены из расчёта'),
+                  costUah: unified.panelsCostUah,
+                  Icon: Sun,
+                },
+              ].map(({ key, id, active, title, subtitle, costUah, Icon }) => (
                 <button
-                  id="calc-tab-solar"
-                  role="tab"
+                  key={id}
+                  id={id}
                   type="button"
-                  aria-selected={calculatorMode === 'solar'}
-                  aria-controls="calc-panel-solar"
-                  tabIndex={calculatorMode === 'solar' ? 0 : -1}
-                  onClick={() => setCalculatorMode('solar')}
-                  onKeyDown={(e: KeyboardEvent<HTMLButtonElement>) => {
-                    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-                      e.preventDefault();
-                      setCalculatorMode('battery');
-                      document.getElementById('calc-tab-battery')?.focus();
-                    }
-                  }}
-                  className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66b2] ${
-                    calculatorMode === 'solar'
-                      ? 'bg-[#0b66b2] text-white shadow-sm'
-                      : 'text-[#1c3d5e] hover:text-[#07213e] hover:bg-white/60'
+                  aria-pressed={active}
+                  onClick={() => toggleComponentBlock(key)}
+                  className={`rounded-2xl border-2 p-4 text-left transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                    active
+                      ? 'border-[#0b66b2] bg-white shadow-sm'
+                      : 'border-sky-200/70 bg-white/55 opacity-75 hover:opacity-100 hover:border-sky-300'
                   }`}
                 >
-                  <Calculator className="w-4 h-4 shrink-0" />
-                  <span>{tr('Окупність СЕС і кредит 0%', 'Окупаемость СЭС и кредит 0%')}</span>
-                </button>
-                <button
-                  id="calc-tab-battery"
-                  role="tab"
-                  type="button"
-                  aria-selected={calculatorMode === 'battery'}
-                  aria-controls="calc-panel-battery"
-                  tabIndex={calculatorMode === 'battery' ? 0 : -1}
-                  onClick={() => setCalculatorMode('battery')}
-                  onKeyDown={(e: KeyboardEvent<HTMLButtonElement>) => {
-                    if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
-                      e.preventDefault();
-                      setCalculatorMode('solar');
-                      document.getElementById('calc-tab-solar')?.focus();
-                    }
-                  }}
-                  className={`inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-extrabold transition-all cursor-pointer whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0b66b2] ${
-                    calculatorMode === 'battery'
-                      ? 'bg-[#0b66b2] text-white shadow-sm'
-                      : 'text-[#1c3d5e] hover:text-[#07213e] hover:bg-white/60'
-                  }`}
-                >
-                  <BatteryCharging className="w-4 h-4 shrink-0" />
-                  <span>{tr('Прилади, АКБ і платіж 0%', 'Приборы, АКБ и платёж 0%')}</span>
-                </button>
-              </div>
-
-              <span className="text-[11px] font-bold text-[#1c3d5e]/85">
-                {calculatorMode === 'solar'
-                  ? tr('Перемикайтесь на інженерний підбір за приладами в один клік', 'Переключайтесь на инженерный подбор по приборам в один клик')
-                  : tr('Перемикайтесь на розрахунок окупності СЕС в один клік', 'Переключайтесь на расчёт окупаемости СЭС в один клик')}
-              </span>
-            </div>
-
-            {/* Active Mode Description & Contextual Sub-Toggle */}
-            <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5">
-              <div className="max-w-2xl">
-                <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#0b66b2] mb-1.5">
-                  {calculatorMode === 'solar' ? (
-                    <>
-                      <Calculator className="w-3.5 h-3.5" />
-                      <span>{tr('Держпрограма 0% + PVGIS Одеса', 'Госпрограмма 0% + PVGIS Одесса')}</span>
-                    </>
-                  ) : (
-                    <>
-                      <BatteryCharging className="w-3.5 h-3.5" />
-                      <span>{tr('Інженерна таблиця навантажень + Ощадбанк 0%', 'Инженерная таблица нагрузок + Ощадбанк 0%')}</span>
-                    </>
-                  )}
-                </div>
-                <h2 className="text-[clamp(1.2rem,4.5vw,1.875rem)] font-extrabold text-[#07213e] leading-tight mb-2">
-                  {calculatorMode === 'solar'
-                    ? tr('Калькулятор розстрочки 0% та окупності СЕС', 'Калькулятор рассрочки 0% и окупаемости СЭС')
-                    : tr('Підбір інвертора й АКБ за побутовими приладами', 'Подбор инвертора и АКБ по бытовым приборам')}
-                </h2>
-                <p className="text-sm text-[#1c3d5e] font-medium leading-relaxed">
-                  {calculatorMode === 'solar'
-                    ? tr(
-                        'Вкажіть споживання у кВт·год, щоб порівняти щомісячний платіж Ощадбанку 0% (до 120 міс.) з економією від генерації сонця.',
-                        'Укажите потребление в кВт·ч, чтобы сравнить ежемесячный платёж Ощадбанка 0% (до 120 мес.) с экономией от генерации солнца.',
-                      )
-                    : tr(
-                        'Позначте тривалі та короткочасні прилади (чайник, насос, котел, пральна) — алгоритм підбере інвертор, ємність LiFePO4 та платіж під 0%.',
-                        'Отметьте длительные и кратковременные приборы (чайник, насос, котёл, стиральная) — алгоритм подберёт инвертор, ёмкость LiFePO4 и платёж под 0%.',
-                      )}
-                </p>
-              </div>
-
-              {calculatorMode === 'solar' ? (
-                <div className="inline-flex p-1 bg-sky-100/80 border border-sky-200/80 rounded-xl self-start lg:self-auto shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCalcTariffType('home');
-                      setCalcSystemMode('hybrid');
-                      setTariffUah(DEFAULT_RESIDENTIAL_TARIFF_UAH);
-                      setTariffInput(String(DEFAULT_RESIDENTIAL_TARIFF_UAH));
-                      if (!calcTrackedRef.current) {
-                        calcTrackedRef.current = true;
-                        trackEvent('calculator_used', { tariff_type: 'home', monthly_kwh: safeMonthlyKwh, recommended_kw: recommendedKw });
-                      }
-                    }}
-                    className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                      calcTariffType === 'home' ? 'bg-[#0b66b2] text-white shadow-sm' : 'text-[#1c3d5e] hover:text-[#07213e]'
-                    }`}
-                  >
-                    {tr('Дім / Квартира (4.32 ₴)', 'Дом / Квартира (4.32 ₴)')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCalcTariffType('business');
-                      setCalcSystemMode('ongrid');
-                      setTariffUah(DEFAULT_BUSINESS_TARIFF_UAH);
-                      setTariffInput(String(DEFAULT_BUSINESS_TARIFF_UAH));
-                      if (creditTermMonths > 60) {
-                        setCreditTermMonths(60);
-                      }
-                      if (!calcTrackedRef.current) {
-                        calcTrackedRef.current = true;
-                        trackEvent('calculator_used', { tariff_type: 'business', monthly_kwh: safeMonthlyKwh, recommended_kw: recommendedKw });
-                      }
-                    }}
-                    className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                      calcTariffType === 'business' ? 'bg-[#0b66b2] text-white shadow-sm' : 'text-[#1c3d5e] hover:text-[#07213e]'
-                    }`}
-                  >
-                    {tr('Бізнес 380 В (9.60 ₴)', 'Бизнес 380 В (9.60 ₴)')}
-                  </button>
-                </div>
-              ) : (
-                <div className="inline-flex p-1 bg-sky-100/80 border border-sky-200/80 rounded-xl self-start lg:self-auto shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => setBatteryCriticalSharePct(100)}
-                    className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                      batteryCriticalSharePct === 100
-                        ? 'bg-[#0b66b2] text-white shadow-sm'
-                        : 'text-[#1c3d5e] hover:text-[#07213e]'
-                    }`}
-                  >
-                    {tr('Весь обʼєкт (100%)', 'Весь объект (100%)')}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setBatteryCriticalSharePct(65)}
-                    className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                      batteryCriticalSharePct === 65
-                        ? 'bg-[#0b66b2] text-white shadow-sm'
-                        : 'text-[#1c3d5e] hover:text-[#07213e]'
-                    }`}
-                  >
-                    {tr('Критична група (65%)', 'Критическая группа (65%)')}
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-
-          {calculatorMode === 'solar' ? (
-            <div id="calc-panel-solar" role="tabpanel" aria-labelledby="calc-tab-solar">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch mb-6">
-            <div className="lg:col-span-5 ec-glass-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between gap-5">
-              <div className="space-y-4">
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <label htmlFor="calc-monthly-kwh" className="text-xs font-extrabold text-[#07213e]">
-                      {tr('Середньомісячне споживання (кВт·год)', 'Среднемесячное потребление (кВт·ч)')}
-                    </label>
-                    <span className="font-mono text-sm font-extrabold text-[#0b66b2] tabular-nums">
-                      {safeMonthlyKwh.toLocaleString('uk-UA')} {tr('кВт·год/міс', 'кВт·ч/мес')}
-                    </span>
-                  </div>
-                  <input
-                    id="calc-monthly-kwh"
-                    name="monthlyKwh"
-                    type="number"
-                    min={50}
-                    max={50000}
-                    step={50}
-                    value={monthlyKwhInput}
-                    onChange={(e) => {
-                      setMonthlyKwhInput(e.target.value);
-                      const nextVal = Number(e.target.value);
-                      if (Number.isFinite(nextVal) && nextVal > 0) {
-                        setMonthlyKwh(nextVal);
-                        if (!calcTrackedRef.current) {
-                          calcTrackedRef.current = true;
-                          trackEvent('calculator_used', { tariff_type: calcTariffType, monthly_kwh: nextVal, recommended_kw: recommendedKw });
-                        }
-                      }
-                    }}
-                    onBlur={() => setMonthlyKwhInput(String(safeMonthlyKwh))}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-sky-200 bg-white/85 font-mono text-base font-bold text-[#07213e] focus:outline-none focus:border-[#0b66b2] mb-3"
-                  />
-                  <input
-                    type="range"
-                    aria-label={tr('Регулятор споживання у кВт·год на місяць', 'Регулятор потребления в кВт·ч в месяц')}
-                    min={100}
-                    max={calcTariffType === 'business' ? 20000 : 6000}
-                    step={50}
-                    value={Math.min(calcTariffType === 'business' ? 20000 : 6000, Math.max(100, safeMonthlyKwh))}
-                    onChange={(e) => {
-                      const nextVal = Number(e.target.value);
-                      setMonthlyKwh(nextVal);
-                      setMonthlyKwhInput(String(nextVal));
-                      if (!calcTrackedRef.current) {
-                        calcTrackedRef.current = true;
-                        trackEvent('calculator_used', { tariff_type: calcTariffType, monthly_kwh: nextVal, recommended_kw: recommendedKw });
-                      }
-                    }}
-                    className="w-full accent-[#0b66b2] cursor-pointer"
-                  />
-                  <div className="flex flex-wrap gap-1.5 mt-3">
-                    {[300, 600, 1000, 2500, 5000].map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => {
-                          setMonthlyKwh(preset);
-                          setMonthlyKwhInput(String(preset));
-                          if (!calcTrackedRef.current) {
-                            calcTrackedRef.current = true;
-                            trackEvent('calculator_used', { tariff_type: calcTariffType, monthly_kwh: preset, recommended_kw: recommendedKw });
-                          }
-                        }}
-                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold cursor-pointer transition-colors ${
-                          safeMonthlyKwh === preset
-                            ? 'bg-[#e6f2fc] border-[#0b66b2] text-[#0b66b2]'
-                            : 'bg-white/75 border-sky-200/80 text-[#1c3d5e] hover:border-sky-300'
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                          active ? 'bg-[#0b66b2] text-white' : 'bg-slate-200 text-slate-600'
                         }`}
                       >
-                        {preset.toLocaleString('uk-UA')}
-                      </button>
-                    ))}
+                        <Icon className="w-4 h-4" />
+                      </span>
+                      <span className="text-sm font-extrabold text-[#07213e]">{title}</span>
+                    </div>
+                    <div className="text-xs font-bold text-[#1c3d5e]">{subtitle}</div>
+                    <div className="font-mono text-sm font-extrabold text-[#0b66b2] tabular-nums">
+                      {active ? `~${costUah.toLocaleString('uk-UA')} ₴` : '0 ₴'}
+                    </div>
                   </div>
-                </div>
-
-                <div>
-                  <span className="block text-xs font-extrabold text-[#07213e] mb-1.5">
-                    {tr('Тип станції', 'Тип станции')}
+                  <span
+                    className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-extrabold ${
+                      active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                    }`}
+                  >
+                    {active ? tr('Увімкн.', 'Вкл.') : tr('Вимкн.', 'Выкл.')}
                   </span>
-                  <div className="grid grid-cols-2 gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => setCalcSystemMode('hybrid')}
-                      className={`px-3 py-2.5 rounded-xl border text-xs font-bold text-left transition-colors cursor-pointer ${
-                        calcSystemMode === 'hybrid'
-                          ? 'bg-[#e6f2fc] border-[#0b66b2] text-[#07213e]'
-                          : 'bg-white/75 border-sky-200/80 text-[#1c3d5e] hover:border-sky-300'
-                      }`}
-                    >
-                      <div>{tr('Гібридна з АКБ', 'Гибридная с АКБ')}</div>
-                      <div className="text-[10px] font-medium text-[#1c3d5e]/75">
-                        {tr('Резерв + вечір', 'Резерв + вечер')}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setCalcSystemMode('ongrid')}
-                      className={`px-3 py-2.5 rounded-xl border text-xs font-bold text-left transition-colors cursor-pointer ${
-                        calcSystemMode === 'ongrid'
-                          ? 'bg-[#e6f2fc] border-[#0b66b2] text-[#07213e]'
-                          : 'bg-white/75 border-sky-200/80 text-[#1c3d5e] hover:border-sky-300'
-                      }`}
-                    >
-                      <div>{tr('Мережева (без АКБ)', 'Сетевая (без АКБ)')}</div>
-                      <div className="text-[10px] font-medium text-[#1c3d5e]/75">
-                        {tr('Швидша окупність', 'Быстрее окупаемость')}
-                      </div>
-                    </button>
-                  </div>
-                </div>
-
-                <div>
-                  <label htmlFor="calc-tariff" className="block text-xs font-extrabold text-[#07213e] mb-1.5">
-                    {tr('Ваш тариф на електроенергію (грн/кВт·год)', 'Ваш тариф на электроэнергию (грн/кВт·ч)')}
-                  </label>
-                  <input
-                    id="calc-tariff"
-                    name="tariffUah"
-                    type="number"
-                    min={1}
-                    max={30}
-                    step={0.1}
-                    value={tariffInput}
-                    onChange={(e) => {
-                      setTariffInput(e.target.value);
-                      const next = Number(e.target.value);
-                      if (Number.isFinite(next) && next > 0) {
-                        setTariffUah(next);
-                      }
-                    }}
-                    onBlur={() => setTariffInput(String(safeTariffUah))}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-sky-200 bg-white/85 font-mono text-sm font-bold text-[#07213e] focus:outline-none focus:border-[#0b66b2]"
-                  />
-                </div>
-              </div>
-
-              <div className="space-y-1.5 pt-3 border-t border-sky-200/75">
-                <p className="text-[11px] text-[#1c3d5e] font-medium leading-relaxed">
-                  {tr(
-                    `Розрахунок за даними PVGIS для Одеси (~${ODESA_ANNUAL_YIELD_PER_KW.toLocaleString('uk-UA')} кВт·год/рік з 1 кВт панелей) з урахуванням сезонів (літо / міжсезоння / зима), прямого споживання (${directSelfPct}%) та заліку надлишків за Net Billing.`,
-                    `Расчёт по данным PVGIS для Одессы (~${ODESA_ANNUAL_YIELD_PER_KW.toLocaleString('uk-UA')} кВт·ч/год с 1 кВт панелей) с учётом сезонов (лето / межсезонье / зима), прямого потребления (${directSelfPct}%) и зачёта излишков по Net Billing.`,
-                  )}
-                </p>
-                <div className="text-[11px] font-mono font-bold text-[#0b66b2]">{fxBadgeText}</div>
-              </div>
+                </button>
+              ))}
             </div>
 
-            <div className="lg:col-span-7 ec-glass-sapphire text-white rounded-2xl p-6 sm:p-7 flex flex-col justify-between gap-5">
-              <div>
-                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-                  <span className="text-xs font-bold text-[#fbbf24] uppercase tracking-wider">
-                    {calcTariffType === 'business'
-                      ? tr('Фінансування бізнесу 5–7–9% vs Економія СЕС', 'Финансирование бизнеса 5–7–9% vs Экономия СЭС')
-                      : tr('Розстрочка Ощадбанк 0% vs Економія СЕС', 'Рассрочка Ощадбанк 0% vs Экономия СЭС')}
-                  </span>
-                  {calcTariffType === 'business' ? (
-                    businessPlan.eligible && (
-                      <span className="text-[11px] font-mono font-bold text-emerald-300 tabular-nums">
-                        {monthlySavingsUah >= businessPlan.monthlyPaymentUah
-                          ? tr('Економія СЕС перекриває кредит 5–7–9%!', 'Экономия СЭС перекрывает кредит 5–7–9%!')
-                          : `${tr('Покриття кредиту:', 'Покрытие кредита:')} ${Math.round((monthlySavingsUah / Math.max(1, businessPlan.monthlyPaymentUah)) * 100)}%`}
-                      </span>
-                    )
-                  ) : (
-                    creditPlan.eligible && (
-                      <span className="text-[11px] font-mono font-bold text-emerald-300 tabular-nums">
-                        {monthlySavingsUah >= creditPlan.year1MonthlyUah
-                          ? payback.seasonalBreakdown.winter.monthlySavingsUah >= creditPlan.year1MonthlyUah
-                            ? tr('Економія перекриває платіж цілий рік!', 'Экономия перекрывает платёж круглый год!')
-                            : creditPlan.overMaxLimit
-                              ? tr('Середньорічна економія перекриває платіж (ліміт 480к)', 'Среднегодовая экономия перекрывает платёж (лимит 480к)')
-                              : tr('Середньорічна економія ≥ платежу (взимку доплата)', 'Среднегодовая экономия ≥ платежа (зимой доплата)')
-                          : creditPlan.overMaxLimit
-                            ? `${tr('Середнє покриття за 480к:', 'Среднее покрытие по 480к:')} ${Math.round((monthlySavingsUah / Math.max(1, creditPlan.year1MonthlyUah)) * 100)}%`
-                            : `${tr('Покриття в середньому за рік:', 'Покрытие в среднем за год:')} ${Math.round((monthlySavingsUah / Math.max(1, creditPlan.year1MonthlyUah)) * 100)}%`}
-                      </span>
-                    )
-                  )}
-                </div>
+            {blockGuardNotice && (
+              <div role="status" className="text-xs font-bold text-amber-800 bg-amber-50 border border-amber-200 rounded-xl px-3.5 py-2">
+                {tr('Для прорахунку має бути активований хоча б один блок (Інвертор, АКБ або Сонячні батареї).', 'Для расчёта должен быть активен хотя бы один блок (Инвертор, АКБ или Солнечные батареи).')}
+              </div>
+            )}
+          </>
+        );
 
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mt-3">
-                  <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
-                    <div className="text-[11px] text-sky-100/85 mb-1">
-                      {calcTariffType === 'business'
-                        ? tr(`Кредит 5–7–9% (${businessPlan.termMonths} м.)`, `Кредит 5–7–9% (${businessPlan.termMonths} м.)`)
-                        : tr(`Платіж (${creditTermMonths} міс.)`, `Платёж (${creditTermMonths} мес.)`)}
-                    </div>
-                    <div className="font-mono text-xl font-extrabold text-[#fbbf24] tabular-nums">
-                      {calcTariffType === 'business'
-                        ? businessPlan.eligible
-                          ? `~${formatPlainUah(businessPlan.monthlyPaymentUah)}`
-                          : '—'
-                        : creditPlan.eligible
-                          ? `${formatPlainUah(creditPlan.year1MonthlyUah)}`
-                          : '—'}
-                    </div>
-                    <div className="text-[10px] text-sky-200/85 mt-0.5">
-                      {calcTariffType === 'business' ? tr('~7% річних без ліміту', '~7% годовых без лимита') : tr('0% у 1-й рік', '0% в 1-й год')}
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
-                    <div className="text-[11px] text-sky-100/85 mb-1">{tr('Економія / місяць', 'Экономия / месяц')}</div>
-                    <div className="font-mono text-xl font-extrabold text-emerald-300 tabular-nums">
-                      ~{monthlySavingsUah.toLocaleString('uk-UA')} ₴
-                    </div>
-                    <div className="text-[10px] text-sky-200/85 mt-0.5">
-                      ~{annualSavingsUah.toLocaleString('uk-UA')} ₴/{tr('рік', 'год')}
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
-                    <div className="text-[11px] text-sky-100/85 mb-1">{tr('Потужність СЕС', 'Мощность СЭС')}</div>
-                    <div className="font-mono text-xl font-extrabold text-white tabular-nums">
-                      {recommendedKw} {tr('кВт', 'кВт')}
-                    </div>
-                    <div className="text-[10px] text-sky-200/85 mt-0.5 tabular-nums">
-                      ~{estimatedAnnualGenKwh.toLocaleString('uk-UA')} {tr('кВт·год/р.', 'кВт·ч/г.')}
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
-                    <div className="text-[11px] text-sky-100/85 mb-1">{tr('Окупність (орієнт.)', 'Окупаемость (ориент.)')}</div>
-                    <div className="font-mono text-xl font-extrabold text-sky-200 tabular-nums">
-                      {paybackMonths ? `~${paybackMonths} ${tr('міс.', 'мес.')}` : '—'}
-                    </div>
-                    <div className="text-[10px] text-sky-200/85 mt-0.5">
-                      {coveragePct}% {tr('покриття', 'покрытия')}
-                    </div>
-                  </div>
-                </div>
+        const renderCalculatorPanels = (inModal: boolean) => {
+          const prefix = inModal ? 'calc-modal' : 'calc';
+          return (
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+              {/* Left Controls: Sliders + Value Input Fields */}
+              <div className="lg:col-span-5 ec-glass-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between gap-5">
+                <div className="space-y-5">
+                  <SliderNumberField
+                    id={`${prefix}-monthly-kwh`}
+                    label={tr('Середньомісячне споживання', 'Среднемесячное потребление')}
+                    unit={tr('кВт·год', 'кВт·ч')}
+                    min={50}
+                    max={50000}
+                    sliderMin={100}
+                    sliderMax={calcTariffType === 'business' ? 20000 : 6000}
+                    step={50}
+                    value={safeMonthlyKwh}
+                    onChange={(nextVal) => setMonthlyKwh(nextVal)}
+                    minLabel="100"
+                    midLabel={calcTariffType === 'business' ? '10 000' : '3 000'}
+                    maxLabel={calcTariffType === 'business' ? '20 000' : '6 000'}
+                  />
 
-                {/* Seasonal Generation & Savings Breakdown */}
-                <div className="mt-3.5 grid grid-cols-3 gap-2.5">
-                  <div className="rounded-xl bg-amber-400/12 border border-amber-300/25 px-3 py-2">
-                    <div className="text-[10.5px] font-bold text-amber-200">{tr('Літо (черв–серп)', 'Лето (июн–авг)')}</div>
-                    <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
-                      ~{payback.seasonalBreakdown.summer.monthlySavingsUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
-                    </div>
-                    <div className="font-mono text-[10px] text-amber-100/80">
-                      {payback.seasonalBreakdown.summer.monthlyGenKwh} {tr('кВт·год', 'кВт·ч')} · {payback.seasonalBreakdown.summer.coveragePct}%
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-sky-400/12 border border-sky-300/25 px-3 py-2">
-                    <div className="text-[10.5px] font-bold text-sky-200">{tr('Весна / Осінь', 'Весна / Осень')}</div>
-                    <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
-                      ~{payback.seasonalBreakdown.springAutumn.monthlySavingsUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
-                    </div>
-                    <div className="font-mono text-[10px] text-sky-100/80">
-                      {payback.seasonalBreakdown.springAutumn.monthlyGenKwh} {tr('кВт·год', 'кВт·ч')} · {payback.seasonalBreakdown.springAutumn.coveragePct}%
-                    </div>
-                  </div>
-                  <div className="rounded-xl bg-white/8 border border-white/15 px-3 py-2">
-                    <div className="text-[10.5px] font-bold text-sky-100/85">{tr('Зима (груд–лют)', 'Зима (дек–фев)')}</div>
-                    <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
-                      ~{payback.seasonalBreakdown.winter.monthlySavingsUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
-                    </div>
-                    <div className="font-mono text-[10px] text-sky-100/75">
-                      {payback.seasonalBreakdown.winter.monthlyGenKwh} {tr('кВт·год', 'кВт·ч')} · {payback.seasonalBreakdown.winter.coveragePct}%
-                    </div>
-                  </div>
-                </div>
-
-                {/* Interactive Oschadbank Term & Compensation Selector (Home) vs Business 5-7-9% */}
-                {calcTariffType === 'home' && creditPlan.eligible && (
-                  <div className="mt-4 rounded-xl bg-white/10 border border-sky-200/20 p-3.5 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1">
-                        <span className="text-[10.5px] text-sky-100/80 mr-1">{tr('Строк:', 'Срок:')}</span>
-                        {OSCHAD_TERM_PRESETS.map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => setCreditTermMonths(m)}
-                            className={`px-2 py-0.5 rounded text-[10.5px] font-mono font-bold cursor-pointer transition-colors ${
-                              creditTermMonths === m
-                                ? 'bg-[#f59e0b] text-[#07213e]'
-                                : 'bg-[#07213e]/65 text-sky-100 hover:bg-[#07213e]'
-                            }`}
-                          >
-                            {m}
-                          </button>
-                        ))}
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <span className="text-[10.5px] text-sky-100/80 mr-1">{tr('Компенс.:', 'Компенс.:')}</span>
-                        {OSCHAD_STATE_COMPENSATION_PRESETS.map((pct) => (
-                          <button
-                            key={pct}
-                            type="button"
-                            onClick={() => setStateCompensationPct(pct)}
-                            className={`px-2 py-0.5 rounded text-[10.5px] font-mono font-bold cursor-pointer transition-colors ${
-                              stateCompensationPct === pct
-                                ? 'bg-emerald-400 text-[#061c36]'
-                                : 'bg-[#07213e]/65 text-sky-100 hover:bg-[#07213e]'
-                            }`}
-                          >
-                            {pct === 0 ? tr('Ні', 'Нет') : `-${pct}%`}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] font-mono text-sky-100">
-                      <span>1-й р. (0%): <strong className="text-emerald-300">{formatPlainUah(creditPlan.year1MonthlyUah)}</strong></span>
-                      {creditPlan.year2MonthlyUah > 0 && (
-                        <span>2-й р. (5%): <strong className="text-white">{formatPlainUah(creditPlan.year2MonthlyUah)}</strong></span>
-                      )}
-                      {creditPlan.year3MonthlyUah > 0 && (
-                        <span>3-й р. (7%): <strong className="text-white">{formatPlainUah(creditPlan.year3MonthlyUah)}</strong></span>
-                      )}
-                      <span>{tr('Комісія 1.5%:', 'Комиссия 1.5%:')} <strong className="text-white">{formatPlainUah(creditPlan.oneTimeCommissionUah)}</strong></span>
-                      {creditPlan.overMaxLimit && (
-                        <span className="text-[#fbbf24]">
-                          {tr('Власний внесок понад 480к:', 'Собственный взнос свыше 480к:')} <strong>{formatPlainUah(creditPlan.overLimitDownPaymentUah)}</strong>
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex flex-wrap items-center justify-between gap-2 text-[10.5px] text-sky-100/80 leading-snug">
-                      <p>
-                        {tr(
-                          'Умови програми: 1–10 кВт, приватний будинок ≤ 250 м², підтвердження монтажу в банку до 180 дн., дострокове погашення без штрафів (з 4-го року UIRD 3м + 7%).',
-                          'Условия программы: 1–10 кВт, частный дом ≤ 250 м², подтверждение монтажа в банке до 180 дн., досрочное погашение без штрафов (с 4-го года UIRD 3м + 7%).',
-                        )}
-                      </p>
-                      <a
-                        href="/credit-terms"
-                        onClick={(e) => {
-                          if (onNavigateCreditTerms && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-                            e.preventDefault();
-                            onNavigateCreditTerms();
+                  <div className="pt-3 border-t border-sky-200/70 space-y-2.5">
+                    <SliderNumberField
+                      id={`${prefix}-tariff`}
+                      label={tr('Тариф на електроенергію', 'Тариф на электроэнергию')}
+                      unit="₴"
+                      min={1}
+                      max={30}
+                      sliderMin={1.5}
+                      sliderMax={15}
+                      step={0.1}
+                      value={safeTariffUah}
+                      onChange={handleTariffInputChange}
+                      minLabel="1.5 ₴"
+                      midLabel={`4.32 ${tr('дім', 'дом')} · 9.60 ${tr('бізнес', 'бизнес')}`}
+                      maxLabel="15.0 ₴"
+                    />
+                    <label className="inline-flex items-center gap-2 text-xs font-bold text-[#1c3d5e] cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={calcTariffType === 'business'}
+                        onChange={(e) => {
+                          const isBiz = e.target.checked;
+                          setCalcTariffType(isBiz ? 'business' : 'home');
+                          setTariffUah(isBiz ? DEFAULT_BUSINESS_TARIFF_UAH : DEFAULT_RESIDENTIAL_TARIFF_UAH);
+                          if (isBiz && creditTermMonths > 60) {
+                            setCreditTermMonths(60);
                           }
                         }}
-                        className="font-bold text-[#fbbf24] hover:text-amber-200 underline decoration-amber-300/60 shrink-0"
-                      >
-                        {tr('Повні умови розстрочки →', 'Полные условия рассрочки →')}
-                      </a>
-                    </div>
+                        className="w-4 h-4 rounded accent-[#0b66b2] cursor-pointer"
+                      />
+                      <span>{tr('Бізнес-обʼєкт 380 В (програма 5–7–9%)', 'Бизнес-объект 380 В (программа 5–7–9%)')}</span>
+                    </label>
                   </div>
-                )}
 
-                {calcTariffType === 'business' && businessPlan.eligible && (
-                  <div className="mt-4 rounded-xl bg-white/10 border border-sky-200/20 p-3.5 space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="text-[11px] font-bold text-[#fbbf24]">
-                        {tr('Держпрограма для бізнесу «5–7–9%» (без обмеження 480 тис. ₴)', 'Госпрограмма для бизнеса «5–7–9%» (без ограничения 480 тыс. ₴)')}
-                      </span>
-                      <div className="flex items-center gap-1">
-                        <span className="text-[10.5px] text-sky-100/80 mr-1">{tr('Строк:', 'Срок:')}</span>
-                        {([12, 24, 36, 60] as const).map((m) => (
-                          <button
-                            key={m}
-                            type="button"
-                            onClick={() => setCreditTermMonths(m)}
-                            className={`px-2 py-0.5 rounded text-[10.5px] font-mono font-bold cursor-pointer transition-colors ${
-                              Math.min(60, creditTermMonths) === m
-                                ? 'bg-[#f59e0b] text-[#07213e]'
-                                : 'bg-[#07213e]/65 text-sky-100 hover:bg-[#07213e]'
-                            }`}
-                          >
-                            {m}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] font-mono text-sky-100">
-                      <span>{tr('Тіло кредиту:', 'Тело кредита:')} <strong className="text-white">{formatPlainUah(businessPlan.creditPrincipalUah)}</strong></span>
-                      <span>{tr('Ставка:', 'Ставка:')} <strong className="text-emerald-300">~7% / рік</strong></span>
-                      <span>{tr('Аванс:', 'Аванс:')} <strong className="text-white">0 ₴</strong></span>
-                    </div>
-                  </div>
-                )}
+                  {(includeBattery || includeInverter) && (
+                    <div className="space-y-4 pt-3 border-t border-sky-200/70">
+                      <SliderNumberField
+                        id={`${prefix}-outage-hours`}
+                        label={tr('Тривалість автономної роботи', 'Время автономной работы')}
+                        unit={tr('год', 'ч')}
+                        min={1}
+                        max={48}
+                        sliderMin={1}
+                        sliderMax={36}
+                        step={1}
+                        value={safeOutageHours}
+                        onChange={(nextVal) => setOutageHours(nextVal)}
+                        minLabel={`1 ${tr('год', 'ч')}`}
+                        midLabel={`12 ${tr('год', 'ч')}`}
+                        maxLabel={`36 ${tr('год', 'ч')}`}
+                      />
 
-                <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 text-xs text-sky-100">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Zap className="w-3.5 h-3.5 text-[#fbbf24]" />
-                    {tr('Генерація станції:', 'Генерация станции:')}{' '}
-                    <strong className="font-mono text-white">~{estimatedAnnualGenKwh.toLocaleString('uk-UA')} {tr('кВт·год/рік', 'кВт·ч/год')}</strong>
-                  </span>
-                  {indicativeCapexUah && (
-                    <span className="inline-flex items-center gap-1.5 text-sky-100/90">
-                      {tr('Повна вартість під ключ:', 'Полная стоимость под ключ:')}{' '}
-                      <strong className="font-mono text-white">~{indicativeCapexUah.toLocaleString('uk-UA')} ₴</strong>
-                    </span>
+                      <SliderNumberField
+                        id={`${prefix}-critical-share`}
+                        label={tr('Частка резервування в щиті', 'Доля резервирования в щите')}
+                        unit="%"
+                        min={25}
+                        max={100}
+                        sliderMin={25}
+                        sliderMax={100}
+                        step={5}
+                        value={unified.safeCriticalSharePct}
+                        onChange={(nextVal) => setCriticalSharePct(nextVal)}
+                        minLabel={`25% (${tr('критичні', 'критичные')})`}
+                        midLabel="65%"
+                        maxLabel={`100% (${tr('весь обʼєкт', 'весь объект')})`}
+                      />
+                    </div>
                   )}
                 </div>
-              </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-sky-200/15">
-                <span className="text-xs text-sky-100/85 max-w-md">
-                  {calcTariffType === 'business'
+                <div className="pt-3 border-t border-sky-200/75 text-[11px] text-[#1c3d5e] font-medium leading-relaxed">
+                  {includePanels
                     ? tr(
-                        'Підготуємо ТЕО, проєкт під 380 В і пакет документів для фінансування за програмою 5–7–9%.',
-                        'Подготовим ТЭО, проект под 380 В и пакет документов для финансирования по программе 5–7–9%.',
+                        `Розрахунок за PVGIS для Одеси (~${ODESA_ANNUAL_YIELD_PER_KW.toLocaleString('uk-UA')} кВт·год/рік з 1 кВт панелей), пряме споживання ${directSelfPct}% та залік надлишків. Усі суми вказані у гривнях (₴).`,
+                        `Расчёт по PVGIS для Одессы (~${ODESA_ANNUAL_YIELD_PER_KW.toLocaleString('uk-UA')} кВт·ч/год с 1 кВт панелей), прямое потребление ${directSelfPct}% и зачёт излишков. Все суммы указаны в гривнах (₴).`,
                       )
                     : tr(
-                        'Інженер перевірить ваш щит, фазність (220/380 В) та підготує рахунок-фактуру для Ощадбанку.',
-                        'Инженер проверит ваш щит, фазность (220/380 В) и подготовит счёт-фактуру для Ощадбанка.',
+                        'Інженерний розрахунок резервування LiFePO4 (90% DoD, ККД 94%) та потужності інвертора у гривнях (₴).',
+                        'Инженерный расчёт резервирования LiFePO4 (90% DoD, КПД 94%) и мощности инвертора в гривнах (₴).',
                       )}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const summaryNote = [
-                      `${tr('Споживання', 'Потребление')}: ${safeMonthlyKwh} ${tr('кВт·год/міс', 'кВт·ч/мес')}`,
-                      `${tr('Тариф', 'Тариф')}: ${safeTariffUah} грн/кВт·год (${calcTariffType === 'business' ? tr('Бізнес 380 В', 'Бизнес 380 В') : tr('Дім / Квартира', 'Дом / Квартира')}) · ${calcSystemMode === 'hybrid' ? tr('Гібридна з АКБ', 'Гибридная с АКБ') : tr('Мережева без АКБ', 'Сетевая без АКБ')}`,
-                      `${tr('Рекомендована СЕС', 'Рекомендованная СЭС')}: ${recommendedKw} кВт (~${annualSavingsUah.toLocaleString('uk-UA')} грн/рік${paybackMonths ? `, ${tr('окупність', 'окупаемость')} ~${paybackMonths} ${tr('міс.', 'мес.')}` : ''})`,
-                      calcTariffType === 'business' && businessPlan.eligible
-                        ? `${tr('Програма 5–7–9%', 'Программа 5–7–9%')}: ${businessPlan.termMonths} міс., платіж ~${formatPlainUah(businessPlan.monthlyPaymentUah)}/міс`
-                        : creditPlan.eligible
-                          ? `${tr('Розстрочка Ощадбанк', 'Рассрочка Ощадбанк')}: ${creditTermMonths} міс., платіж 0% (1-й рік) — ${formatPlainUah(creditPlan.year1MonthlyUah)}/міс${creditPlan.overMaxLimit ? `, внесок понад 480к: ${formatPlainUah(creditPlan.overLimitDownPaymentUah)}` : ''}`
-                          : '',
-                      primaryCalcKit ? `${tr('Підібраний комплект', 'Подобранный комплект')}: ${primaryCalcKit.title} (SKU ${primaryCalcKit.sku}, ${formatUahFromUsd(primaryCalcKit.price, usdUahRate)})` : '',
-                    ]
-                      .filter(Boolean)
-                      .join('\n');
-                    track({ name: 'cta_click', placement: 'section', scenario: 'solar' });
-                    trackEvent('calculator_used', { tariff_type: calcTariffType, monthly_kwh: safeMonthlyKwh, recommended_kw: recommendedKw, submitted: true });
-                    onOpenLeadModal(
-                      calcTariffType === 'business'
-                        ? `Бізнес 5–7–9%: СЕС ${recommendedKw} кВт (${safeMonthlyKwh} кВт·год/міс)`
-                        : `Розстрочка 0% (${creditTermMonths} міс.): СЕС ${recommendedKw} кВт (${safeMonthlyKwh} кВт·год/міс)`,
-                      indicativeCapexUah && usdUahRate ? Math.round(indicativeCapexUah / usdUahRate) : primaryCalcKit?.price,
-                      'section',
-                      summaryNote,
-                    );
-                  }}
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#f59e0b] hover:bg-[#fbbf24] text-[#07213e] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
-                >
-                  {calcTariffType === 'business'
-                    ? tr('Отримати розрахунок 5–7–9%', 'Получить расчёт 5–7–9%')
-                    : tr('Оформити СЕС під 0%', 'Оформить СЭС под 0%')}
-                  <ArrowRight className="w-4 h-4" />
-                </button>
+                </div>
               </div>
-            </div>
-          </div>
 
-          {matchedCalculatorProducts.length > 0 && (
-            <div>
-              <div className="ec-glass-plate rounded-2xl px-5 py-3.5 mb-5 flex flex-wrap items-center justify-between gap-2">
-                <h3 className="text-base font-extrabold text-[#07213e]">
-                  {tr('Підібрані комплекти та рішення з каталогу під', 'Подобранные комплекты и решения из каталога под')}{' '}
-                  <span className="text-[#0b66b2]">{recommendedKw} кВт</span>
-                </h3>
-                <button
-                  type="button"
-                  onClick={() => onNavigateShop(recommendedKw <= 15 ? 'kits' : 'inverters')}
-                  className="text-xs font-extrabold text-[#0b66b2] hover:underline cursor-pointer"
-                >
-                  {tr('Переглянути всі рішення →', 'Посмотреть все решения →')}
-                </button>
-              </div>
-              <PerformanceProfiler id="HomeView.CalculatorProducts" itemCount={matchedCalculatorProducts.length}>
-                <div className={calcGridClass}>
-                  {matchedCalculatorProducts.map((prod) => (
-                    <ProductCard
-                      usdUahRate={usdUahRate}
-                      key={`calc-${prod.id}`}
-                      product={prod}
-                      onSelect={onSelectProduct}
-                      onQuickView={onQuickViewProduct}
-                      isWishlisted={wishlistSet.has(prod.id)}
-                      onToggleWishlist={onToggleWishlist}
-                      isCompared={compareSet.has(prod.id)}
-                      onToggleCompare={onToggleCompare}
-                      onAddToCart={onAddToCart}
-                      onCalculatePayback={onCalculatePayback}
-                      onNavigateCreditTerms={onNavigateCreditTerms}
-                      onRequestQuote={(p) =>
-                        onOpenLeadModal(
-                          `Розрахунок (${recommendedKw} кВт): ${p.title}`,
-                          p.price,
-                          'section',
-                          `${tr('Споживання', 'Потребление')}: ${safeMonthlyKwh} ${tr('кВт·год/міс', 'кВт·ч/мес')} · ${tr('Тариф', 'Тариф')}: ${safeTariffUah} грн`,
-                        )
+              {/* Right Results Card (strictly UAH, interactive click opens modal when inline) */}
+              <div
+                onClick={
+                  !inModal
+                    ? (e) => {
+                        const target = e.target as HTMLElement;
+                        if (target.closest('button, input, a, select, label')) return;
+                        setCalcModalOpen(true);
                       }
-                    />
-                  ))}
+                    : undefined
+                }
+                title={!inModal ? tr('Натисніть, щоб відкрити розрахунок у розгорнутому вікні', 'Нажмите, чтобы открыть расчёт в развёрнутом окне') : undefined}
+                className={`lg:col-span-7 ec-glass-sapphire text-white rounded-2xl p-6 sm:p-7 flex flex-col justify-between gap-5 ${
+                  !inModal ? 'cursor-pointer hover:ring-2 hover:ring-sky-300/60 transition-all' : ''
+                }`}
+              >
+                <div>
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                    <span className="text-xs font-bold text-[#fbbf24] uppercase tracking-wider">
+                      {[
+                        includeInverter && tr('Інвертор', 'Инвертор'),
+                        includeBattery && tr('АКБ', 'АКБ'),
+                        includePanels && tr('Сонячні батареї', 'Солнечные батареи'),
+                      ]
+                        .filter(Boolean)
+                        .join(' + ')}
+                    </span>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        <span className="text-[11px] text-sky-200 mr-2">{tr('Орієнтовна сума:', 'Ориентировочная сумма:')}</span>
+                        <span
+                          id={inModal ? 'calc-modal-total-uah' : 'calc-total-uah'}
+                          className="font-mono text-lg sm:text-xl font-extrabold text-white tabular-nums"
+                        >
+                          ~{totalCostUah.toLocaleString('uk-UA')} ₴
+                        </span>
+                      </div>
+                      {!inModal && (
+                        <button
+                          type="button"
+                          onClick={() => setCalcModalOpen(true)}
+                          aria-label={tr('Відкрити калькулятор у розгорнутому вікні', 'Открыть калькулятор в развёрнутом окне')}
+                          className="inline-flex items-center gap-1 rounded-lg border border-sky-200/30 bg-white/10 hover:bg-white/20 px-2.5 py-1.5 text-[11px] font-bold text-sky-100 transition-colors cursor-pointer whitespace-nowrap"
+                        >
+                          <Maximize2 className="w-3.5 h-3.5" />
+                          <span className="hidden sm:inline">{tr('У вікні', 'В окне')}</span>
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mt-3">
+                    <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
+                      <div className="text-[11px] text-sky-100/85 mb-1">
+                        {calcTariffType === 'business'
+                          ? tr(`Кредит 5–7–9% (${businessPlan.termMonths} м.)`, `Кредит 5–7–9% (${businessPlan.termMonths} м.)`)
+                          : tr(`Платіж (${creditTermMonths} міс.)`, `Платёж (${creditTermMonths} мес.)`)}
+                      </div>
+                      <div className="font-mono text-xl font-extrabold text-[#fbbf24] tabular-nums">
+                        {calcTariffType === 'business'
+                          ? businessPlan.eligible
+                            ? `~${formatPlainUah(businessPlan.monthlyPaymentUah)}`
+                            : '—'
+                          : creditPlan.eligible
+                            ? `${formatPlainUah(creditPlan.year1MonthlyUah)}`
+                            : '—'}
+                      </div>
+                      <div className="text-[10px] text-sky-200/85 mt-0.5">
+                        {calcTariffType === 'business' ? tr('~7% річних', '~7% годовых') : tr('0% у 1-й рік', '0% в 1-й год')}
+                      </div>
+                    </div>
+
+                    {includePanels ? (
+                      <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
+                        <div className="text-[11px] text-sky-100/85 mb-1">{tr('Економія / місяць', 'Экономия / месяц')}</div>
+                        <div className="font-mono text-xl font-extrabold text-emerald-300 tabular-nums">
+                          ~{monthlySavingsUah.toLocaleString('uk-UA')} ₴
+                        </div>
+                        <div className="text-[10px] text-sky-200/85 mt-0.5">
+                          ~{annualSavingsUah.toLocaleString('uk-UA')} ₴/{tr('рік', 'год')}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
+                        <div className="text-[11px] text-sky-100/85 mb-1">{tr('Загальна сума', 'Итоговая сумма')}</div>
+                        <div className="font-mono text-xl font-extrabold text-emerald-300 tabular-nums">
+                          ~{totalCostUah.toLocaleString('uk-UA')} ₴
+                        </div>
+                        <div className="text-[10px] text-sky-200/85 mt-0.5">
+                          {tr('обладнання у гривнях', 'оборудование в гривнах')}
+                        </div>
+                      </div>
+                    )}
+
+                    <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
+                      <div className="text-[11px] text-sky-100/85 mb-1">
+                        {includeInverter
+                          ? tr('Інвертор', 'Инвертор')
+                          : includeBattery
+                            ? tr('Ємність АКБ', 'Ёмкость АКБ')
+                            : tr('Сонячне поле', 'Солнечное поле')}
+                      </div>
+                      <div className="font-mono text-xl font-extrabold text-white tabular-nums">
+                        {includeInverter
+                          ? `${recommendedInverterKw} кВт`
+                          : includeBattery
+                            ? `${recommendedBatteryKwh} ${tr('кВт·год', 'кВт·ч')}`
+                            : `${recommendedPanelsKw} кВт`}
+                      </div>
+                      <div className="text-[10px] text-sky-200/85 mt-0.5 tabular-nums">
+                        {includeInverter
+                          ? `${unified.phases}Ф · ~${unified.inverterCostUah.toLocaleString('uk-UA')} ₴`
+                          : includeBattery
+                            ? `${usableBatteryKwh} ${tr('кВт·год корисно', 'кВт·ч полезно')}`
+                            : `${panelsCount} × ${unified.panelWatts} Вт (~${unified.roofAreaM2} м²)`}
+                      </div>
+                    </div>
+
+                    {includePanels ? (
+                      <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
+                        <div className="text-[11px] text-sky-100/85 mb-1">{tr('Окупність (орієнт.)', 'Окупаемость (ориент.)')}</div>
+                        <div className="font-mono text-xl font-extrabold text-sky-200 tabular-nums">
+                          {paybackMonths ? `~${paybackMonths} ${tr('міс.', 'мес.')}` : '—'}
+                        </div>
+                        <div className="text-[10px] text-sky-200/85 mt-0.5">
+                          {coveragePct}% {tr('покриття', 'покрытия')}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
+                        <div className="text-[11px] text-sky-100/85 mb-1">{tr('Автономність', 'Автономность')}</div>
+                        <div className="font-mono text-xl font-extrabold text-sky-200 tabular-nums">
+                          {includeBattery ? `${recommendedBatteryKwh} ${tr('кВт·год', 'кВт·ч')}` : `${recommendedInverterKw} кВт`}
+                        </div>
+                        <div className="text-[10px] text-sky-200/85 mt-0.5">
+                          {includeBattery ? `${safeOutageHours} ${tr('год резерву', 'ч резерва')}` : `${unified.phases}Ф навантаження`}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  {includePanels && (
+                    <div className="mt-3.5 grid grid-cols-3 gap-2.5">
+                      <div className="rounded-xl bg-amber-400/12 border border-amber-300/25 px-3 py-2">
+                        <div className="text-[10.5px] font-bold text-amber-200">{tr('Літо (черв–серп)', 'Лето (июн–авг)')}</div>
+                        <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
+                          ~{unified.seasonalBreakdown.summer.monthlySavingsUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
+                        </div>
+                        <div className="font-mono text-[10px] text-amber-100/80">
+                          {unified.seasonalBreakdown.summer.monthlyGenKwh} {tr('кВт·год', 'кВт·ч')} · {unified.seasonalBreakdown.summer.coveragePct}%
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-sky-400/12 border border-sky-300/25 px-3 py-2">
+                        <div className="text-[10.5px] font-bold text-sky-200">{tr('Весна / Осінь', 'Весна / Осень')}</div>
+                        <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
+                          ~{unified.seasonalBreakdown.springAutumn.monthlySavingsUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
+                        </div>
+                        <div className="font-mono text-[10px] text-sky-100/80">
+                          {unified.seasonalBreakdown.springAutumn.monthlyGenKwh} {tr('кВт·год', 'кВт·ч')} · {unified.seasonalBreakdown.springAutumn.coveragePct}%
+                        </div>
+                      </div>
+                      <div className="rounded-xl bg-white/8 border border-white/15 px-3 py-2">
+                        <div className="text-[10.5px] font-bold text-sky-100/85">{tr('Зима (груд–лют)', 'Зима (дек–фев)')}</div>
+                        <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
+                          ~{unified.seasonalBreakdown.winter.monthlySavingsUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
+                        </div>
+                        <div className="font-mono text-[10px] text-sky-100/75">
+                          {unified.seasonalBreakdown.winter.monthlyGenKwh} {tr('кВт·год', 'кВт·ч')} · {unified.seasonalBreakdown.winter.coveragePct}%
+                        </div>
+                      </div>
+                    </div>
+                  )}
+
+                  {calcTariffType === 'home' && creditPlan.eligible && (
+                    <div className="mt-4 rounded-xl bg-white/10 border border-sky-200/20 p-4 space-y-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <SliderNumberField
+                          id={`${prefix}-credit-term`}
+                          label={tr('Строк розстрочки 0%', 'Срок рассрочки 0%')}
+                          unit={tr('міс', 'мес')}
+                          min={12}
+                          max={120}
+                          step={6}
+                          value={creditTermMonths}
+                          onChange={(nextVal) => setCreditTermMonths(nextVal)}
+                          variant="dark"
+                          minLabel={`12 ${tr('міс', 'мес')}`}
+                          maxLabel={`120 ${tr('міс', 'мес')}`}
+                        />
+                        <SliderNumberField
+                          id={`${prefix}-state-comp`}
+                          label={tr('Держкомпенсація тіла', 'Госкомпенсация тела')}
+                          unit="%"
+                          min={0}
+                          max={50}
+                          step={5}
+                          value={stateCompensationPct}
+                          onChange={(nextVal) => setStateCompensationPct(nextVal)}
+                          variant="dark"
+                          minLabel="0%"
+                          maxLabel="50%"
+                        />
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] font-mono text-sky-100 pt-1 border-t border-white/10">
+                        <span>1-й р. (0%): <strong className="text-emerald-300">{formatPlainUah(creditPlan.year1MonthlyUah)}</strong></span>
+                        {creditPlan.year2MonthlyUah > 0 && (
+                          <span>2-й р. (5%): <strong className="text-white">{formatPlainUah(creditPlan.year2MonthlyUah)}</strong></span>
+                        )}
+                        {creditPlan.year3MonthlyUah > 0 && (
+                          <span>3-й р. (7%): <strong className="text-white">{formatPlainUah(creditPlan.year3MonthlyUah)}</strong></span>
+                        )}
+                        <span>{tr('Комісія 1.5%:', 'Комиссия 1.5%:')} <strong className="text-white">{formatPlainUah(creditPlan.oneTimeCommissionUah)}</strong></span>
+                        {creditPlan.overMaxLimit && (
+                          <span className="text-[#fbbf24]">
+                            {tr('Власний внесок понад 480к:', 'Собственный взнос свыше 480к:')} <strong>{formatPlainUah(creditPlan.overLimitDownPaymentUah)}</strong>
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {calcTariffType === 'business' && businessPlan.eligible && (
+                    <div className="mt-4 rounded-xl bg-white/10 border border-sky-200/20 p-4 space-y-3">
+                      <div className="text-[11px] font-bold text-[#fbbf24]">
+                        {tr('Держпрограма для бізнесу «5–7–9%»', 'Госпрограмма для бизнеса «5–7–9%»')}
+                      </div>
+                      <SliderNumberField
+                        id={`${prefix}-business-term`}
+                        label={tr('Строк фінансування бізнесу', 'Срок финансирования бизнеса')}
+                        unit={tr('міс', 'мес')}
+                        min={12}
+                        max={60}
+                        step={6}
+                        value={Math.min(60, creditTermMonths)}
+                        onChange={(nextVal) => setCreditTermMonths(nextVal)}
+                        variant="dark"
+                        minLabel={`12 ${tr('міс', 'мес')}`}
+                        maxLabel={`60 ${tr('міс', 'мес')}`}
+                      />
+                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] font-mono text-sky-100">
+                        <span>{tr('Тіло кредиту:', 'Тело кредита:')} <strong className="text-white">{formatPlainUah(businessPlan.creditPrincipalUah)}</strong></span>
+                        <span>{tr('Ставка:', 'Ставка:')} <strong className="text-emerald-300">~7% / рік</strong></span>
+                        <span>{tr('Аванс:', 'Аванс:')} <strong className="text-white">0 ₴</strong></span>
+                      </div>
+                    </div>
+                  )}
+
+                  <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-sky-100 font-mono tabular-nums">
+                    {includeInverter && (
+                      <span>{tr('Інвертор', 'Инвертор')}: <strong className="text-white">{recommendedInverterKw} кВт (~{unified.inverterCostUah.toLocaleString('uk-UA')} ₴)</strong></span>
+                    )}
+                    {includeBattery && (
+                      <span>{tr('АКБ', 'АКБ')}: <strong className="text-white">{recommendedBatteryKwh} {tr('кВт·год', 'кВт·ч')} (~{unified.batteryCostUah.toLocaleString('uk-UA')} ₴)</strong></span>
+                    )}
+                    {includePanels && (
+                      <span>{tr('Панелі', 'Панели')}: <strong className="text-white">{panelsCount} × {unified.panelWatts} Вт (~{unified.panelsCostUah.toLocaleString('uk-UA')} ₴)</strong></span>
+                    )}
+                    {includePanels && (
+                      <span>{tr('Генерація:', 'Генерация:')} <strong className="text-emerald-300">~{estimatedAnnualGenKwh.toLocaleString('uk-UA')} {tr('кВт·год/р.', 'кВт·ч/г.')}</strong></span>
+                    )}
+                  </div>
                 </div>
-                  </PerformanceProfiler>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-sky-200/15">
+                  <span className="text-xs text-sky-100/85 max-w-md">
+                    {tr(
+                      'Інженер перевірить ваш щит, сумісність компонентів та підготує детальний кошторис або рахунок-фактуру.',
+                      'Инженер проверит ваш щит, совместимость компонентов и подготовит детальную смету или счёт-фактуру.',
+                    )}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      id={inModal ? 'open-3d-modal-calc-modal-btn' : 'open-3d-panel-btn'}
+                      type="button"
+                      onClick={() => {
+                        setCalcModalOpen(false);
+                        setShow3DModal(true);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl border border-emerald-300/50 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      <Box className="w-3.5 h-3.5" />
+                      {tr('3D-модель та схема', '3D-модель и схема')}
+                    </button>
+                    {!inModal && (
+                      <button
+                        type="button"
+                        onClick={() => setCalcModalOpen(true)}
+                        className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl border border-sky-200/35 bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Maximize2 className="w-3.5 h-3.5" />
+                        {tr('Розгорнути у вікні', 'Развернуть в окне')}
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={handleOpenLeadFromCalculator}
+                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#f59e0b] hover:bg-[#fbbf24] text-[#07213e] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+                    >
+                      {tr('Оформити заявку / кошторис', 'Оформить заявку / смету')}
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  </div>
                 </div>
-              )}
+              </div>
             </div>
-          ) : (
-            <div id="calc-panel-battery" role="tabpanel" aria-labelledby="calc-tab-battery">
-              <BatterySizingCalculator
-                embedded
-                criticalSharePct={batteryCriticalSharePct}
-                onCriticalShareChange={setBatteryCriticalSharePct}
-                products={products}
-                usdUahRate={usdUahRate}
-                rateMeta={rateMeta}
-                wishlistIds={wishlistIds}
-                compareIds={compareIds}
-                onNavigateShop={onNavigateShop}
-                onSelectProduct={onSelectProduct}
-                onQuickViewProduct={onQuickViewProduct}
-                onToggleWishlist={onToggleWishlist}
-                onToggleCompare={onToggleCompare}
-                onAddToCart={onAddToCart}
-                onCalculatePayback={onCalculatePayback}
-                onNavigateCreditTerms={onNavigateCreditTerms}
-                onOpenLeadModal={onOpenLeadModal}
+          );
+        };
+
+        return (
+          <>
+            <section id="payback-calculator" className="relative overflow-hidden isolate ec-section border-b border-sky-200/45">
+              <span id="battery-sizing-calculator" className="sr-only" aria-hidden="true" />
+              <VideoBackground
+                position="absolute"
+                tone="light"
+                tint={HOME_VIDEO_SEGMENTS.calculator.tint}
+                start={HOME_VIDEO_SEGMENTS.calculator.start}
+                end={HOME_VIDEO_SEGMENTS.calculator.end}
+                brightness={0.54}
               />
-            </div>
-          )}
-        </div>
-      </section>
+              <div className="relative ec-container break-words hyphens-none">
+                <div className="ec-glass-plate rounded-2xl p-4 sm:p-6 lg:p-7 mb-6 flex flex-col gap-5">
+                  <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+                    <div className="max-w-2xl">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wide text-[#0b66b2] mb-1.5">
+                        <Calculator className="w-3.5 h-3.5" />
+                        <span>{tr('Єдиний інженерний калькулятор · Ціни в ₴', 'Единый инженерный калькулятор · Цены в ₴')}</span>
+                      </div>
+                      <h2 className="text-[clamp(1.2rem,4.5vw,1.875rem)] font-extrabold text-[#07213e] leading-tight mb-1.5">
+                        {tr('Конфігуратор системи, вартості та розстрочки 0%', 'Конфигуратор системы, стоимости и рассрочки 0%')}
+                      </h2>
+                      <p className="text-sm text-[#1c3d5e] font-medium leading-relaxed">
+                        {tr(
+                          'Увімкніть потрібні компоненти, налаштуйте параметри повзунками чи вручну — або відкрийте калькулятор у розгорнутому інтерактивному вікні.',
+                          'Включите нужные компоненты, настройте параметры ползунками или вручную — или откройте калькулятор в развёрнутом интерактивном окне.',
+                        )}
+                      </p>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto shrink-0">
+                      <button
+                        id="open-3d-modal-btn"
+                        type="button"
+                        onClick={() => setShow3DModal(true)}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Box className="w-4 h-4 shrink-0" />
+                        <span>{tr('3D-модель та схема', '3D-модель и схема')}</span>
+                      </button>
+                      <button
+                        id="open-calculator-modal-btn"
+                        type="button"
+                        onClick={() => setCalcModalOpen(true)}
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0b66b2] hover:bg-[#08508e] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+                      >
+                        <Maximize2 className="w-4 h-4 shrink-0" />
+                        <span>{tr('Відкрити калькулятор у вікні', 'Открыть калькулятор в окне')}</span>
+                      </button>
+                    </div>
+                  </div>
+
+                  {renderComponentBlocks(false)}
+                </div>
+
+                <div className="mb-6">
+                  {renderCalculatorPanels(false)}
+                </div>
+
+                {matchedCalculatorProducts.length > 0 && (
+                  <div>
+                    <div className="ec-glass-plate rounded-2xl px-5 py-3.5 mb-5 flex flex-wrap items-center justify-between gap-2">
+                      <h3 className="text-base font-extrabold text-[#07213e]">
+                        {tr('Підібране обладнання та комплекти під обрані компоненти', 'Подобранное оборудование и комплекты под выбранные компоненты')}
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onNavigateShop(
+                            includeInverter && includeBattery
+                              ? 'kits'
+                              : includeInverter
+                                ? 'inverters'
+                                : includeBattery
+                                  ? 'batteries'
+                                  : 'panels',
+                          )
+                        }
+                        className="text-xs font-extrabold text-[#0b66b2] hover:underline cursor-pointer"
+                      >
+                        {tr('Переглянути весь каталог →', 'Посмотреть весь каталог →')}
+                      </button>
+                    </div>
+                    <PerformanceProfiler id="HomeView.CalculatorProducts" itemCount={matchedCalculatorProducts.length}>
+                      <div className={calcGridClass}>
+                        {matchedCalculatorProducts.map((prod) => (
+                          <ProductCard
+                            usdUahRate={usdUahRate}
+                            key={`calc-${prod.id}`}
+                            product={prod}
+                            onSelect={onSelectProduct}
+                            onQuickView={onQuickViewProduct}
+                            isWishlisted={wishlistSet.has(prod.id)}
+                            onToggleWishlist={onToggleWishlist}
+                            isCompared={compareSet.has(prod.id)}
+                            onToggleCompare={onToggleCompare}
+                            onAddToCart={onAddToCart}
+                            onCalculatePayback={onCalculatePayback}
+                            onNavigateCreditTerms={onNavigateCreditTerms}
+                            onRequestQuote={(p) =>
+                              onOpenLeadModal(
+                                `Розрахунок (${recommendedKw} кВт): ${p.title}`,
+                                p.price,
+                                'section',
+                                `${tr('Споживання', 'Потребление')}: ${safeMonthlyKwh} ${tr('кВт·год/міс', 'кВт·ч/мес')}`,
+                              )
+                            }
+                          />
+                        ))}
+                      </div>
+                    </PerformanceProfiler>
+                  </div>
+                )}
+              </div>
+            </section>
+
+            {/* Expanded Interactive Calculator Modal */}
+            {calcModalOpen && (
+              <div
+                id="unified-calculator-modal"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="unified-calculator-modal-title"
+                onClick={() => setCalcModalOpen(false)}
+                className="fixed inset-0 z-[100] bg-[#06182c]/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5"
+              >
+                <div
+                  onClick={(e) => e.stopPropagation()}
+                  className="w-full max-w-6xl max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl border border-sky-200/70 bg-gradient-to-b from-[#f0f7ff] via-[#f8fbff] to-white shadow-[0_28px_80px_rgba(4,18,36,0.55)] text-[#07213e]"
+                >
+                  <div className="sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-7 py-4 border-b border-sky-200/80 bg-white/95 backdrop-blur-md">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#0b66b2]">
+                          <Calculator className="w-3.5 h-3.5" />
+                          {tr('Інтерактивний калькулятор Energo Comfort · ₴', 'Интерактивный калькулятор Energo Comfort · ₴')}
+                        </span>
+                        <span className="rounded-md bg-sky-100 px-2 py-0.5 font-mono text-[11px] font-extrabold text-[#0b66b2] tabular-nums">
+                          ~{totalCostUah.toLocaleString('uk-UA')} ₴
+                        </span>
+                      </div>
+                      <h2
+                        id="unified-calculator-modal-title"
+                        className="text-base sm:text-xl font-extrabold text-[#07213e] leading-snug truncate"
+                      >
+                        {tr('Конфігуратор системи, вартості та розстрочки 0%', 'Конфигуратор системы, стоимости и рассрочки 0%')}
+                      </h2>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setCalcModalOpen(false)}
+                      aria-label={tr('Закрити вікно калькулятора', 'Закрыть окно калькулятора')}
+                      className="w-10 h-10 rounded-xl border border-slate-200 bg-white flex items-center justify-center text-slate-600 hover:bg-slate-100 hover:text-[#07213e] cursor-pointer shrink-0 transition-colors"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+
+                  <div className="p-4 sm:p-6 lg:p-7 space-y-6">
+                    <div className="rounded-2xl bg-sky-50/85 border border-sky-200/80 p-4 space-y-3">
+                      {renderComponentBlocks(true)}
+                    </div>
+
+                    {renderCalculatorPanels(true)}
+
+                    {matchedCalculatorProducts.length > 0 && (
+                      <div className="space-y-3 pt-2 border-t border-sky-200/80">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <h3 className="text-sm sm:text-base font-extrabold text-[#07213e]">
+                            {tr('Підібране обладнання під ваш розрахунок', 'Подобранное оборудование под ваш расчёт')}
+                          </h3>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCalcModalOpen(false);
+                              onNavigateShop(
+                                includeInverter && includeBattery
+                                  ? 'kits'
+                                  : includeInverter
+                                    ? 'inverters'
+                                    : includeBattery
+                                      ? 'batteries'
+                                      : 'panels',
+                              );
+                            }}
+                            className="text-xs font-extrabold text-[#0b66b2] hover:underline cursor-pointer"
+                          >
+                            {tr('Відкрити у каталозі →', 'Открыть в каталоге →')}
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                          {matchedCalculatorProducts.map((prod) => (
+                            <button
+                              key={`calc-modal-prod-${prod.id}`}
+                              type="button"
+                              onClick={() => {
+                                setCalcModalOpen(false);
+                                onSelectProduct(prod);
+                              }}
+                              className="rounded-2xl border border-sky-200/90 bg-white hover:border-[#0b66b2] p-3 text-left transition-all hover:shadow-md cursor-pointer flex items-center gap-3"
+                            >
+                              <SmartImage
+                                src={prod.img}
+                                alt={isRussian ? prod.titleRu ?? prod.title : prod.title}
+                                wrapperClassName="w-14 h-14 rounded-xl bg-slate-50 border border-slate-100 shrink-0"
+                                className={`w-full h-full ${prod.isKit ? 'object-cover' : 'object-contain p-1'}`}
+                              />
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-bold text-[#07213e] line-clamp-2 leading-snug">
+                                  {isRussian ? prod.titleRu ?? prod.title : prod.title}
+                                </div>
+                                <div className="mt-1 font-mono text-xs font-extrabold text-[#0b66b2] tabular-nums">
+                                  {prod.price > 0
+                                    ? `${Math.round(prod.price * resolvedUsdRate).toLocaleString('uk-UA')} ₴`
+                                    : tr('За запитом', 'По запросу')}
+                                </div>
+                              </div>
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <System3DVisualizerModal
+              open={show3DModal}
+              products={products}
+              usdUahRate={resolvedUsdRate}
+              config={{
+                facilityMode: calcTariffType === 'business' ? 'warehouse' : 'home',
+                includeInverter,
+                includeBattery,
+                includePanels,
+                phases: unified.phases,
+                recommendedInverterKw,
+                recommendedBatteryKwh,
+                batteryModules: unified.batteryModules,
+                recommendedPanelsKw,
+                panelsCount,
+                panelWatts: unified.panelWatts,
+                monthlyKwh: safeMonthlyKwh,
+                tariffUah: safeTariffUah,
+                outageHours: safeOutageHours,
+                totalCostUah,
+                matchedInverter: unified.matchedInverter,
+                matchedBattery: unified.matchedBattery,
+                matchedPanel: unified.matchedPanel,
+                matchedKit: unified.matchedKit,
+              }}
+              onClose={() => setShow3DModal(false)}
+              onRequestQuote={(summary) => {
+                setShow3DModal(false);
+                onOpenLeadModal(
+                  `3D-конфігурація (${[includeInverter && 'Інвертор', includeBattery && 'АКБ', includePanels && 'СЕС'].filter(Boolean).join('+')}) — ~${totalCostUah.toLocaleString('uk-UA')} ₴`,
+                  Math.round(totalCostUah / resolvedUsdRate),
+                  'section',
+                  summary,
+                );
+              }}
+            />
+          </>
+        );
+      })()}
 
       {/* Featured Solutions & Hardware Showcase */}
       <section id="home-kits" className="relative overflow-hidden isolate ec-section">
@@ -1734,24 +2085,49 @@ export function HomeView({
             <p className="text-sm text-[#1c3d5e] font-medium leading-relaxed mb-5">
               {tr('Беремо на себе повний цикл впровадження — від вимірювання реальних пускових струмів та поділу щита до пусконалагодження й віддаленого моніторингу:', 'Берём на себя весь цикл: измеряем пусковые токи, разделяем нагрузки в щите, запускаем систему и настраиваем удалённый мониторинг.')}
             </p>
-            <ul className="space-y-2.5 mb-6 text-sm text-[#07213e] font-medium">
-              <li className="flex items-start gap-2.5">
-                <Check className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" strokeWidth={2.5} />
-                <span>{tr('Аналіз споживання та виділення критичної групи навантаження в електрощиті.', 'Анализируем потребление и выделяем критические нагрузки в электрощите.')}</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Check className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" strokeWidth={2.5} />
-                <span>{tr('Розрахунок пускових струмів насосів, компресорів і холодильного обладнання.', 'Рассчитываем пусковые токи насосов, компрессоров и холодильного оборудования.')}</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Check className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" strokeWidth={2.5} />
-                <span>{tr('Підбір сумісних інверторів (Deye, SolaX, Solis) і LiFePO4 АКБ без ризику помилки.', 'Подбираем совместимые инверторы (Deye, SolaX, Solis) и аккумуляторы LiFePO4.')}</span>
-              </li>
-              <li className="flex items-start gap-2.5">
-                <Check className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" strokeWidth={2.5} />
-                <span>{tr('Власний монтажний підрозділ в Одесі та офіційне гарантійне обслуговування.', 'Своя монтажная команда в Одессе и официальное гарантийное обслуживание.')}</span>
-              </li>
-            </ul>
+            <div className="space-y-2 mb-6 text-sm text-[#07213e] font-medium">
+              {[
+                {
+                  title: tr('Аналіз споживання та виділення критичної групи навантаження в електрощиті.', 'Анализируем потребление и выделяем критические нагрузки в электрощите.'),
+                  detail: tr('Перевіряємо ввідний щит (220/380 В), розподіляємо лінії на резервовані (котел, насос, холодильник, роутер, світло) та некритичні, встановлюємо АВР та захисну автоматику.', 'Проверяем вводной щит (220/380 В), разделяем линии на резервируемые (котёл, насос, холодильник, роутер, свет) и некритичные, устанавливаем АВР и защитную автоматику.'),
+                },
+                {
+                  title: tr('Розрахунок пускових струмів насосів, компресорів і холодильного обладнання.', 'Рассчитываем пусковые токи насосов, компрессоров и холодильного оборудования.'),
+                  detail: tr('Враховуємо коефіцієнти пуску (до 3×–5× від номіналу) для свердловинних насосів, кондиціонерів і компресорів, щоб інвертор не йшов у захист при старті.', 'Учитываем пусковые коэффициенты (до 3×–5× от номинала) для скважинных насосов, кондиционеров и компрессоров, чтобы инвертор не уходил в защиту при старте.'),
+                },
+                {
+                  title: tr('Підбір сумісних інверторів (Deye, SolaX, Solis) і LiFePO4 АКБ без ризику помилки.', 'Подбираем совместимые инверторы (Deye, SolaX, Solis) и аккумуляторы LiFePO4.'),
+                  detail: tr('Узгоджуємо напругу шини (48 В або HV), протокол зв’язку BMS, струми заряду/розряду та перетин кабелю під реальну потужність об’єкта.', 'Согласовываем напряжение шины (48 В или HV), протокол связи BMS, токи заряда/разряда и сечение кабеля под реальную мощность объекта.'),
+                },
+                {
+                  title: tr('Власний монтажний підрозділ в Одесі та офіційне гарантійне обслуговування.', 'Своя монтажная команда в Одессе и официальное гарантийное обслуживание.'),
+                  detail: tr('Монтаж під ключ за 2–5 днів без сторонніх підрядників, запуск моніторингу та повний гарантійний супровід в Одесі й області.', 'Монтаж под ключ за 2–5 дней без сторонних подрядчиков, запуск мониторинга и полное гарантийное сопровождение в Одессе и области.'),
+                },
+              ].map((item) => (
+                <button
+                  key={item.title}
+                  type="button"
+                  onClick={() =>
+                    setExpandedDetail({
+                      kicker: tr('Інженерний підхід · Енергоаудит', 'Инженерный подход · Энергоаудит'),
+                      title: item.title,
+                      summary: item.detail,
+                      primaryAction: {
+                        label: tr('Запросити інженера', 'Пригласить инженера'),
+                        onClick: () => onOpenLeadModal(`Аудит: ${item.title}`),
+                      },
+                    })
+                  }
+                  className="w-full flex items-start justify-between gap-2.5 rounded-xl px-3 py-2 bg-white/55 hover:bg-white border border-sky-100/90 hover:border-[#0b66b2] text-left transition-colors cursor-pointer"
+                >
+                  <span className="flex items-start gap-2.5">
+                    <Check className="w-4 h-4 text-[#0d9488] shrink-0 mt-0.5" strokeWidth={2.5} />
+                    <span>{item.title}</span>
+                  </span>
+                  <span className="text-[11px] font-bold text-[#0b66b2] shrink-0 mt-0.5">{tr('Деталі →', 'Детали →')}</span>
+                </button>
+              ))}
+            </div>
             <div className="flex flex-wrap gap-3">
               <button
                 type="button"
@@ -1847,7 +2223,15 @@ export function HomeView({
             {visibleCases.map((c) => (
               <article
                 key={c.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => onSelectCase(c)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectCase(c);
+                  }
+                }}
                 className="ec-glass-card rounded-2xl overflow-hidden h-full min-w-0 flex flex-col cursor-pointer hover:shadow-xl hover:-translate-y-0.5 transition-all duration-150"
               >
                 <div className="relative h-48 bg-[#061c36]">
@@ -1912,6 +2296,8 @@ export function HomeView({
                 title: 'Консультація',
                 desc: 'Уточнюємо вашу задачу, прилади та тип електромережі.',
                 detail: 'Знайомимось із вашим об’єктом',
+                expandedUk: 'Збираємо базові параметри об’єкта: 1 чи 3 фази, добове споживання, потрібний час автономії, перелік приладів та особливості даху або щитової.',
+                expandedRu: 'Собираем базовые параметры объекта: 1 или 3 фазы, суточное потребление, нужное время автономии, список приборов и особенности крыши или щитовой.',
                 Icon: PhoneCall,
               },
               {
@@ -1919,6 +2305,8 @@ export function HomeView({
                 title: 'Розрахунок і проєкт',
                 desc: 'Підбираємо сумісне обладнання та готуємо зрозумілий кошторис.',
                 detail: 'Погоджуємо конфігурацію',
+                expandedUk: 'Розраховуємо потужність інвертора, ємність АКБ та сонячне поле. Перевіряємо сумісність BMS, кабелів, захисту AC/DC та готуємо прозорий кошторис у гривнях.',
+                expandedRu: 'Рассчитываем мощность инвертора, ёмкость АКБ и солнечное поле. Проверяем совместимость BMS, кабелей, защиты AC/DC и готовим прозрачную смету в гривнах.',
                 Icon: Calculator,
               },
               {
@@ -1926,6 +2314,8 @@ export function HomeView({
                 title: 'Поставка і монтаж',
                 desc: 'Комплектуємо систему та встановлюємо її на об’єкті.',
                 detail: 'Працюємо за погодженим планом',
+                expandedUk: 'Привозимо обладнання зі складу в Одесі, монтуємо інвертор, АКБ, панелі та щитову автоматику за стандартами ПУЕ за 1–5 днів.',
+                expandedRu: 'Привозим оборудование со склада в Одессе, монтируем инвертор, АКБ, панели и щитовую автоматику по стандартам ПУЭ за 1–5 дней.',
                 Icon: Truck,
               },
               {
@@ -1933,12 +2323,27 @@ export function HomeView({
                 title: 'Запуск і сервіс',
                 desc: 'Перевіряємо систему, налаштовуємо моніторинг і гарантійний супровід.',
                 detail: 'Передаємо готову систему',
+                expandedUk: 'Тестуємо перемикання живлення під навантаженням, підключаємо хмарний застосунок на телефон, передаємо акти та гарантійний талон.',
+                expandedRu: 'Тестируем переключение питания под нагрузкой, подключаем облачное приложение на телефон, передаём акты и гарантийный талон.',
                 Icon: Zap,
               },
-            ].map(({ number, title, desc, detail, Icon }) => (
-              <article
+            ].map(({ number, title, desc, detail, expandedUk, expandedRu, Icon }) => (
+              <button
                 key={number}
-                className="group ec-glass-sapphire rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-300/60"
+                type="button"
+                onClick={() =>
+                  setExpandedDetail({
+                    kicker: `${tr('Порядок співпраці', 'Этапы работы')} · ${number}`,
+                    title: tr(title),
+                    badge: tr(detail),
+                    summary: tr(expandedUk, expandedRu),
+                    primaryAction: {
+                      label: tr('Обговорити проєкт', 'Обсудить проект'),
+                      onClick: () => onOpenLeadModal(`Етап ${number}: ${title}`),
+                    },
+                  })
+                }
+                className="group ec-glass-sapphire rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-300/60 text-left cursor-pointer"
               >
                 <div>
                   <div className="mb-4 flex items-center justify-between">
@@ -1952,10 +2357,11 @@ export function HomeView({
                   <h3 className="mb-1.5 text-[16px] font-bold text-white">{tr(title)}</h3>
                   <p className="text-[13px] leading-[1.55] text-sky-50/90">{tr(desc)}</p>
                 </div>
-                <div className="mt-5 border-t border-sky-200/15 pt-3 text-[11px] font-bold text-sky-200">
-                  {tr(detail)}
+                <div className="mt-5 border-t border-sky-200/15 pt-3 text-[11px] font-bold text-sky-200 flex items-center justify-between">
+                  <span>{tr(detail)}</span>
+                  <span className="text-[#fbbf24]">→</span>
                 </div>
-              </article>
+              </button>
             ))}
           </div>
 
@@ -2179,6 +2585,8 @@ export function HomeView({
           </form>
         </div>
       </section>
+
+      <ExpandableDetailModal item={expandedDetail} onClose={() => setExpandedDetail(null)} />
     </div>
   );
 }

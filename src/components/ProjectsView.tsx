@@ -66,7 +66,15 @@ export function ProjectsView({ projects, onSelectCase }: ProjectsViewProps) {
             {filtered.map((c) => (
               <article
                 key={c.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => onSelectCase(c)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    onSelectCase(c);
+                  }
+                }}
                 className="ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col min-w-0 cursor-pointer hover:shadow-xl hover:-translate-y-0.5 transition-all duration-150"
               >
                 <div className="relative h-48 bg-[#061c36]">

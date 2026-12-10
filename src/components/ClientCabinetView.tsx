@@ -450,7 +450,7 @@ export function ClientCabinetView({
 
         {activeTab === 'schemes' && <SystemSchemesTab onOpenLeadModal={onOpenLeadModal} />}
 
-        {activeTab === 'guide' && <TechGuideTab products={products} onOpenLeadModal={onOpenLeadModal} />}
+        {activeTab === 'guide' && <TechGuideTab products={products} usdUahRate={usdUahRate} onOpenLeadModal={onOpenLeadModal} />}
 
         {activeTab === 'overview' && (
           <>
@@ -676,7 +676,6 @@ export function ClientCabinetView({
                             <div className="text-sm font-extrabold text-[#0d1f33] font-mono">
                               {formatUahFromUsd(deal.totalUsd, usdUahRate)}
                             </div>
-                            <div className="text-[11px] text-slate-400 font-mono">≈ ${deal.totalUsd.toLocaleString('en-US')}</div>
                           </div>
                         )}
                       </div>

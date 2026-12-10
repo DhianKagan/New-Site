@@ -10,6 +10,7 @@ import { lazyWithRetry } from '../lib/lazyWithRetry.ts';
 import { tr } from '../lib/i18n.ts';
 import { PerformanceProfiler } from './PerformanceProfiler.tsx';
 import { VideoBackground } from './VideoBackground.tsx';
+import { ExpandableDetailModal, type ExpandableDetailItem } from './ExpandableDetailModal.tsx';
 
 const LazyHowItWorks3DCanvas = lazyWithRetry(
   () => import('./HowItWorks3DCanvas.tsx').then((m) => ({ default: m.HowItWorks3DCanvas })),
@@ -157,6 +158,7 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
   const [selectedNodeId, setSelectedNodeId] = useState<SystemNodeId>('inverter');
   const [activeMode, setActiveMode] = useState<SystemFlowMode>('day_solar');
   const [shouldLoad3D, setShouldLoad3D] = useState(false);
+  const [expandedDetail, setExpandedDetail] = useState<ExpandableDetailItem | null>(null);
   const sectionRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
@@ -293,7 +295,36 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
         </div>
 
         {/* Selected Node Header */}
-        <div className="mt-6 ec-glass-sapphire rounded-2xl px-5 py-4 sm:px-6 sm:py-5 flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <button
+          type="button"
+          onClick={() =>
+            setExpandedDetail({
+              kicker: `${activeNode.order} · ${tr(activeNode.specHighlightUk, activeNode.specHighlightRu)}`,
+              title: tr(activeNode.titleUk, activeNode.titleRu),
+              badge: tr(activeNode.connectionPathUk, activeNode.connectionPathRu),
+              summary: tr(activeNode.whyNeededUk, activeNode.whyNeededRu),
+              details: [
+                `${tr('Як підключається', 'Как подключается')}: ${tr(activeNode.howConnectsUk, activeNode.howConnectsRu)}`,
+                `${tr('Що дає власнику', 'Что даёт владельцу')}: ${tr(activeNode.whatGivesUk, activeNode.whatGivesRu)}`,
+              ],
+              primaryAction: {
+                label: tr('Підібрати схему під мій об’єкт', 'Подобрать схему под мой объект'),
+                onClick: () =>
+                  onOpenLeadModal(
+                    `Підбір системи (вузол: ${activeNode.titleUk})`,
+                    undefined,
+                    'section',
+                    `Користувач вивчав 3D-схему «Як це працює» (елемент: ${activeNode.titleUk}).`,
+                  ),
+              },
+              secondaryAction: {
+                label: tr('Перейти до калькулятора', 'Перейти к калькулятору'),
+                onClick: scrollToCalculator,
+              },
+            })
+          }
+          className="mt-6 w-full text-left ec-glass-sapphire rounded-2xl px-5 py-4 sm:px-6 sm:py-5 flex flex-col md:flex-row md:items-center justify-between gap-3 cursor-pointer hover:border-sky-300/60 transition-colors"
+        >
           <div>
             <div className="text-xs font-mono font-bold text-sky-200">
               {activeNode.order} · {tr(activeNode.specHighlightUk, activeNode.specHighlightRu)}
@@ -305,50 +336,158 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
           <div className="text-xs font-mono font-semibold text-sky-50 bg-white/12 border border-sky-200/25 rounded-xl px-3.5 py-2">
             {tr(activeNode.connectionPathUk, activeNode.connectionPathRu)}
           </div>
-        </div>
+        </button>
 
         {/* Selected Node Breakdown: 3 Uniform Glass Cards */}
         <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 items-stretch">
-          <article className="ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="w-9 h-9 rounded-xl bg-[#e6f3ff] text-[#0b66b2] flex items-center justify-center shrink-0">
-                <Cable className="w-4 h-4" />
-              </span>
-              <h4 className="text-[15px] font-extrabold text-[#061c36]">
-                {tr('Як і куди підключається', 'Как и куда подключается')}
-              </h4>
+          <article
+            role="button"
+            tabIndex={0}
+            onClick={() =>
+              setExpandedDetail({
+                kicker: `${activeNode.order} · ${tr(activeNode.titleUk, activeNode.titleRu)}`,
+                title: tr('Як і куди підключається', 'Как и куда подключается'),
+                badge: tr(activeNode.connectionPathUk, activeNode.connectionPathRu),
+                summary: tr(activeNode.howConnectsUk, activeNode.howConnectsRu),
+                details: [
+                  `${tr('Роль у системі', 'Роль в системе')}: ${tr(activeNode.whyNeededUk, activeNode.whyNeededRu)}`,
+                  `${tr('Перевага для власника', 'Преимущество для владельца')}: ${tr(activeNode.whatGivesUk, activeNode.whatGivesRu)}`,
+                ],
+                primaryAction: {
+                  label: tr('Підібрати схему під мій об’єкт', 'Подобрать схему под мой объект'),
+                  onClick: () =>
+                    onOpenLeadModal(
+                      `Підбір системи (вузол: ${activeNode.titleUk})`,
+                      undefined,
+                      'section',
+                    ),
+                },
+              })
+            }
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.currentTarget.click();
+              }
+            }}
+            className="ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left cursor-pointer hover:shadow-xl hover:border-[#0b66b2]/55 transition-all"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-[#e6f3ff] text-[#0b66b2] flex items-center justify-center shrink-0">
+                  <Cable className="w-4 h-4" />
+                </span>
+                <h4 className="text-[15px] font-extrabold text-[#061c36]">
+                  {tr('Як і куди підключається', 'Как и куда подключается')}
+                </h4>
+              </div>
+              <p className="text-sm text-[#133659] font-medium leading-[1.65]">
+                {tr(activeNode.howConnectsUk, activeNode.howConnectsRu)}
+              </p>
             </div>
-            <p className="text-sm text-[#133659] font-medium leading-[1.65]">
-              {tr(activeNode.howConnectsUk, activeNode.howConnectsRu)}
-            </p>
+            <div className="text-xs font-extrabold text-[#0b66b2] pt-2 border-t border-sky-200/60">
+              {tr('Розгорнути деталі →', 'Развернуть детали →')}
+            </div>
           </article>
 
-          <article className="ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="w-9 h-9 rounded-xl bg-amber-50 text-[#d97706] flex items-center justify-center shrink-0">
-                <HelpCircle className="w-4 h-4" />
-              </span>
-              <h4 className="text-[15px] font-extrabold text-[#061c36]">
-                {tr('Навіщо потрібен у системі', 'Зачем нужен в системе')}
-              </h4>
+          <article
+            role="button"
+            tabIndex={0}
+            onClick={() =>
+              setExpandedDetail({
+                kicker: `${activeNode.order} · ${tr(activeNode.titleUk, activeNode.titleRu)}`,
+                title: tr('Навіщо потрібен у системі', 'Зачем нужен в системе'),
+                badge: tr(activeNode.specHighlightUk, activeNode.specHighlightRu),
+                summary: tr(activeNode.whyNeededUk, activeNode.whyNeededRu),
+                details: [
+                  `${tr('Схема підключення', 'Схема подключения')}: ${tr(activeNode.howConnectsUk, activeNode.howConnectsRu)}`,
+                  `${tr('Результат для об’єкта', 'Результат для объекта')}: ${tr(activeNode.whatGivesUk, activeNode.whatGivesRu)}`,
+                ],
+                primaryAction: {
+                  label: tr('Підібрати схему під мій об’єкт', 'Подобрать схему под мой объект'),
+                  onClick: () =>
+                    onOpenLeadModal(
+                      `Підбір системи (вузол: ${activeNode.titleUk})`,
+                      undefined,
+                      'section',
+                    ),
+                },
+              })
+            }
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.currentTarget.click();
+              }
+            }}
+            className="ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left cursor-pointer hover:shadow-xl hover:border-[#0b66b2]/55 transition-all"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-amber-50 text-[#d97706] flex items-center justify-center shrink-0">
+                  <HelpCircle className="w-4 h-4" />
+                </span>
+                <h4 className="text-[15px] font-extrabold text-[#061c36]">
+                  {tr('Навіщо потрібен у системі', 'Зачем нужен в системе')}
+                </h4>
+              </div>
+              <p className="text-sm text-[#133659] font-medium leading-[1.65]">
+                {tr(activeNode.whyNeededUk, activeNode.whyNeededRu)}
+              </p>
             </div>
-            <p className="text-sm text-[#133659] font-medium leading-[1.65]">
-              {tr(activeNode.whyNeededUk, activeNode.whyNeededRu)}
-            </p>
+            <div className="text-xs font-extrabold text-[#0b66b2] pt-2 border-t border-sky-200/60">
+              {tr('Розгорнути деталі →', 'Развернуть детали →')}
+            </div>
           </article>
 
-          <article className="ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col gap-3">
-            <div className="flex items-center gap-2.5">
-              <span className="w-9 h-9 rounded-xl bg-emerald-50 text-[#0d9488] flex items-center justify-center shrink-0">
-                <TrendingUp className="w-4 h-4" />
-              </span>
-              <h4 className="text-[15px] font-extrabold text-[#061c36]">
-                {tr('Що дає власнику', 'Что даёт владельцу')}
-              </h4>
+          <article
+            role="button"
+            tabIndex={0}
+            onClick={() =>
+              setExpandedDetail({
+                kicker: `${activeNode.order} · ${tr(activeNode.titleUk, activeNode.titleRu)}`,
+                title: tr('Що дає власнику', 'Что даёт владельцу'),
+                badge: tr(activeNode.shortUk, activeNode.shortRu),
+                summary: tr(activeNode.whatGivesUk, activeNode.whatGivesRu),
+                details: [
+                  `${tr('Як підключається', 'Как подключается')}: ${tr(activeNode.howConnectsUk, activeNode.howConnectsRu)}`,
+                  `${tr('Роль у системі', 'Роль в системе')}: ${tr(activeNode.whyNeededUk, activeNode.whyNeededRu)}`,
+                ],
+                primaryAction: {
+                  label: tr('Підібрати схему під мій об’єкт', 'Подобрать схему под мой объект'),
+                  onClick: () =>
+                    onOpenLeadModal(
+                      `Підбір системи (вузол: ${activeNode.titleUk})`,
+                      undefined,
+                      'section',
+                    ),
+                },
+              })
+            }
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                e.currentTarget.click();
+              }
+            }}
+            className="ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left cursor-pointer hover:shadow-xl hover:border-[#0b66b2]/55 transition-all"
+          >
+            <div className="space-y-3">
+              <div className="flex items-center gap-2.5">
+                <span className="w-9 h-9 rounded-xl bg-emerald-50 text-[#0d9488] flex items-center justify-center shrink-0">
+                  <TrendingUp className="w-4 h-4" />
+                </span>
+                <h4 className="text-[15px] font-extrabold text-[#061c36]">
+                  {tr('Що дає власнику', 'Что даёт владельцу')}
+                </h4>
+              </div>
+              <p className="text-sm text-[#133659] font-medium leading-[1.65]">
+                {tr(activeNode.whatGivesUk, activeNode.whatGivesRu)}
+              </p>
             </div>
-            <p className="text-sm text-[#133659] font-medium leading-[1.65]">
-              {tr(activeNode.whatGivesUk, activeNode.whatGivesRu)}
-            </p>
+            <div className="text-xs font-extrabold text-[#0b66b2] pt-2 border-t border-sky-200/60">
+              {tr('Розгорнути деталі →', 'Развернуть детали →')}
+            </div>
           </article>
         </div>
 
@@ -380,6 +519,8 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
           </button>
         </div>
       </div>
+
+      <ExpandableDetailModal item={expandedDetail} onClose={() => setExpandedDetail(null)} />
     </section>
   );
 }

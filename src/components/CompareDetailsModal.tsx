@@ -512,9 +512,6 @@ export function CompareDetailsModal({
                                     <span className="font-mono text-base font-extrabold text-[#07213e] tabular-nums">
                                       {formatUahFromUsd(product.price, usdUahRate)}
                                     </span>
-                                    <span className="font-mono text-[11px] font-semibold text-slate-500 tabular-nums">
-                                      ${product.price.toLocaleString('en-US')}
-                                    </span>
                                   </div>
                                 ) : (
                                   <span className="font-mono text-sm font-bold text-[#0b66b2]">

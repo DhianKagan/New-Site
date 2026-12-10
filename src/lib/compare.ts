@@ -321,13 +321,11 @@ export function buildDetailedComparisonSections(
   if (products.length === 0) return [];
 
   const metrics = products.map((product) => extractProductDecisionMetrics(product, isRussian));
-  const rate = typeof usdUahRate === 'number' && Number.isFinite(usdUahRate) && usdUahRate > 0 ? usdUahRate : null;
+  const rate = typeof usdUahRate === 'number' && Number.isFinite(usdUahRate) && usdUahRate > 0 ? usdUahRate : 42;
 
   const formatUsdUah = (usd: number): string => {
-    const usdStr = `$${usd.toLocaleString('en-US')}`;
-    if (!rate) return usdStr;
     const uah = Math.round(usd * rate);
-    return `${uah.toLocaleString('uk-UA')} ₴ (${usdStr})`;
+    return `${uah.toLocaleString('uk-UA')} ₴`;
   };
 
   // 1. Commercial & Value Metrics
@@ -383,7 +381,7 @@ export function buildDetailedComparisonSections(
             values: pricePerKwValues,
             differs: doesRowDiffer(pricePerKwValues),
             bestIndices: findOptimalMetricIndices(pricePerKwNumbers, 'min'),
-            bestTag: isRussian ? 'Лучшее $/кВт' : 'Краща $/кВт',
+            bestTag: isRussian ? 'Лучшее ₴/кВт' : 'Краща ₴/кВт',
           },
         ]
       : []),
@@ -396,7 +394,7 @@ export function buildDetailedComparisonSections(
             values: pricePerKwhValues,
             differs: doesRowDiffer(pricePerKwhValues),
             bestIndices: findOptimalMetricIndices(pricePerKwhNumbers, 'min'),
-            bestTag: isRussian ? 'Лучшее $/кВт·ч' : 'Краща $/кВт·год',
+            bestTag: isRussian ? 'Лучшее ₴/кВт·ч' : 'Краща ₴/кВт·год',
           },
         ]
       : []),

@@ -7,6 +7,7 @@ import {
   calculateProductPayback,
   calculateSolarConstructor,
   calculateSolarPayback,
+  calculateUnifiedSystemEstimate,
   DEFAULT_BUSINESS_TARIFF_UAH,
   DEFAULT_RESIDENTIAL_TARIFF_UAH,
   getDefaultConsumptionForProduct,
@@ -359,33 +360,163 @@ test('SolarSavingsCalculator component and ShopView quick-link integration work 
   );
   assert.match(shopSource, /import \{ SolarSavingsCalculator \} from '\.\/SolarSavingsCalculator\.tsx'/);
   assert.match(shopSource, /href="#solar-savings-calculator"/);
+  assert.match(shopSource, /id="solar-savings-calculator-dialog"/);
   assert.match(shopSource, /<SolarSavingsCalculator/);
+  assert.match(calcSource, /SliderNumberField/);
+  assert.doesNotMatch(calcSource, /CONSUMPTION_PRESETS/);
 });
 
-test('HomeView merges Solar Payback and Battery Sizing calculators into a single unified switcher block', () => {
+test('HomeView uses single-tab unified 3-block calculator with expandable modal, SliderNumberField, and strictly UAH pricing', () => {
   const homeSource = fs.readFileSync(new URL('../src/components/HomeView.tsx', import.meta.url), 'utf8');
-  const batteryCalcSource = fs.readFileSync(
-    new URL('../src/components/BatterySizingCalculator.tsx', import.meta.url),
-    'utf8',
+  const creditTermsSource = fs.readFileSync(new URL('../src/components/CreditTermsView.tsx', import.meta.url), 'utf8');
+
+  // Single unified calculator with 3 toggleable equipment blocks (no multi-tab switcher)
+  assert.doesNotMatch(homeSource, /id="calc-tab-solar"/);
+  assert.doesNotMatch(homeSource, /id="calc-tab-battery"/);
+  assert.match(homeSource, /'calc-block-inverter'/);
+  assert.match(homeSource, /'calc-block-battery'/);
+  assert.match(homeSource, /'calc-block-panels'/);
+  assert.match(homeSource, /'calc-total-uah'/);
+  assert.match(homeSource, /id="unified-calculator-modal"/);
+  assert.match(homeSource, /id="open-calculator-modal-btn"/);
+  assert.match(homeSource, /SliderNumberField/);
+  assert.match(homeSource, /calculateUnifiedSystemEstimate/);
+  assert.match(creditTermsSource, /SliderNumberField/);
+  assert.doesNotMatch(creditTermsSource, /AMOUNT_PRESETS_UAH/);
+
+  // Zero FX rate strings or USD leaks in HomeView
+  assert.doesNotMatch(homeSource, /Курс НБУ/);
+  assert.doesNotMatch(homeSource, /Комерційний курс/);
+  assert.doesNotMatch(homeSource, /Резервний курс/);
+  assert.doesNotMatch(homeSource, /₴\/\s*\$(?!\{)/);
+  assert.doesNotMatch(homeSource, /1\s*USD\s*=/i);
+});
+
+test('calculateUnifiedSystemEstimate computes UAH totals and equipment matching for any 3-block combination', () => {
+  // 1. All 3 blocks enabled (Inverter + Battery + Panels)
+  const fullSystem = calculateUnifiedSystemEstimate({
+    includeInverter: true,
+    includeBattery: true,
+    includePanels: true,
+    tariffType: 'home',
+    monthlyKwh: 650,
+    tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
+    outageHours: 8,
+    criticalSharePct: 100,
+    usdUahRate: 42,
+    products: CATALOG,
+  });
+
+  assert.equal(fullSystem.includeInverter, true);
+  assert.equal(fullSystem.includeBattery, true);
+  assert.equal(fullSystem.includePanels, true);
+  assert.ok(fullSystem.inverterCostUah > 0);
+  assert.ok(fullSystem.batteryCostUah > 0);
+  assert.ok(fullSystem.panelsCostUah > 0);
+  assert.equal(
+    fullSystem.totalCostUah,
+    fullSystem.inverterCostUah + fullSystem.batteryCostUah + fullSystem.panelsCostUah,
   );
+  assert.ok(fullSystem.recommendedInverterKw > 0);
+  assert.ok(fullSystem.recommendedBatteryKwh > 0);
+  assert.ok(fullSystem.recommendedPanelsKw > 0);
+  assert.ok(fullSystem.estimatedAnnualGenKwh > 0);
+  assert.ok(fullSystem.monthlySavingsUah > 0);
+  assert.ok(fullSystem.paybackMonths !== null && fullSystem.paybackMonths > 0);
+  assert.ok(fullSystem.matchedProducts.length > 0);
 
-  // Unified accessible tablist switcher in HomeView
-  assert.match(homeSource, /type HomeCalculatorMode = 'solar' \| 'battery'/);
-  assert.match(homeSource, /role="tablist"/);
-  assert.match(homeSource, /id="calc-tab-solar"/);
-  assert.match(homeSource, /id="calc-tab-battery"/);
-  assert.match(homeSource, /id="calc-panel-solar"/);
-  assert.match(homeSource, /id="calc-panel-battery"/);
-  assert.match(homeSource, /calculatorMode === 'solar'/);
+  // 2. Inverter + Battery only (backup mode, no solar generation)
+  const backupOnly = calculateUnifiedSystemEstimate({
+    includeInverter: true,
+    includeBattery: true,
+    includePanels: false,
+    tariffType: 'home',
+    monthlyKwh: 650,
+    tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
+    outageHours: 8,
+    criticalSharePct: 65,
+    usdUahRate: 42,
+    products: CATALOG,
+  });
 
-  // BatterySizingCalculator is rendered embedded inside the switcher (not stacked below a divider)
-  assert.match(homeSource, /<BatterySizingCalculator[\s\S]*embedded/);
-  assert.doesNotMatch(homeSource, /mt-12 pt-10 border-t border-sky-200\/55[\s\S]*<BatterySizingCalculator/);
+  assert.equal(backupOnly.includeInverter, true);
+  assert.equal(backupOnly.includeBattery, true);
+  assert.equal(backupOnly.includePanels, false);
+  assert.equal(backupOnly.panelsCostUah, 0);
+  assert.equal(backupOnly.recommendedPanelsKw, 0);
+  assert.equal(backupOnly.estimatedAnnualGenKwh, 0);
+  assert.equal(backupOnly.monthlySavingsUah, 0);
+  assert.equal(backupOnly.paybackMonths, null);
+  assert.ok(backupOnly.totalCostUah < fullSystem.totalCostUah);
+  assert.ok(backupOnly.recommendedBatteryKwh > 0);
 
-  // BatterySizingCalculator supports embedded & controlled criticalSharePct props
-  assert.match(batteryCalcSource, /embedded\?: boolean/);
-  assert.match(batteryCalcSource, /\{!embedded && \(/);
-  assert.match(batteryCalcSource, /criticalSharePct\?: 65 \| 100/);
+  // 3. Single modules: Inverter only, Battery only, Panels only
+  const invOnly = calculateUnifiedSystemEstimate({
+    includeInverter: true,
+    includeBattery: false,
+    includePanels: false,
+    tariffType: 'home',
+    monthlyKwh: 650,
+    tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
+    outageHours: 8,
+    usdUahRate: 42,
+    products: CATALOG,
+  });
+  assert.ok(invOnly.inverterCostUah > 0);
+  assert.equal(invOnly.batteryCostUah, 0);
+  assert.equal(invOnly.panelsCostUah, 0);
+  assert.equal(invOnly.recommendedBatteryKwh, 0);
+  assert.equal(invOnly.recommendedPanelsKw, 0);
+
+  const batOnly = calculateUnifiedSystemEstimate({
+    includeInverter: false,
+    includeBattery: true,
+    includePanels: false,
+    tariffType: 'home',
+    monthlyKwh: 650,
+    tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
+    outageHours: 10,
+    usdUahRate: 42,
+    products: CATALOG,
+  });
+  assert.equal(batOnly.inverterCostUah, 0);
+  assert.ok(batOnly.batteryCostUah > 0);
+  assert.equal(batOnly.panelsCostUah, 0);
+  assert.equal(batOnly.recommendedInverterKw, 0);
+  assert.ok(batOnly.recommendedBatteryKwh > 0);
+
+  const panelsOnly = calculateUnifiedSystemEstimate({
+    includeInverter: false,
+    includeBattery: false,
+    includePanels: true,
+    tariffType: 'business',
+    monthlyKwh: 1500,
+    tariffUah: DEFAULT_BUSINESS_TARIFF_UAH,
+    outageHours: 8,
+    usdUahRate: 42,
+    products: CATALOG,
+  });
+  assert.equal(panelsOnly.inverterCostUah, 0);
+  assert.equal(panelsOnly.batteryCostUah, 0);
+  assert.ok(panelsOnly.panelsCostUah > 0);
+  assert.ok(panelsOnly.recommendedPanelsKw > 0);
+  assert.ok(panelsOnly.estimatedAnnualGenKwh > 0);
+  assert.ok(panelsOnly.monthlySavingsUah > 0);
+
+  // 4. Guard against all three disabled: preserves at least 1 active block
+  const allOffFallback = calculateUnifiedSystemEstimate({
+    includeInverter: false,
+    includeBattery: false,
+    includePanels: false,
+    tariffType: 'home',
+    monthlyKwh: 500,
+    tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
+    outageHours: 8,
+    usdUahRate: null,
+    products: CATALOG,
+  });
+  assert.ok(allOffFallback.includeInverter);
+  assert.ok(allOffFallback.totalCostUah > 0);
 });
 
 test('engineer load calculator sums continuous + short-cycle loads, adds inverter idle loss, and applies 5.5 kW 1Ф/3Ф rule', () => {

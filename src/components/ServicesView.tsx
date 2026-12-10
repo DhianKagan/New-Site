@@ -1,8 +1,10 @@
+import { useState } from 'react';
 import { Check, ArrowRight } from 'lucide-react';
 import { EXTRA_SERVICES, MONTAGE_SERVICES } from '../data/siteContent.ts';
 import { formatUahFromUsd } from '../lib/currency.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { VideoBackground } from './VideoBackground.tsx';
+import { ExpandableDetailModal, type ExpandableDetailItem } from './ExpandableDetailModal.tsx';
 import { getActiveLocale, tr } from '../lib/i18n.ts';
 
 interface ServicesViewProps {
@@ -14,10 +16,49 @@ interface ServicesViewProps {
 
 export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate }: ServicesViewProps) {
   const isRussian = getActiveLocale() === 'ru';
+  const [expandedDetail, setExpandedDetail] = useState<ExpandableDetailItem | null>(null);
+
   const formatPriceLabel = (label: string) =>
     label.replace(/\$(\d+(?:[.,]\d+)?)/g, (_match, amount: string) =>
       formatUahFromUsd(Number(amount.replace(',', '.')), usdUahRate),
     );
+
+  const openServiceModal = (
+    svc: (typeof MONTAGE_SERVICES)[number] | (typeof EXTRA_SERVICES)[number],
+    orderPrefix: string,
+    actionLabel: string,
+  ) => {
+    const kicker = isRussian ? svc.kickerRu ?? svc.kicker : svc.kicker;
+    const title = isRussian ? svc.titleRu ?? svc.title : svc.title;
+    const summary = isRussian ? svc.summaryRu ?? svc.summary : svc.summary;
+    const bullets = isRussian ? svc.bulletsRu ?? svc.bullets : svc.bullets;
+    const priceLabel = formatPriceLabel(isRussian ? svc.priceLabelRu ?? svc.priceLabel : svc.priceLabel);
+
+    setExpandedDetail({
+      kicker,
+      title,
+      badge: priceLabel,
+      image: svc.image,
+      imageAlt: svc.imageAlt ?? title,
+      summary,
+      details: bullets,
+      note: tr(
+        'Інженер виконує вимірювання пускових струмів, перевіряє фазність і формує фінальний кошторис у гривнях до початку робіт.',
+        'Инженер выполняет замеры пусковых токов, проверяет фазность и формирует итоговую смету в гривнах до начала работ.',
+      ),
+      primaryAction: {
+        label: actionLabel,
+        onClick: () => onOrderService(`${orderPrefix}: ${svc.title}`),
+      },
+      secondaryAction: onNavigateCreditTerms
+        ? {
+            label: tr('Оплата частинами 0%', 'Рассрочка 0%'),
+            onClick: onNavigateCreditTerms,
+          }
+        : undefined,
+    });
+  };
+
   return (
     <div>
       <section className="ec-banner text-[#07213e] break-words hyphens-none">
@@ -44,7 +85,16 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
               {MONTAGE_SERVICES.map((svc) => (
                 <article
                   key={svc.id}
-                  className="ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col justify-between"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openServiceModal(svc, 'Послуга', tr('Замовити монтаж', 'Заказать монтаж'))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openServiceModal(svc, 'Послуга', tr('Замовити монтаж', 'Заказать монтаж'));
+                    }
+                  }}
+                  className="ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col justify-between cursor-pointer hover:shadow-xl hover:border-[#0b66b2]/60 transition-all"
                 >
                   <div>
                     {svc.image && (
@@ -71,7 +121,10 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
                     <span className="font-mono text-xs font-bold text-[#07213e]">{formatPriceLabel(isRussian ? svc.priceLabelRu ?? svc.priceLabel : svc.priceLabel)}</span>
                     <button
                       type="button"
-                      onClick={() => onOrderService(`Послуга: ${svc.title}`)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOrderService(`Послуга: ${svc.title}`);
+                      }}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0b66b2] hover:bg-[#08508e] text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                     >
                       {tr('Замовити', 'Заказать')}
@@ -93,7 +146,16 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
               {EXTRA_SERVICES.map((svc) => (
                 <article
                   key={svc.id}
-                  className="ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col justify-between"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => openServiceModal(svc, 'Додаткова послуга', tr('Залишити заявку', 'Оставить заявку'))}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      openServiceModal(svc, 'Додаткова послуга', tr('Залишити заявку', 'Оставить заявку'));
+                    }
+                  }}
+                  className="ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col justify-between cursor-pointer hover:shadow-xl hover:border-[#0b66b2]/60 transition-all"
                 >
                   <div>
                     {svc.image && (
@@ -120,7 +182,10 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
                     <span className="font-mono text-xs font-bold text-[#07213e]">{formatPriceLabel(isRussian ? svc.priceLabelRu ?? svc.priceLabel : svc.priceLabel)}</span>
                     <button
                       type="button"
-                      onClick={() => onOrderService(`Додаткова послуга: ${svc.title}`)}
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOrderService(`Додаткова послуга: ${svc.title}`);
+                      }}
                       className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#f59e0b] hover:bg-[#d97706] text-[#07213e] hover:text-white text-xs font-bold cursor-pointer whitespace-nowrap transition-colors"
                     >
                       {tr('Залишити заявку', 'Оставить заявку')}
@@ -160,6 +225,8 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
           </div>
         </div>
       </section>
+
+      <ExpandableDetailModal item={expandedDetail} onClose={() => setExpandedDetail(null)} />
     </div>
   );
 }

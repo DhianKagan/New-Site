@@ -801,7 +801,7 @@ function AppContent() {
     };
   }, []);
 
-  const effectiveUsdUahRate = useMemo(() => usdUahRate ?? nbuUsdRate, [usdUahRate, nbuUsdRate]);
+  const effectiveUsdUahRate = useMemo(() => usdUahRate ?? nbuUsdRate ?? 42, [usdUahRate, nbuUsdRate]);
   const rateDisplayMeta = useMemo<ExchangeRateDisplayMeta>(
     () => ({
       rate: effectiveUsdUahRate,
@@ -1670,7 +1670,8 @@ function AppContent() {
       />
 
       {/* Slim Utility Strip (Odessa Office + Store/CRM Workspace Switcher) */}
-      <div className="bg-gradient-to-r from-[#07264d]/92 via-[#0a366c]/90 to-[#07264d]/92 backdrop-blur-md text-sky-100/90 text-xs py-1.5 border-b border-sky-200/20">
+      {view !== 'crm' && (
+        <div className="bg-gradient-to-r from-[#07264d]/92 via-[#0a366c]/90 to-[#07264d]/92 backdrop-blur-md text-sky-100/90 text-xs py-1.5 border-b border-sky-200/20">
         <div className="ec-container flex items-center justify-between gap-2 sm:gap-4">
           <div className="truncate min-w-0">
             <span className="hidden md:inline">{COMPANY_INFO.address} · </span>
@@ -1708,11 +1709,7 @@ function AppContent() {
                 <button
                   type="button"
                   onClick={() => navigateTo('crm')}
-                  className={`inline-flex items-center gap-1.5 h-7 sm:h-8 px-3 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
-                    view === 'crm'
-                      ? 'bg-gradient-to-r from-[#fbbf24] to-[#f59e0b] text-[#07213e] shadow-[0_3px_12px_rgba(245,158,11,0.35)] ring-1 ring-amber-200/80'
-                      : 'bg-gradient-to-r from-amber-400/95 to-amber-500/95 hover:from-amber-300 hover:to-amber-400 text-[#07213e] shadow-[0_2px_10px_rgba(245,158,11,0.25)] border border-amber-200/50'
-                  }`}
+                  className="inline-flex items-center gap-1.5 h-7 sm:h-8 px-3 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 bg-gradient-to-r from-amber-400/95 to-amber-500/95 hover:from-amber-300 hover:to-amber-400 text-[#07213e] shadow-[0_2px_10px_rgba(245,158,11,0.25)] border border-amber-200/50"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
                   <span>{crmButtonLabel}</span>
@@ -1748,10 +1745,12 @@ function AppContent() {
             </div>
           </div>
         </div>
-      </div>
+        </div>
+      )}
 
       {/* Main Sticky Header: Responsive 3-Zone Top Bar */}
-      <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip bg-gradient-to-r from-[#072750]/92 via-[#0d488a]/88 to-[#072750]/92 backdrop-blur-xl border-b border-sky-300/25 shadow-[0_8px_28px_rgba(4,18,40,0.28)]">
+      {view !== 'crm' && (
+        <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip bg-gradient-to-r from-[#072750]/92 via-[#0d488a]/88 to-[#072750]/92 backdrop-blur-xl border-b border-sky-300/25 shadow-[0_8px_28px_rgba(4,18,40,0.28)]">
         <HeaderScrollProgress routeKey={`${view}|${shopInitialCat}|${selectedProduct?.id ?? ''}|${loadingCatalog}`} />
         <div className="ec-container h-14 sm:h-16 lg:h-[68px] grid grid-cols-[minmax(0,1fr)_auto] lg:flex items-center justify-between gap-1.5 sm:gap-4 min-w-0">
           {/* Zone 1: Crisp Solar Brand Emblem & Wordmark */}
@@ -2142,10 +2141,11 @@ function AppContent() {
           </nav>
         )}
       </header>
+      )}
 
       {/* Main Content */}
       <main className="flex-1">
-        <Breadcrumbs items={breadcrumbItems} onNavigate={handleBreadcrumbNavigate} />
+        {view !== 'crm' && <Breadcrumbs items={breadcrumbItems} onNavigate={handleBreadcrumbNavigate} />}
         {loadingCatalog && view !== 'crm' ? (
           <ViewRouteSkeleton view={view} />
         ) : (
@@ -2336,6 +2336,8 @@ function AppContent() {
                       onSocialLinksUpdated={setSocialLinks}
                       onAnalyticsUpdated={(cfg) => initAnalytics(cfg)}
                       onExchangeRateUpdated={(rate) => setUsdUahRate(rate)}
+                      locale={locale}
+                      onChangeLocale={changeLocale}
                       onLogout={handleAdminLogout}
                       onBackToStore={() => navigateTo('home')}
                     />

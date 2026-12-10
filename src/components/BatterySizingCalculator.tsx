@@ -3,7 +3,6 @@ import {
   AlertTriangle,
   ArrowRight,
   BatteryCharging,
-  Clock,
   Cpu,
   ListChecks,
   ShieldCheck,
@@ -12,13 +11,10 @@ import {
 } from 'lucide-react';
 import type { Product, ProductCategory } from '../types.ts';
 import { ProductCard } from './ProductCard.tsx';
+import { SliderNumberField } from './SliderNumberField.tsx';
 import { track, trackEvent } from '../lib/analytics.ts';
 import { formatUahFromUsd, type ExchangeRateDisplayMeta } from '../lib/currency.ts';
-import {
-  BATTERY_SIZING_DAILY_PRESETS,
-  BATTERY_SIZING_DURATION_PRESETS,
-  calculateBatterySizing,
-} from '../lib/calculators.ts';
+import { calculateBatterySizing } from '../lib/calculators.ts';
 import {
   calculateEngineerLoadBudget,
   ENGINEER_CONTINUOUS_APPLIANCES,
@@ -32,8 +28,6 @@ import {
   calculateOschadbankInstallment,
   formatPlainUah,
   OSCHAD_MAX_TERM_MONTHS,
-  OSCHAD_STATE_COMPENSATION_PRESETS,
-  OSCHAD_TERM_PRESETS,
 } from '../lib/installment.ts';
 import { tr } from '../lib/i18n.ts';
 
@@ -58,8 +52,8 @@ interface BatterySizingCalculatorProps {
   ) => void;
   compactHeader?: boolean;
   embedded?: boolean;
-  criticalSharePct?: 65 | 100;
-  onCriticalShareChange?: (value: 65 | 100) => void;
+  criticalSharePct?: number;
+  onCriticalShareChange?: (value: number) => void;
   onNavigateCreditTerms?: () => void;
 }
 
@@ -118,10 +112,8 @@ export function BatterySizingCalculator({
 
   // Quick daily kWh fallback controls (kept compatible with criticalSharePct prop)
   const [dailyKwh, setDailyKwh] = useState(15);
-  const [dailyKwhInput, setDailyKwhInput] = useState('15');
   const [backupHours, setBackupHours] = useState(12);
-  const [backupHoursInput, setBackupHoursInput] = useState('12');
-  const [internalCriticalSharePct, setInternalCriticalSharePct] = useState<65 | 100>(100);
+  const [internalCriticalSharePct, setInternalCriticalSharePct] = useState<number>(100);
   const criticalSharePct = controlledCriticalSharePct ?? internalCriticalSharePct;
   const setCriticalSharePct = onCriticalShareChange ?? setInternalCriticalSharePct;
 
@@ -208,10 +200,10 @@ export function BatterySizingCalculator({
     markTracked({ preset: nextId });
   }
 
-  function updateContinuousQty(id: string, delta: number) {
+  function updateContinuousQty(id: string, nextQty: number) {
     setContinuousSelections((prev) =>
       prev.map((item) =>
-        item.id === id ? { ...item, qty: Math.max(0, Math.min(10, item.qty + delta)) } : item,
+        item.id === id ? { ...item, qty: Math.max(0, Math.min(10, Math.round(nextQty))) } : item,
       ),
     );
     markTracked({ appliance_id: id });
@@ -225,10 +217,10 @@ export function BatterySizingCalculator({
     );
   }
 
-  function updateShortCycleCount(id: string, delta: number) {
+  function updateShortCycleCount(id: string, nextCycles: number) {
     setShortCycleSelections((prev) =>
       prev.map((item) =>
-        item.id === id ? { ...item, cycles: Math.max(0, Math.min(20, item.cycles + delta)) } : item,
+        item.id === id ? { ...item, cycles: Math.max(0, Math.min(20, Math.round(nextCycles))) } : item,
       ),
     );
     markTracked({ short_cycle_id: id });
@@ -306,29 +298,20 @@ export function BatterySizingCalculator({
             </p>
           </div>
 
-          <div className="inline-flex p-1 bg-sky-100/80 border border-sky-200/80 rounded-xl self-start lg:self-auto shrink-0">
-            <button
-              type="button"
-              onClick={() => setCriticalSharePct(100)}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                criticalSharePct === 100
-                  ? 'bg-[#0b66b2] text-white shadow-sm'
-                  : 'text-[#1c3d5e] hover:text-[#07213e]'
-              }`}
-            >
-              {tr('Весь обʼєкт (100%)', 'Весь объект (100%)')}
-            </button>
-            <button
-              type="button"
-              onClick={() => setCriticalSharePct(65)}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold transition-colors cursor-pointer whitespace-nowrap ${
-                criticalSharePct === 65
-                  ? 'bg-[#0b66b2] text-white shadow-sm'
-                  : 'text-[#1c3d5e] hover:text-[#07213e]'
-              }`}
-            >
-              {tr('Критична група (65%)', 'Критическая группа (65%)')}
-            </button>
+          <div className="w-full lg:w-80 shrink-0">
+            <SliderNumberField
+              id="battery-critical-share"
+              label={tr('Частка резервування в щиті', 'Доля резервирования в щите')}
+              unit="%"
+              min={25}
+              max={100}
+              step={5}
+              value={criticalSharePct}
+              onChange={setCriticalSharePct}
+              minLabel="25%"
+              midLabel="65%"
+              maxLabel="100%"
+            />
           </div>
         </div>
       )}
@@ -368,106 +351,71 @@ export function BatterySizingCalculator({
               </div>
 
               {inputMode === 'appliances' && (
-                <div className="inline-flex rounded-lg border border-sky-200 bg-white/85 p-0.5">
-                  {([1, 3] as const).map((ph) => (
-                    <button
-                      key={ph}
-                      type="button"
-                      onClick={() => setPhases(ph)}
-                      className={`px-2.5 py-1 rounded-md text-[11px] font-extrabold cursor-pointer transition-colors ${
-                        phases === ph
-                          ? 'bg-[#07213e] text-white'
-                          : 'text-[#1c3d5e] hover:text-[#07213e]'
-                      }`}
-                    >
-                      {ph === 1 ? tr('1Ф · 220В', '1Ф · 220В') : tr('3Ф · 380В', '3Ф · 380В')}
-                    </button>
-                  ))}
-                </div>
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#07213e] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={phases === 3}
+                    onChange={(e) => setPhases(e.target.checked ? 3 : 1)}
+                    className="w-4 h-4 rounded accent-[#0b66b2] cursor-pointer"
+                  />
+                  <span>{tr('Трифазна мережа (3Ф · 380 В)', 'Трёхфазная сеть (3Ф · 380 В)')}</span>
+                </label>
               )}
             </div>
 
             {inputMode === 'appliances' ? (
               <div className="space-y-4">
-                {/* Scenario Presets */}
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
-                  {(Object.keys(ENGINEER_SCENARIO_PRESETS) as EngineerScenarioPresetId[]).map((id) => {
-                    const p = ENGINEER_SCENARIO_PRESETS[id];
-                    const active = scenarioPreset === id;
-                    return (
-                      <button
-                        key={id}
-                        type="button"
-                        onClick={() => applyScenarioPreset(id)}
-                        className={`px-2.5 py-2 rounded-xl border text-[11px] font-bold text-left transition-colors cursor-pointer ${
-                          active
-                            ? 'bg-[#e6f2fc] border-[#0b66b2] text-[#07213e] shadow-xs'
-                            : 'bg-white/80 border-sky-200/80 text-[#1c3d5e] hover:border-sky-300'
-                        }`}
-                      >
-                        <div className="truncate">{tr(p.titleUk, p.titleRu)}</div>
-                      </button>
-                    );
-                  })}
+                <div>
+                  <label htmlFor="battery-sizing-scenario-select" className="block text-xs font-extrabold text-[#07213e] mb-1.5">
+                    {tr('Базовий профіль навантаження', 'Базовый профиль нагрузки')}
+                  </label>
+                  <select
+                    id="battery-sizing-scenario-select"
+                    value={scenarioPreset}
+                    onChange={(e) => applyScenarioPreset(e.target.value as EngineerScenarioPresetId)}
+                    className="w-full px-3 py-2 rounded-xl border border-sky-200 bg-white text-xs font-bold text-[#07213e] focus:outline-none focus:border-[#0b66b2]"
+                  >
+                    {(Object.keys(ENGINEER_SCENARIO_PRESETS) as EngineerScenarioPresetId[]).map((id) => {
+                      const p = ENGINEER_SCENARIO_PRESETS[id];
+                      return (
+                        <option key={id} value={id}>
+                          {tr(p.titleUk, p.titleRu)}
+                        </option>
+                      );
+                    })}
+                  </select>
                 </div>
 
                 {/* Autonomy Hours + Concurrent Heavy Loads */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3 rounded-xl bg-white/75 border border-sky-200/75">
-                  <div>
-                    <div className="flex items-center justify-between text-xs font-extrabold text-[#07213e] mb-1.5">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5 text-[#0b66b2]" />
-                        {tr('Тривалість блекауту', 'Длительность блэкаута')}
-                      </span>
-                      <span className="font-mono text-[#0b66b2] tabular-nums">
-                        {autonomyHours} {tr('год', 'ч')}
-                      </span>
-                    </div>
-                    <input
-                      type="range"
-                      min={2}
-                      max={24}
-                      step={1}
-                      aria-label={tr('Години автономної роботи', 'Часы автономной работы')}
-                      value={autonomyHours}
-                      onChange={(e) => {
-                        const hrs = Number(e.target.value);
-                        setAutonomyHours(hrs);
-                        markTracked({ autonomy_hours: hrs });
-                      }}
-                      className="w-full accent-[#0b66b2] cursor-pointer"
-                    />
-                  </div>
+                <div className="space-y-3 p-3.5 rounded-xl bg-white/75 border border-sky-200/75">
+                  <SliderNumberField
+                    id="battery-autonomy-hours"
+                    label={tr('Тривалість блекауту', 'Длительность блэкаута')}
+                    unit={tr('год', 'ч')}
+                    min={1}
+                    max={48}
+                    sliderMin={2}
+                    sliderMax={24}
+                    step={1}
+                    value={autonomyHours}
+                    onChange={(hrs) => {
+                      setAutonomyHours(hrs);
+                      markTracked({ autonomy_hours: hrs });
+                    }}
+                    minLabel={`2 ${tr('год', 'ч')}`}
+                    midLabel={`12 ${tr('год', 'ч')}`}
+                    maxLabel={`24 ${tr('год', 'ч')}`}
+                  />
 
-                  <div>
-                    <div className="text-xs font-extrabold text-[#07213e] mb-1.5">
-                      {tr('Мощні прилади одночасно', 'Мощные приборы одновременно')}
-                    </div>
-                    <div className="grid grid-cols-2 gap-1.5">
-                      <button
-                        type="button"
-                        onClick={() => setConcurrentHeavyCount(1)}
-                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                          concurrentHeavyCount === 1
-                            ? 'bg-[#e6f2fc] border-[#0b66b2] text-[#07213e]'
-                            : 'bg-white border-sky-200 text-[#1c3d5e]'
-                        }`}
-                      >
-                        {tr('По черзі (1 шт.)', 'По очереди (1 шт.)')}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setConcurrentHeavyCount(2)}
-                        className={`px-2.5 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer ${
-                          concurrentHeavyCount === 2
-                            ? 'bg-[#e6f2fc] border-[#0b66b2] text-[#07213e]'
-                            : 'bg-white border-sky-200 text-[#1c3d5e]'
-                        }`}
-                      >
-                        {tr('Разом (2+ шт.)', 'Вместе (2+ шт.)')}
-                      </button>
-                    </div>
-                  </div>
+                  <label className="inline-flex items-center gap-2 text-xs font-bold text-[#1c3d5e] cursor-pointer select-none pt-1">
+                    <input
+                      type="checkbox"
+                      checked={concurrentHeavyCount === 2}
+                      onChange={(e) => setConcurrentHeavyCount(e.target.checked ? 2 : 1)}
+                      className="w-4 h-4 rounded accent-[#0b66b2] cursor-pointer"
+                    />
+                    <span>{tr('Вмикати 2+ потужні прилади одночасно (бойлер + чайник)', 'Включать 2+ мощных прибора одновременно (бойлер + чайник)')}</span>
+                  </label>
                 </div>
 
                 {/* Part 1 (Continuous) vs Part 2 (Short-Cycle) Switcher */}
@@ -534,7 +482,7 @@ export function BatterySizingCalculator({
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-2 shrink-0">
+                            <div className="flex items-center gap-2.5 shrink-0">
                               {active && (
                                 <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#133659]">
                                   <input
@@ -552,26 +500,27 @@ export function BatterySizingCalculator({
                                 </label>
                               )}
 
-                              <div className="inline-flex items-center rounded-lg border border-sky-200 bg-white overflow-hidden">
-                                <button
-                                  type="button"
-                                  onClick={() => updateContinuousQty(spec.id, -1)}
-                                  aria-label={`${tr('Зменшити', 'Уменьшить')}: ${tr(spec.nameUk, spec.nameRu)}`}
-                                  className="px-2.5 py-1 text-xs font-bold text-[#133659] hover:bg-sky-50 cursor-pointer"
-                                >
-                                  −
-                                </button>
-                                <span className="px-2 text-xs font-mono font-extrabold text-[#07213e] min-w-[24px] text-center tabular-nums">
-                                  {sel.qty}
-                                </span>
-                                <button
-                                  type="button"
-                                  onClick={() => updateContinuousQty(spec.id, 1)}
-                                  aria-label={`${tr('Збільшити', 'Увеличить')}: ${tr(spec.nameUk, spec.nameRu)}`}
-                                  className="px-2.5 py-1 text-xs font-bold text-[#0b66b2] hover:bg-sky-50 cursor-pointer"
-                                >
-                                  +
-                                </button>
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="range"
+                                  min={0}
+                                  max={10}
+                                  step={1}
+                                  value={sel.qty}
+                                  aria-label={tr(spec.nameUk, spec.nameRu)}
+                                  onChange={(e) => updateContinuousQty(spec.id, Number(e.target.value))}
+                                  className="w-16 accent-[#0b66b2] cursor-pointer"
+                                />
+                                <input
+                                  type="number"
+                                  min={0}
+                                  max={10}
+                                  step={1}
+                                  value={sel.qty}
+                                  aria-label={`${tr('Кількість', 'Количество')}: ${tr(spec.nameUk, spec.nameRu)}`}
+                                  onChange={(e) => updateContinuousQty(spec.id, Number(e.target.value) || 0)}
+                                  className="w-12 text-center font-mono text-xs font-extrabold border border-sky-200 rounded-md px-1 py-0.5 bg-white text-[#07213e]"
+                                />
                               </div>
                             </div>
                           </div>
@@ -606,26 +555,27 @@ export function BatterySizingCalculator({
                               </div>
                             </div>
 
-                            <div className="inline-flex items-center rounded-lg border border-sky-200 bg-white overflow-hidden shrink-0">
-                              <button
-                                type="button"
-                                onClick={() => updateShortCycleCount(spec.id, -1)}
-                                aria-label={`${tr('Менше циклів', 'Меньше циклов')}: ${tr(spec.nameUk, spec.nameRu)}`}
-                                className="px-2.5 py-1 text-xs font-bold text-[#133659] hover:bg-sky-50 cursor-pointer"
-                              >
-                                −
-                              </button>
-                              <span className="px-2.5 text-xs font-mono font-extrabold text-[#07213e] min-w-[44px] text-center tabular-nums">
-                                {sel.cycles}×
-                              </span>
-                              <button
-                                type="button"
-                                onClick={() => updateShortCycleCount(spec.id, 1)}
-                                aria-label={`${tr('Більше циклів', 'Больше циклов')}: ${tr(spec.nameUk, spec.nameRu)}`}
-                                className="px-2.5 py-1 text-xs font-bold text-[#0b66b2] hover:bg-sky-50 cursor-pointer"
-                              >
-                                +
-                              </button>
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <input
+                                type="range"
+                                min={0}
+                                max={20}
+                                step={1}
+                                value={sel.cycles}
+                                aria-label={tr(spec.nameUk, spec.nameRu)}
+                                onChange={(e) => updateShortCycleCount(spec.id, Number(e.target.value))}
+                                className="w-16 accent-[#0b66b2] cursor-pointer"
+                              />
+                              <input
+                                type="number"
+                                min={0}
+                                max={20}
+                                step={1}
+                                value={sel.cycles}
+                                aria-label={`${tr('Циклів', 'Циклов')}: ${tr(spec.nameUk, spec.nameRu)}`}
+                                onChange={(e) => updateShortCycleCount(spec.id, Number(e.target.value) || 0)}
+                                className="w-12 text-center font-mono text-xs font-extrabold border border-sky-200 rounded-md px-1 py-0.5 bg-white text-[#07213e]"
+                              />
                             </div>
                           </div>
                         );
@@ -635,122 +585,40 @@ export function BatterySizingCalculator({
             ) : (
               /* Daily kWh Quick Input Mode */
               <div className="space-y-5">
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <label htmlFor="battery-daily-kwh" className="text-xs font-extrabold text-[#07213e]">
-                      {tr('Добове споживання (кВт·год/день)', 'Суточное потребление (кВт·ч/день)')}
-                    </label>
-                    <span className="font-mono text-sm font-extrabold text-[#0b66b2] tabular-nums">
-                      {sizing.safeDailyKwh.toLocaleString('uk-UA')} {tr('кВт·год', 'кВт·ч')}
-                    </span>
-                  </div>
-                  <input
-                    id="battery-daily-kwh"
-                    name="dailyKwh"
-                    type="number"
-                    min={1}
-                    max={500}
-                    step={1}
-                    value={dailyKwhInput}
-                    onChange={(e) => {
-                      setDailyKwhInput(e.target.value);
-                      const next = Number(e.target.value);
-                      if (Number.isFinite(next) && next > 0) {
-                        setDailyKwh(next);
-                        markTracked({ daily_kwh: next });
-                      }
-                    }}
-                    onBlur={() => setDailyKwhInput(String(sizing.safeDailyKwh))}
-                    className="w-full px-3.5 py-2.5 rounded-xl border border-sky-200 bg-white/85 font-mono text-base font-bold text-[#07213e] focus:outline-none focus:border-[#0b66b2] mb-3"
-                  />
-                  <input
-                    type="range"
-                    aria-label={tr('Регулятор добового споживання у кВт·год', 'Регулятор суточного потребления в кВт·ч')}
-                    min={2}
-                    max={80}
-                    step={1}
-                    value={Math.min(80, Math.max(2, sizing.safeDailyKwh))}
-                    onChange={(e) => {
-                      const next = Number(e.target.value);
-                      setDailyKwh(next);
-                      setDailyKwhInput(String(next));
-                      markTracked({ daily_kwh: next });
-                    }}
-                    className="w-full accent-[#0b66b2] cursor-pointer"
-                  />
-                  <div className="flex flex-wrap gap-1.5 mt-3">
-                    {BATTERY_SIZING_DAILY_PRESETS.map((preset) => (
-                      <button
-                        key={preset}
-                        type="button"
-                        onClick={() => {
-                          setDailyKwh(preset);
-                          setDailyKwhInput(String(preset));
-                          markTracked({ daily_kwh: preset });
-                        }}
-                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-mono font-bold cursor-pointer transition-colors ${
-                          sizing.safeDailyKwh === preset
-                            ? 'bg-[#e6f2fc] border-[#0b66b2] text-[#0b66b2]'
-                            : 'bg-white/75 border-sky-200/80 text-[#1c3d5e] hover:border-sky-300'
-                        }`}
-                      >
-                        {preset} {tr('кВт·год', 'кВт·ч')}
-                      </button>
-                    ))}
-                  </div>
-                </div>
+                <SliderNumberField
+                  id="battery-daily-kwh"
+                  label={tr('Добове споживання', 'Суточное потребление')}
+                  unit={tr('кВт·год', 'кВт·ч')}
+                  min={1}
+                  max={500}
+                  sliderMin={2}
+                  sliderMax={80}
+                  step={1}
+                  value={sizing.safeDailyKwh}
+                  onChange={(next) => {
+                    setDailyKwh(next);
+                    markTracked({ daily_kwh: next });
+                  }}
+                  minLabel="2"
+                  midLabel="40"
+                  maxLabel={`80 ${tr('кВт·год', 'кВт·ч')}`}
+                />
 
-                <div>
-                  <div className="flex items-center justify-between gap-2 mb-2">
-                    <label
-                      htmlFor="battery-backup-hours"
-                      className="text-xs font-extrabold text-[#07213e] inline-flex items-center gap-1.5"
-                    >
-                      <Clock className="w-3.5 h-3.5 text-[#0b66b2]" />
-                      <span>{tr('Бажаний час резерву (годин)', 'Желаемое время резерва (часов)')}</span>
-                    </label>
-                    <span className="font-mono text-sm font-extrabold text-[#0b66b2] tabular-nums">
-                      {sizing.safeBackupHours} {tr('год', 'ч')}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-5 gap-1.5 mb-3">
-                    {BATTERY_SIZING_DURATION_PRESETS.map((hrs) => (
-                      <button
-                        key={hrs}
-                        type="button"
-                        onClick={() => {
-                          setBackupHours(hrs);
-                          setBackupHoursInput(String(hrs));
-                        }}
-                        className={`py-2 px-1.5 rounded-xl border text-xs font-mono font-bold text-center transition-colors cursor-pointer ${
-                          sizing.safeBackupHours === hrs
-                            ? 'bg-[#e6f2fc] border-[#0b66b2] text-[#0b66b2] shadow-xs'
-                            : 'bg-white/75 border-sky-200/80 text-[#1c3d5e] hover:border-sky-300'
-                        }`}
-                      >
-                        {hrs} {tr('год', 'ч')}
-                      </button>
-                    ))}
-                  </div>
-                  <input
-                    id="battery-backup-hours"
-                    name="backupHours"
-                    type="number"
-                    min={1}
-                    max={72}
-                    step={1}
-                    value={backupHoursInput}
-                    onChange={(e) => {
-                      setBackupHoursInput(e.target.value);
-                      const next = Number(e.target.value);
-                      if (Number.isFinite(next) && next > 0) {
-                        setBackupHours(next);
-                      }
-                    }}
-                    onBlur={() => setBackupHoursInput(String(sizing.safeBackupHours))}
-                    className="w-full px-3.5 py-2 rounded-xl border border-sky-200 bg-white/85 font-mono text-sm font-bold text-[#07213e] focus:outline-none focus:border-[#0b66b2]"
-                  />
-                </div>
+                <SliderNumberField
+                  id="battery-backup-hours"
+                  label={tr('Бажаний час резерву', 'Желаемое время резерва')}
+                  unit={tr('год', 'ч')}
+                  min={1}
+                  max={72}
+                  sliderMin={1}
+                  sliderMax={48}
+                  step={1}
+                  value={sizing.safeBackupHours}
+                  onChange={setBackupHours}
+                  minLabel={`1 ${tr('год', 'ч')}`}
+                  midLabel={`24 ${tr('год', 'ч')}`}
+                  maxLabel={`48 ${tr('год', 'ч')}`}
+                />
               </div>
             )}
           </div>
@@ -767,13 +635,6 @@ export function BatterySizingCalculator({
                     `Инженерный расчёт LiFePO4: глубина разряда ${sizing.dodPct}% (DoD) × КПД инвертора ${sizing.inverterEfficiencyPct}% = 84.6% полезной ёмкости, ресурс ${sizing.cyclesRated.toLocaleString('uk-UA')}+ циклов.`,
                   )}
             </p>
-            <div className="text-[11px] font-mono font-bold text-[#0b66b2]">
-              {rateMeta?.source === 'nbu' && rateMeta.nbuRate
-                ? `${tr('Курс НБУ (bank.gov.ua):', 'Курс НБУ (bank.gov.ua):')} ${rateMeta.nbuRate.toFixed(2)} ₴/$${rateMeta.nbuDate ? ` (${rateMeta.nbuDate})` : ''}`
-                : rateMeta?.source === 'company' && usdUahRate
-                  ? `${tr('Комерційний курс:', 'Коммерческий курс:')} ${usdUahRate.toFixed(2)} ₴/$`
-                  : `${tr('Резервний курс:', 'Резервный курс:')} ${effectiveFallbackRate.toFixed(2)} ₴/$`}
-            </div>
           </div>
         </div>
 
@@ -842,9 +703,6 @@ export function BatterySizingCalculator({
                   <div className="font-mono text-base font-extrabold text-[#fbbf24] tabular-nums leading-tight">
                     ~{formatPlainUah(activeEstimateUah)}
                   </div>
-                  <div className="text-[10px] text-sky-200/85 mt-0.5 font-mono">
-                    ~${activeEstimateUsd.toLocaleString('uk-UA')}
-                  </div>
                 </div>
               </div>
             ) : (
@@ -879,9 +737,6 @@ export function BatterySizingCalculator({
                   <div className="text-[10.5px] text-sky-100/85 mb-1">{tr('Повна ціна', 'Полная цена')}</div>
                   <div className="font-mono text-base font-extrabold text-[#fbbf24] tabular-nums leading-tight">
                     ~{formatUahFromUsd(sizing.estimatedCostUsd, usdUahRate)}
-                  </div>
-                  <div className="text-[10px] text-sky-200/85 mt-0.5 font-mono">
-                    ~${sizing.estimatedCostUsd.toLocaleString('uk-UA')}
                   </div>
                 </div>
               </div>
@@ -931,42 +786,33 @@ export function BatterySizingCalculator({
                 </div>
 
                 {/* Term & Compensation Controls */}
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                  <div className="flex flex-wrap items-center gap-1">
-                    <span className="text-[10.5px] text-sky-100/80 mr-1">{tr('Строк:', 'Срок:')}</span>
-                    {OSCHAD_TERM_PRESETS.map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setCreditTermMonths(m)}
-                        className={`px-2 py-1 rounded-md text-[10.5px] font-mono font-bold cursor-pointer transition-colors ${
-                          creditTermMonths === m
-                            ? 'bg-[#f59e0b] text-[#07213e]'
-                            : 'bg-[#07213e]/65 text-sky-100 hover:bg-[#07213e]'
-                        }`}
-                      >
-                        {m} {tr('міс', 'мес')}
-                      </button>
-                    ))}
-                  </div>
-
-                  <div className="flex items-center gap-1">
-                    <span className="text-[10.5px] text-sky-100/80 mr-1">{tr('Компенсація:', 'Компенсация:')}</span>
-                    {OSCHAD_STATE_COMPENSATION_PRESETS.map((pct) => (
-                      <button
-                        key={pct}
-                        type="button"
-                        onClick={() => setStateCompensationPct(pct)}
-                        className={`px-2 py-1 rounded-md text-[10.5px] font-mono font-bold cursor-pointer transition-colors ${
-                          stateCompensationPct === pct
-                            ? 'bg-emerald-400 text-[#061c36]'
-                            : 'bg-[#07213e]/65 text-sky-100 hover:bg-[#07213e]'
-                        }`}
-                      >
-                        {pct === 0 ? tr('Ні', 'Нет') : `-${pct}%`}
-                      </button>
-                    ))}
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-1">
+                  <SliderNumberField
+                    id="battery-sizing-credit-term"
+                    label={tr('Строк розстрочки', 'Срок рассрочки')}
+                    unit={tr('міс', 'мес')}
+                    min={12}
+                    max={120}
+                    step={6}
+                    value={creditTermMonths}
+                    onChange={setCreditTermMonths}
+                    variant="dark"
+                    minLabel={`12 ${tr('міс', 'мес')}`}
+                    maxLabel={`120 ${tr('міс', 'мес')}`}
+                  />
+                  <SliderNumberField
+                    id="battery-sizing-compensation"
+                    label={tr('Держкомпенсація', 'Госкомпенсация')}
+                    unit="%"
+                    min={0}
+                    max={50}
+                    step={5}
+                    value={stateCompensationPct}
+                    onChange={setStateCompensationPct}
+                    variant="dark"
+                    minLabel="0%"
+                    maxLabel="50%"
+                  />
                 </div>
 
                 {/* Stepped Rate Breakdown (0% -> 5% -> 7% -> UIRD+7%) */}

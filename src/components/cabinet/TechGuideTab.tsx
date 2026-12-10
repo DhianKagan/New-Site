@@ -19,6 +19,7 @@ import { Card } from '../ui/card.tsx';
 
 interface TechGuideTabProps {
   products?: Product[];
+  usdUahRate?: number | null;
   onOpenLeadModal: (topic: string, estimatedTotalUsd?: number, notes?: string) => void;
 }
 
@@ -134,7 +135,7 @@ const ROOF_ADVISOR: Record<
   },
 };
 
-export function TechGuideTab({ products = [], onOpenLeadModal }: TechGuideTabProps) {
+export function TechGuideTab({ products = [], usdUahRate, onOpenLeadModal }: TechGuideTabProps) {
   const [section, setSection] = useState<GuideSection>('panels');
   const [roofScenario, setRoofScenario] = useState<RoofScenario>('pitched_south');
 
@@ -403,7 +404,7 @@ export function TechGuideTab({ products = [], onOpenLeadModal }: TechGuideTabPro
                   <div>
                     <div className="text-[10px] text-slate-500">{tr('Витрати за 10 років', 'Затраты за 10 лет')}</div>
                     <div className="font-mono font-extrabold text-[#0d1f33] text-sm">
-                      ~${batterySim.lfpTotal10yUsd.toLocaleString('en-US')}
+                      ~{Math.round(batterySim.lfpTotal10yUsd * ((usdUahRate && usdUahRate > 0 ? usdUahRate : 42))).toLocaleString('uk-UA')} ₴
                     </div>
                   </div>
                   <div>
@@ -415,7 +416,7 @@ export function TechGuideTab({ products = [], onOpenLeadModal }: TechGuideTabPro
                   <div>
                     <div className="text-[10px] text-slate-500">{tr('Ціна 1 кВт·год циклу', 'Цена 1 кВт·ч цикла')}</div>
                     <div className="font-mono font-extrabold text-[#0d1f33] text-sm">
-                      ${(batterySim.lfpCostPerKwhCents / 100).toFixed(2)}
+                      {((batterySim.lfpCostPerKwhCents / 100) * (usdUahRate && usdUahRate > 0 ? usdUahRate : 42)).toFixed(2)} ₴
                     </div>
                   </div>
                 </div>
@@ -436,7 +437,7 @@ export function TechGuideTab({ products = [], onOpenLeadModal }: TechGuideTabPro
                   <div>
                     <div className="text-[10px] text-slate-500">{tr('Витрати за 10 років', 'Затраты за 10 лет')}</div>
                     <div className="font-mono font-extrabold text-red-700 text-sm">
-                      ~${batterySim.agmTotal10yUsd.toLocaleString('en-US')}
+                      ~{Math.round(batterySim.agmTotal10yUsd * ((usdUahRate && usdUahRate > 0 ? usdUahRate : 42))).toLocaleString('uk-UA')} ₴
                     </div>
                   </div>
                   <div>
@@ -448,7 +449,7 @@ export function TechGuideTab({ products = [], onOpenLeadModal }: TechGuideTabPro
                   <div>
                     <div className="text-[10px] text-slate-500">{tr('Ціна 1 кВт·год циклу', 'Цена 1 кВт·ч цикла')}</div>
                     <div className="font-mono font-extrabold text-red-700 text-sm">
-                      ${(batterySim.agmCostPerKwhCents / 100).toFixed(2)}
+                      {((batterySim.agmCostPerKwhCents / 100) * (usdUahRate && usdUahRate > 0 ? usdUahRate : 42)).toFixed(2)} ₴
                     </div>
                   </div>
                 </div>

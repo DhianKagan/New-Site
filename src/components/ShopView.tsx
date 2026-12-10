@@ -14,24 +14,22 @@ import { tr } from '../lib/i18n.ts';
 import {
   computeEquipmentTypeCounts,
   computeFeaturedBrandCounts,
-  computeInverterPowerCounts,
+  computeInverterPowerBounds,
   computePriceBounds,
   EQUIPMENT_TYPE_FILTERS,
   FEATURED_BRAND_FILTERS,
   filterAndRankProductsBySearch,
   getEffectiveProductCategory,
-  getPriceBudgetPresets,
   getProductSearchSuggestions,
-  INVERTER_POWER_FILTERS,
   matchesBrandFilters,
   matchesEquipmentTypes,
-  matchesInverterPowerRanges,
+  matchesInverterPowerBounds,
   matchesPriceRange,
   matchesProductCategory,
   matchesSkuFilter,
+  normalizePowerBounds,
   normalizePriceBounds,
   type EquipmentTypeFilterId,
-  type InverterPowerRangeId,
 } from '../lib/shopSearch.ts';
 import { toAnalyticsProductItem, track, trackEvent } from '../lib/analytics.ts';
 
@@ -98,7 +96,8 @@ export function ShopView({
   const [brand, setBrand] = useState('all');
   const [selectedEquipmentTypes, setSelectedEquipmentTypes] = useState<EquipmentTypeFilterId[]>([]);
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
-  const [selectedPowerRanges, setSelectedPowerRanges] = useState<InverterPowerRangeId[]>([]);
+  const [powerMinInput, setPowerMinInput] = useState('');
+  const [powerMaxInput, setPowerMaxInput] = useState('');
   const [priceMinInput, setPriceMinInput] = useState('');
   const [priceMaxInput, setPriceMaxInput] = useState('');
   const [sort, setSort] = useState<'default' | 'asc' | 'desc'>('default');
@@ -163,6 +162,17 @@ export function ShopView({
     };
   }, []);
 
+  useEffect(() => {
+    if (!savingsCalcOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setSavingsCalcOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [savingsCalcOpen]);
+
   const counts = useMemo(() => {
     const map: Record<string, number> = { all: products.length, kits: 0, inverters: 0, batteries: 0, panels: 0, parts: 0 };
     for (const p of products) {
@@ -184,20 +194,27 @@ export function ShopView({
     () => computePriceBounds(products, usdUahRate),
     [products, usdUahRate],
   );
-  const budgetPresets = useMemo(() => getPriceBudgetPresets(usdUahRate), [usdUahRate]);
   const { min: activeMinPrice, max: activeMaxPrice } = useMemo(
     () => normalizePriceBounds(priceMinInput, priceMaxInput),
     [priceMinInput, priceMaxInput],
   );
   const hasActivePriceFilter = activeMinPrice !== null || activeMaxPrice !== null;
-  const priceCurrencyUnit = usdUahRate && usdUahRate > 0 ? '₴' : '$';
+  const priceCurrencyUnit = '₴';
+
+  const powerBounds = useMemo(() => computeInverterPowerBounds(products), [products]);
+  const { min: activeMinPowerKw, max: activeMaxPowerKw } = useMemo(
+    () => normalizePowerBounds(powerMinInput, powerMaxInput),
+    [powerMinInput, powerMaxInput],
+  );
+  const hasActivePowerFilter = activeMinPowerKw !== null || activeMaxPowerKw !== null;
 
   const equipmentTypeCounts = useMemo(
     () =>
       computeEquipmentTypeCounts(products, {
         selectedBrands,
         dropdownBrand: brand,
-        powerRanges: selectedPowerRanges,
+        minPowerKw: activeMinPowerKw,
+        maxPowerKw: activeMaxPowerKw,
         inStockOnly,
         query,
         skuQuery: skuFilter,
@@ -205,7 +222,7 @@ export function ShopView({
         maxPrice: activeMaxPrice,
         usdUahRate,
       }),
-    [products, selectedBrands, brand, selectedPowerRanges, inStockOnly, query, skuFilter, activeMinPrice, activeMaxPrice, usdUahRate],
+    [products, selectedBrands, brand, activeMinPowerKw, activeMaxPowerKw, inStockOnly, query, skuFilter, activeMinPrice, activeMaxPrice, usdUahRate],
   );
 
   const featuredBrandCounts = useMemo(
@@ -216,29 +233,13 @@ export function ShopView({
         inStockOnly,
         query,
         skuQuery: skuFilter,
-        powerRanges: selectedPowerRanges,
+        minPowerKw: activeMinPowerKw,
+        maxPowerKw: activeMaxPowerKw,
         minPrice: activeMinPrice,
         maxPrice: activeMaxPrice,
         usdUahRate,
       }),
-    [products, cat, selectedEquipmentTypes, inStockOnly, query, skuFilter, selectedPowerRanges, activeMinPrice, activeMaxPrice, usdUahRate],
-  );
-
-  const inverterPowerCounts = useMemo(
-    () =>
-      computeInverterPowerCounts(products, {
-        category: cat,
-        equipmentTypes: selectedEquipmentTypes,
-        selectedBrands,
-        dropdownBrand: brand,
-        inStockOnly,
-        query,
-        skuQuery: skuFilter,
-        minPrice: activeMinPrice,
-        maxPrice: activeMaxPrice,
-        usdUahRate,
-      }),
-    [products, cat, selectedEquipmentTypes, selectedBrands, brand, inStockOnly, query, skuFilter, activeMinPrice, activeMaxPrice, usdUahRate],
+    [products, cat, selectedEquipmentTypes, inStockOnly, query, skuFilter, activeMinPowerKw, activeMaxPowerKw, activeMinPrice, activeMaxPrice, usdUahRate],
   );
 
   const filtered = useMemo(() => {
@@ -246,7 +247,7 @@ export function ShopView({
       if (!matchesProductCategory(p, cat)) return false;
       if (!matchesEquipmentTypes(p, selectedEquipmentTypes)) return false;
       if (!matchesBrandFilters(p, selectedBrands, brand)) return false;
-      if (!matchesInverterPowerRanges(p, selectedPowerRanges)) return false;
+      if (!matchesInverterPowerBounds(p, activeMinPowerKw, activeMaxPowerKw)) return false;
       if (!matchesPriceRange(p, activeMinPrice, activeMaxPrice, usdUahRate)) return false;
       if (!matchesSkuFilter(p, skuFilter)) return false;
       if (inStockOnly && !p.inStock) return false;
@@ -262,7 +263,7 @@ export function ShopView({
       return [...searched].sort((a, b) => b.price - a.price);
     }
     return searched;
-  }, [products, cat, selectedEquipmentTypes, brand, selectedBrands, selectedPowerRanges, activeMinPrice, activeMaxPrice, usdUahRate, skuFilter, inStockOnly, query, sort]);
+  }, [products, cat, selectedEquipmentTypes, brand, selectedBrands, activeMinPowerKw, activeMaxPowerKw, activeMinPrice, activeMaxPrice, usdUahRate, skuFilter, inStockOnly, query, sort]);
 
   const suggestionPool = useMemo(
     () => (skuFilter.trim() ? products.filter((p) => matchesSkuFilter(p, skuFilter)) : products),
@@ -288,7 +289,7 @@ export function ShopView({
     if (paginated.length === 0) return;
     const typeKey = selectedEquipmentTypes.slice().sort().join(',');
     const brandKey = selectedBrands.length > 0 ? selectedBrands.slice().sort().join(',') : brand;
-    const powerKey = selectedPowerRanges.slice().sort().join(',');
+    const powerKey = `${activeMinPowerKw ?? ''}-${activeMaxPowerKw ?? ''}`;
     const listKey = `${cat}|${typeKey}|${safePage}|${brandKey}|${powerKey}|${inStockOnly}|${usdUahRate ?? 'usd'}`;
     if (lastTrackedListKeyRef.current === listKey) return;
     lastTrackedListKeyRef.current = listKey;
@@ -299,7 +300,7 @@ export function ShopView({
       item_category: cat,
       items: paginated.slice(0, 10).map((p) => toAnalyticsProductItem(p, usdUahRate, 1)),
     });
-  }, [cat, safePage, selectedEquipmentTypes, brand, selectedBrands, selectedPowerRanges, inStockOnly, paginated, usdUahRate]);
+  }, [cat, safePage, selectedEquipmentTypes, brand, selectedBrands, activeMinPowerKw, activeMaxPowerKw, inStockOnly, paginated, usdUahRate]);
 
   useEffect(() => {
     const trimmed = query.trim();
@@ -349,10 +350,9 @@ export function ShopView({
     setPage(1);
   }
 
-  function handleTogglePowerRangeCheckbox(rangeId: InverterPowerRangeId) {
-    setSelectedPowerRanges((prev) =>
-      prev.includes(rangeId) ? prev.filter((item) => item !== rangeId) : [...prev, rangeId],
-    );
+  function handleResetPowerFilter() {
+    setPowerMinInput('');
+    setPowerMaxInput('');
     setPage(1);
   }
 
@@ -382,9 +382,19 @@ export function ShopView({
     .map((t) => tr(t.labelUk, t.labelRu))
     .join(', ');
   const activeBrandLabel = selectedBrands.length > 0 ? selectedBrands.join(', ') : brand !== 'all' ? brand : '';
-  const activePowerLabel = INVERTER_POWER_FILTERS.filter((r) => selectedPowerRanges.includes(r.id))
-    .map((r) => tr(r.labelUk, r.labelRu))
-    .join(', ');
+  const activePowerLabel = useMemo(() => {
+    if (!hasActivePowerFilter) return '';
+    if (activeMinPowerKw !== null && activeMaxPowerKw !== null) {
+      return `${activeMinPowerKw}–${activeMaxPowerKw} кВт`;
+    }
+    if (activeMinPowerKw !== null) {
+      return `${tr('від', 'от')} ${activeMinPowerKw} кВт`;
+    }
+    if (activeMaxPowerKw !== null) {
+      return `${tr('до', 'до')} ${activeMaxPowerKw} кВт`;
+    }
+    return '';
+  }, [hasActivePowerFilter, activeMinPowerKw, activeMaxPowerKw]);
   const activePriceLabel = useMemo(() => {
     if (!hasActivePriceFilter) return '';
     const formatVal = (val: number) => `${val.toLocaleString('uk-UA')} ${priceCurrencyUnit}`;
@@ -406,23 +416,13 @@ export function ShopView({
     setPage(1);
   }
 
-  function handleSelectBudgetPreset(min: number | null, max: number | null) {
-    const isSame = activeMinPrice === min && activeMaxPrice === max;
-    if (isSame) {
-      handleResetPriceFilter();
-      return;
-    }
-    setPriceMinInput(min !== null ? String(min) : '');
-    setPriceMaxInput(max !== null ? String(max) : '');
-    setPage(1);
-  }
-
   function handleResetAllFilters() {
     handleCategoryChange('all');
     setSelectedEquipmentTypes([]);
     setBrand('all');
     setSelectedBrands([]);
-    setSelectedPowerRanges([]);
+    setPowerMinInput('');
+    setPowerMaxInput('');
     setPriceMinInput('');
     setPriceMaxInput('');
     setSkuFilter('');
@@ -438,7 +438,8 @@ export function ShopView({
     setSelectedEquipmentTypes([]);
     setBrand('all');
     setSelectedBrands([]);
-    setSelectedPowerRanges([]);
+    setPowerMinInput('');
+    setPowerMaxInput('');
     setPriceMinInput('');
     setPriceMaxInput('');
     setSkuFilter('');
@@ -452,8 +453,6 @@ export function ShopView({
     e.preventDefault();
     setSavingsCalcOpen(true);
     window.requestAnimationFrame(() => {
-      const section = document.getElementById('solar-savings-calculator');
-      section?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       const input = document.getElementById('solar-savings-kwh-input') as HTMLInputElement | null;
       input?.focus({ preventScroll: true });
     });
@@ -510,19 +509,36 @@ export function ShopView({
           <h2 className="sr-only">{tr('Фільтри та перелік обладнання', 'Фильтры и каталог оборудования')}</h2>
 
           {savingsCalcOpen && (
-            <SolarSavingsCalculator
-              products={products}
-              usdUahRate={usdUahRate}
-              rateMeta={rateMeta}
-              onSelectProduct={onSelectProduct}
-              onNavigateCategory={(nextCat) => {
-                handleCategoryChange(nextCat);
-                setSavingsCalcOpen(false);
-              }}
-              onOpenCustomRequest={onOpenCustomRequest}
-              onNavigateCreditTerms={onNavigateCreditTerms}
-              onClose={() => setSavingsCalcOpen(false)}
-            />
+            <div
+              id="solar-savings-calculator-dialog"
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="solar-savings-calc-heading"
+              onClick={() => setSavingsCalcOpen(false)}
+              className="fixed inset-0 z-[100] bg-[#06182c]/80 backdrop-blur-md flex items-center justify-center p-2.5 sm:p-5"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-6xl max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl shadow-[0_28px_80px_rgba(4,18,36,0.55)]"
+              >
+                <SolarSavingsCalculator
+                  products={products}
+                  usdUahRate={usdUahRate}
+                  rateMeta={rateMeta}
+                  onSelectProduct={(p) => {
+                    setSavingsCalcOpen(false);
+                    onSelectProduct(p);
+                  }}
+                  onNavigateCategory={(nextCat) => {
+                    handleCategoryChange(nextCat);
+                    setSavingsCalcOpen(false);
+                  }}
+                  onOpenCustomRequest={onOpenCustomRequest}
+                  onNavigateCreditTerms={onNavigateCreditTerms}
+                  onClose={() => setSavingsCalcOpen(false)}
+                />
+              </div>
+            </div>
           )}
 
           {/* Category Filter Tabs */}
@@ -739,7 +755,8 @@ export function ShopView({
                             setSelectedEquipmentTypes([]);
                             setBrand('all');
                             setSelectedBrands([]);
-                            setSelectedPowerRanges([]);
+                            setPowerMinInput('');
+                            setPowerMaxInput('');
                             setPriceMinInput('');
                             setPriceMaxInput('');
                             setInStockOnly(false);
@@ -939,7 +956,7 @@ export function ShopView({
                   <div className="flex items-center gap-2 text-xs font-extrabold text-[#07213e] uppercase tracking-wide">
                     <Banknote className="w-3.5 h-3.5 text-[#0d9488]" />
                     <span>
-                      {tr('Ціна', 'Цена')} ({usdUahRate && usdUahRate > 0 ? 'грн' : 'USD'})
+                      {tr('Ціна', 'Цена')} ({tr('грн', 'грн')})
                     </span>
                   </div>
                   {hasActivePriceFilter && (
@@ -1001,56 +1018,76 @@ export function ShopView({
                 </div>
 
                 {priceBounds.max > priceBounds.min && (
-                  <div className="mt-3">
-                    <label htmlFor="shop-price-slider" className="flex items-center justify-between text-[11px] font-semibold text-[#1c3d5e] mb-1">
-                      <span>{tr('Верхня межа бюджету', 'Верхний предел бюджета')}</span>
-                      <span className="font-mono font-bold text-[#0b66b2] tabular-nums">
-                        {activeMaxPrice !== null
-                          ? `${activeMaxPrice.toLocaleString('uk-UA')} ${priceCurrencyUnit}`
-                          : tr('Усі', 'Все')}
-                      </span>
-                    </label>
-                    <input
-                      id="shop-price-slider"
-                      type="range"
-                      min={priceBounds.min}
-                      max={priceBounds.max}
-                      step={usdUahRate && usdUahRate > 0 ? 500 : 25}
-                      value={Math.min(priceBounds.max, Math.max(priceBounds.min, activeMaxPrice ?? priceBounds.max))}
-                      onChange={(e) => {
-                        const val = Number(e.target.value);
-                        if (val >= priceBounds.max) {
-                          setPriceMaxInput('');
-                        } else {
-                          setPriceMaxInput(String(val));
-                        }
-                        setPage(1);
-                      }}
-                      className="w-full h-1.5 rounded-lg accent-[#0b66b2] cursor-pointer"
-                    />
+                  <div className="mt-3 space-y-2.5">
+                    <div>
+                      <label htmlFor="shop-price-min-slider" className="flex items-center justify-between text-[11px] font-semibold text-[#1c3d5e] mb-1">
+                        <span>{tr('Нижня межа ціни', 'Нижний предел цены')}</span>
+                        <span className="font-mono font-bold text-[#0b66b2] tabular-nums">
+                          {(activeMinPrice ?? priceBounds.min).toLocaleString('uk-UA')} {priceCurrencyUnit}
+                        </span>
+                      </label>
+                      <input
+                        id="shop-price-min-slider"
+                        type="range"
+                        min={priceBounds.min}
+                        max={priceBounds.max}
+                        step={500}
+                        value={Math.min(
+                          activeMaxPrice ?? priceBounds.max,
+                          Math.max(priceBounds.min, activeMinPrice ?? priceBounds.min),
+                        )}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (val <= priceBounds.min) {
+                            setPriceMinInput('');
+                          } else {
+                            setPriceMinInput(String(val));
+                            if (activeMaxPrice !== null && val > activeMaxPrice) {
+                              setPriceMaxInput(String(val));
+                            }
+                          }
+                          setPage(1);
+                        }}
+                        className="w-full h-1.5 rounded-lg accent-[#0b66b2] cursor-pointer"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="shop-price-slider" className="flex items-center justify-between text-[11px] font-semibold text-[#1c3d5e] mb-1">
+                        <span>{tr('Верхня межа бюджету', 'Верхний предел бюджета')}</span>
+                        <span className="font-mono font-bold text-[#0b66b2] tabular-nums">
+                          {activeMaxPrice !== null
+                            ? `${activeMaxPrice.toLocaleString('uk-UA')} ${priceCurrencyUnit}`
+                            : tr('Усі', 'Все')}
+                        </span>
+                      </label>
+                      <input
+                        id="shop-price-slider"
+                        type="range"
+                        min={priceBounds.min}
+                        max={priceBounds.max}
+                        step={500}
+                        value={Math.max(
+                          activeMinPrice ?? priceBounds.min,
+                          Math.min(priceBounds.max, activeMaxPrice ?? priceBounds.max),
+                        )}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (val >= priceBounds.max) {
+                            setPriceMaxInput('');
+                          } else {
+                            setPriceMaxInput(String(val));
+                            if (activeMinPrice !== null && val < activeMinPrice) {
+                              setPriceMinInput(String(val));
+                            }
+                          }
+                          setPage(1);
+                        }}
+                        className="w-full h-1.5 rounded-lg accent-[#0b66b2] cursor-pointer"
+                      />
+                    </div>
                   </div>
                 )}
-
-                <div className="mt-3 grid grid-cols-2 gap-1.5">
-                  {budgetPresets.map((preset) => {
-                    const isSelected = activeMinPrice === preset.min && activeMaxPrice === preset.max;
-                    return (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => handleSelectBudgetPreset(preset.min, preset.max)}
-                        className={`px-2 py-1.5 rounded-lg border text-[11px] font-bold text-center transition-colors cursor-pointer whitespace-nowrap truncate ${
-                          isSelected
-                            ? 'bg-[#0b66b2] border-[#0b66b2] text-white shadow-xs'
-                            : 'bg-white/80 border-sky-100 text-[#1c3d5e] hover:border-sky-300 hover:bg-white'
-                        }`}
-                      >
-                        {tr(preset.labelUk, preset.labelRu)}
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
 
               <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-sky-200/80">
@@ -1117,15 +1154,12 @@ export function ShopView({
                 <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-sky-200/80">
                   <div className="flex items-center gap-2 text-xs font-extrabold text-[#07213e] uppercase tracking-wide">
                     <Zap className="w-3.5 h-3.5 text-[#f59e0b]" />
-                    <span>{tr('Потужність інвертора', 'Мощность инвертора')}</span>
+                    <span>{tr('Потужність інвертора (кВт)', 'Мощность инвертора (кВт)')}</span>
                   </div>
-                  {selectedPowerRanges.length > 0 && (
+                  {hasActivePowerFilter && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelectedPowerRanges([]);
-                        setPage(1);
-                      }}
+                      onClick={handleResetPowerFilter}
                       className="text-[11px] font-bold text-[#0b66b2] hover:underline cursor-pointer"
                     >
                       {tr('Скинути', 'Сбросить')}
@@ -1133,46 +1167,126 @@ export function ShopView({
                   )}
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-1 gap-2">
-                  {INVERTER_POWER_FILTERS.map((item) => {
-                    const checked = selectedPowerRanges.includes(item.id);
-                    const count = inverterPowerCounts[item.id] ?? 0;
-                    return (
-                      <label
-                        key={item.id}
-                        className={`flex items-center justify-between gap-2 px-3 py-2 rounded-xl border text-xs font-bold transition-colors cursor-pointer select-none ${
-                          checked
-                            ? 'bg-[#e6f2fc] border-[#0b66b2] text-[#07213e]'
-                            : count === 0
-                              ? 'bg-white/55 border-sky-100 text-[#1c3d5e]/55 hover:border-sky-200'
-                              : 'bg-white/80 border-sky-100 text-[#1c3d5e] hover:border-sky-300'
-                        }`}
-                      >
-                        <span className="flex items-center gap-2 min-w-0">
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => handleTogglePowerRangeCheckbox(item.id)}
-                            className="w-4 h-4 rounded accent-[#0b66b2] cursor-pointer shrink-0"
-                          />
-                          <span className="truncate">{tr(item.labelUk, item.labelRu)}</span>
-                        </span>
-                        <span
-                          aria-label={`${count} ${tr('товарів', 'товаров')}`}
-                          className={`px-1.5 py-0.5 rounded-md font-mono text-[11px] font-bold tabular-nums shrink-0 ${
-                            count === 0
-                              ? 'bg-sky-50 text-[#1c3d5e]/45'
-                              : checked
-                                ? 'bg-[#0b66b2]/15 text-[#0b66b2]'
-                                : 'bg-sky-50 text-[#1c3d5e]'
-                          }`}
-                        >
-                          ({count})
+                <div className="grid grid-cols-2 gap-2">
+                  <div className="relative">
+                    <label htmlFor="shop-power-min" className="block text-[10px] font-bold text-[#1c3d5e] mb-1">
+                      {tr('Від', 'От')}
+                    </label>
+                    <input
+                      id="shop-power-min"
+                      type="number"
+                      min={0}
+                      max={powerBounds.max || 150}
+                      step={0.5}
+                      inputMode="decimal"
+                      value={powerMinInput}
+                      onChange={(e) => {
+                        setPowerMinInput(e.target.value);
+                        setPage(1);
+                      }}
+                      placeholder={powerBounds.min > 0 ? String(powerBounds.min) : '0'}
+                      aria-label={tr('Мінімальна потужність (кВт)', 'Минимальная мощность (кВт)')}
+                      className="w-full pl-2.5 pr-8 py-1.5 rounded-lg border border-sky-200 bg-white/90 text-xs font-mono font-bold text-[#07213e] placeholder:text-[#1c3d5e]/45 focus:outline-none focus:border-[#0b66b2]"
+                    />
+                    <span className="pointer-events-none absolute right-2 bottom-1.5 text-[10px] font-bold text-[#1c3d5e]/70">
+                      кВт
+                    </span>
+                  </div>
+                  <div className="relative">
+                    <label htmlFor="shop-power-max" className="block text-[10px] font-bold text-[#1c3d5e] mb-1">
+                      {tr('До', 'До')}
+                    </label>
+                    <input
+                      id="shop-power-max"
+                      type="number"
+                      min={0}
+                      max={powerBounds.max || 150}
+                      step={0.5}
+                      inputMode="decimal"
+                      value={powerMaxInput}
+                      onChange={(e) => {
+                        setPowerMaxInput(e.target.value);
+                        setPage(1);
+                      }}
+                      placeholder={powerBounds.max > 0 ? String(powerBounds.max) : ''}
+                      aria-label={tr('Максимальна потужність (кВт)', 'Максимальная мощность (кВт)')}
+                      className="w-full pl-2.5 pr-8 py-1.5 rounded-lg border border-sky-200 bg-white/90 text-xs font-mono font-bold text-[#07213e] placeholder:text-[#1c3d5e]/45 focus:outline-none focus:border-[#0b66b2]"
+                    />
+                    <span className="pointer-events-none absolute right-2 bottom-1.5 text-[10px] font-bold text-[#1c3d5e]/70">
+                      кВт
+                    </span>
+                  </div>
+                </div>
+
+                {powerBounds.max > powerBounds.min && (
+                  <div className="mt-3 space-y-2.5">
+                    <div>
+                      <label htmlFor="shop-power-min-slider" className="flex items-center justify-between text-[11px] font-semibold text-[#1c3d5e] mb-1">
+                        <span>{tr('Мінімум кВт', 'Минимум кВт')}</span>
+                        <span className="font-mono font-bold text-[#0b66b2] tabular-nums">
+                          {activeMinPowerKw ?? powerBounds.min} кВт
                         </span>
                       </label>
-                    );
-                  })}
-                </div>
+                      <input
+                        id="shop-power-min-slider"
+                        type="range"
+                        min={powerBounds.min}
+                        max={powerBounds.max}
+                        step={0.5}
+                        value={Math.min(
+                          activeMaxPowerKw ?? powerBounds.max,
+                          Math.max(powerBounds.min, activeMinPowerKw ?? powerBounds.min),
+                        )}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (val <= powerBounds.min) {
+                            setPowerMinInput('');
+                          } else {
+                            setPowerMinInput(String(val));
+                            if (activeMaxPowerKw !== null && val > activeMaxPowerKw) {
+                              setPowerMaxInput(String(val));
+                            }
+                          }
+                          setPage(1);
+                        }}
+                        className="w-full h-1.5 rounded-lg accent-[#f59e0b] cursor-pointer"
+                      />
+                    </div>
+
+                    <div>
+                      <label htmlFor="shop-power-max-slider" className="flex items-center justify-between text-[11px] font-semibold text-[#1c3d5e] mb-1">
+                        <span>{tr('Максимум кВт', 'Максимум кВт')}</span>
+                        <span className="font-mono font-bold text-[#0b66b2] tabular-nums">
+                          {activeMaxPowerKw !== null ? `${activeMaxPowerKw} кВт` : tr('Усі', 'Все')}
+                        </span>
+                      </label>
+                      <input
+                        id="shop-power-max-slider"
+                        type="range"
+                        min={powerBounds.min}
+                        max={powerBounds.max}
+                        step={0.5}
+                        value={Math.max(
+                          activeMinPowerKw ?? powerBounds.min,
+                          Math.min(powerBounds.max, activeMaxPowerKw ?? powerBounds.max),
+                        )}
+                        onChange={(e) => {
+                          const val = Number(e.target.value);
+                          if (val >= powerBounds.max) {
+                            setPowerMaxInput('');
+                          } else {
+                            setPowerMaxInput(String(val));
+                            if (activeMinPowerKw !== null && val < activeMinPowerKw) {
+                              setPowerMinInput(String(val));
+                            }
+                          }
+                          setPage(1);
+                        }}
+                        className="w-full h-1.5 rounded-lg accent-[#f59e0b] cursor-pointer"
+                      />
+                    </div>
+                  </div>
+                )}
               </div>
             </aside>
 
@@ -1194,8 +1308,16 @@ export function ShopView({
                     </span>
                   )}
                   {activePowerLabel && (
-                    <span className="text-[11px] text-[#07213e] font-semibold">
-                      {tr('Потужність:', 'Мощность:')} {activePowerLabel}
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[#07213e] font-semibold">
+                      <span>{tr('Потужність:', 'Мощность:')} {activePowerLabel}</span>
+                      <button
+                        type="button"
+                        onClick={handleResetPowerFilter}
+                        aria-label={tr('Скинути фільтр потужності', 'Сбросить фильтр мощности')}
+                        className="p-0.5 rounded hover:bg-sky-100 text-[#0b66b2] cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
                     </span>
                   )}
                   {activePriceLabel && (

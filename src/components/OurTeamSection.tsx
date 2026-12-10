@@ -1,7 +1,9 @@
+import { useState } from 'react';
 import { ArrowRight, Award, CheckCircle2, FileCheck2, ShieldCheck, Wrench } from 'lucide-react';
 import { BRAND_PARTNERS } from '../data/siteContent.ts';
 import { tr } from '../lib/i18n.ts';
 import { SmartImage } from './SmartImage.tsx';
+import { ExpandableDetailModal, type ExpandableDetailItem } from './ExpandableDetailModal.tsx';
 
 interface OurTeamSectionProps {
   onOpenLeadModal: (
@@ -95,6 +97,8 @@ const TEAM_PARTNER_LOGOS = BRAND_PARTNERS.filter((b) =>
 );
 
 export function OurTeamSection({ onOpenLeadModal, onNavigateProjects }: OurTeamSectionProps) {
+  const [expandedDetail, setExpandedDetail] = useState<ExpandableDetailItem | null>(null);
+
   return (
     <section
       id="our-team"
@@ -149,9 +153,31 @@ export function OurTeamSection({ onOpenLeadModal, onNavigateProjects }: OurTeamS
           <div className="lg:col-span-7 ec-glass-card rounded-2xl p-5 sm:p-7 flex flex-col justify-between">
             <div className="divide-y divide-sky-200/75">
               {TEAM_UNITS.map((unit) => (
-                <article
+                <button
                   key={unit.number}
-                  className="py-4 first:pt-0 last:pb-0 flex items-start gap-3.5 sm:gap-4"
+                  type="button"
+                  onClick={() =>
+                    setExpandedDetail({
+                      kicker: `${tr('Підрозділ', 'Подразделение')} ${unit.number}`,
+                      title: tr(unit.titleUk, unit.titleRu),
+                      badge: tr(unit.roleUk, unit.roleRu),
+                      summary: tr(unit.descUk, unit.descRu),
+                      primaryAction: {
+                        label: tr('Замовити виїзд інженера', 'Заказать выезд инженера'),
+                        onClick: () =>
+                          onOpenLeadModal(
+                            `Виїзд інженера: ${unit.titleUk}`,
+                            undefined,
+                            'section',
+                          ),
+                      },
+                      secondaryAction: {
+                        label: tr('Реалізовані проєкти', 'Реализованные проекты'),
+                        onClick: onNavigateProjects,
+                      },
+                    })
+                  }
+                  className="w-full py-4 first:pt-0 last:pb-0 flex items-start gap-3.5 sm:gap-4 text-left hover:bg-sky-50/60 px-2 -mx-2 rounded-xl transition-colors cursor-pointer"
                 >
                   <span className="font-mono text-sm sm:text-base font-extrabold text-[#0b66b2] tabular-nums pt-0.5 shrink-0">
                     {unit.number}.
@@ -167,7 +193,7 @@ export function OurTeamSection({ onOpenLeadModal, onNavigateProjects }: OurTeamS
                       {tr(unit.descUk, unit.descRu)}
                     </p>
                   </div>
-                </article>
+                </button>
               ))}
             </div>
 
@@ -223,7 +249,22 @@ export function OurTeamSection({ onOpenLeadModal, onNavigateProjects }: OurTeamS
             <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
               <div className="divide-y divide-sky-200/15">
                 {CERTIFICATIONS.map(({ Icon, titleUk, titleRu, descUk, descRu }) => (
-                  <div key={titleUk} className="py-3.5 first:pt-0 last:pb-0 flex items-start gap-3">
+                  <button
+                    key={titleUk}
+                    type="button"
+                    onClick={() =>
+                      setExpandedDetail({
+                        kicker: tr('Стандарт якості Energo Comfort', 'Стандарт качества Energo Comfort'),
+                        title: tr(titleUk, titleRu),
+                        summary: tr(descUk, descRu),
+                        primaryAction: {
+                          label: tr('Замовити консультацію інженера', 'Заказать консультацию инженера'),
+                          onClick: () => onOpenLeadModal(`Питання щодо сертифікації: ${titleUk}`, undefined, 'section'),
+                        },
+                      })
+                    }
+                    className="w-full py-3.5 first:pt-0 last:pb-0 flex items-start gap-3 text-left hover:bg-white/10 px-2 -mx-2 rounded-xl transition-colors cursor-pointer"
+                  >
                     <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-sky-400/20 border border-sky-300/25 text-amber-300 mt-0.5">
                       <Icon className="w-4 h-4" aria-hidden="true" />
                     </span>
@@ -235,7 +276,7 @@ export function OurTeamSection({ onOpenLeadModal, onNavigateProjects }: OurTeamS
                         {tr(descUk, descRu)}
                       </p>
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
 
@@ -251,9 +292,27 @@ export function OurTeamSection({ onOpenLeadModal, onNavigateProjects }: OurTeamS
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {TEAM_PARTNER_LOGOS.map((brand) => (
-                    <div
+                    <button
                       key={brand.name}
-                      className="h-10 rounded-lg bg-white/95 px-2.5 flex items-center justify-center border border-sky-200/40"
+                      type="button"
+                      title={brand.name}
+                      onClick={() =>
+                        setExpandedDetail({
+                          kicker: tr('Офіційний партнер бренду', 'Официальный партнёр бренда'),
+                          title: brand.name,
+                          badge: tr('Сертифіковане обладнання', 'Сертифицированное оборудование'),
+                          summary: tr(
+                            `Команда Energo Comfort сертифікована для проєктування, монтажу та сервісного обслуговування обладнання ${brand.name} з офіційною гарантією в Україні.`,
+                            `Команда Energo Comfort сертифицирована для проектирования, монтажа и сервисного обслуживания оборудования ${brand.name} с официальной гарантией в Украине.`,
+                          ),
+                          primaryAction: {
+                            label: tr('Підібрати обладнання бренду', 'Подобрать оборудование бренда'),
+                            onClick: () =>
+                              onOpenLeadModal(`Підбір обладнання ${brand.name}`, undefined, 'section'),
+                          },
+                        })
+                      }
+                      className="h-10 rounded-lg bg-white/95 hover:bg-white px-2.5 flex items-center justify-center border border-sky-200/40 hover:border-amber-300 transition-colors cursor-pointer"
                     >
                       <SmartImage
                         src={brand.logo}
@@ -261,7 +320,7 @@ export function OurTeamSection({ onOpenLeadModal, onNavigateProjects }: OurTeamS
                         loading="lazy"
                         className="max-h-6 w-auto max-w-full object-contain"
                       />
-                    </div>
+                    </button>
                   ))}
                 </div>
               </div>
@@ -269,6 +328,8 @@ export function OurTeamSection({ onOpenLeadModal, onNavigateProjects }: OurTeamS
           </div>
         </div>
       </div>
+
+      <ExpandableDetailModal item={expandedDetail} onClose={() => setExpandedDetail(null)} />
     </section>
   );
 }

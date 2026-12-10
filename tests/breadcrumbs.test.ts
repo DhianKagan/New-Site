@@ -255,7 +255,7 @@ test('App.tsx renders Breadcrumbs at the top of main and Breadcrumbs.tsx sets Sc
   const appSource = fs.readFileSync(path.join(process.cwd(), 'src', 'App.tsx'), 'utf-8');
   const componentSource = fs.readFileSync(path.join(process.cwd(), 'src', 'components', 'Breadcrumbs.tsx'), 'utf-8');
 
-  assert.match(appSource, /<main className="flex-1">\s*<Breadcrumbs\b/);
+  assert.match(appSource, /<main className="flex-1">\s*(?:\{view !== 'crm' &&\s*)?<Breadcrumbs\b/);
   assert.match(componentSource, /https:\/\/schema\.org\/BreadcrumbList/);
   assert.match(componentSource, /aria-current="page"/);
 });

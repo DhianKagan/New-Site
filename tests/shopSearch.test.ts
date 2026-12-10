@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   computeEquipmentTypeCounts,
   computeFeaturedBrandCounts,
+  computeInverterPowerBounds,
   computeInverterPowerCounts,
   computePriceBounds,
   EQUIPMENT_TYPE_FILTERS,
@@ -17,10 +18,12 @@ import {
   INVERTER_POWER_FILTERS,
   matchesBrandFilters,
   matchesEquipmentTypes,
+  matchesInverterPowerBounds,
   matchesInverterPowerRanges,
   matchesPriceRange,
   matchesProductCategory,
   matchesSkuFilter,
+  normalizePowerBounds,
   normalizePriceBounds,
 } from '../src/lib/shopSearch.ts';
 import type { Product } from '../src/types.ts';
@@ -207,6 +210,18 @@ test('extractInverterPowerKw and matchesInverterPowerRanges cover up to 5, 5-10,
     from_5_to_10: 1,
     over_10: 0,
   });
+
+  // Continuous inverter power slider bounds & normalization
+  assert.deepEqual(computeInverterPowerBounds(inverterCatalog), { min: 5, max: 15 });
+  assert.deepEqual(normalizePowerBounds(' 12 ', '5'), { min: 5, max: 12 });
+  assert.deepEqual(normalizePowerBounds('', '10'), { min: null, max: 10 });
+  assert.deepEqual(normalizePowerBounds('-2', 'abc'), { min: null, max: null });
+  assert.deepEqual(
+    inverterCatalog.filter((p) => matchesInverterPowerBounds(p, 5, 10)).map((p) => p.id),
+    ['solis-5k', 'deye-8k-watt'],
+  );
+  assert.equal(matchesInverterPowerBounds(inverterCatalog[3], 1, 20), false);
+  assert.equal(matchesInverterPowerBounds(inverterCatalog[3], null, null), true);
 });
 
 test('matchesEquipmentTypes and computeEquipmentTypeCounts filter inverters, batteries, panels, and kits', () => {
@@ -356,7 +371,7 @@ test('price range helpers compute display price bounds, normalize inputs, and fi
   assert.equal(getPriceBudgetPresets(null).length, 4);
 });
 
-test('ShopView renders price range inputs, budget slider, and budget presets', async () => {
+test('ShopView renders price and inverter power dual sliders/inputs and payback modal', async () => {
   const fs = await import('node:fs');
   const path = await import('node:path');
   const shopViewSource = fs.readFileSync(
@@ -366,8 +381,15 @@ test('ShopView renders price range inputs, budget slider, and budget presets', a
 
   assert.match(shopViewSource, /id="shop-price-min"/);
   assert.match(shopViewSource, /id="shop-price-max"/);
+  assert.match(shopViewSource, /id="shop-price-min-slider"/);
   assert.match(shopViewSource, /id="shop-price-slider"/);
+  assert.match(shopViewSource, /id="shop-power-min"/);
+  assert.match(shopViewSource, /id="shop-power-max"/);
+  assert.match(shopViewSource, /id="shop-power-min-slider"/);
+  assert.match(shopViewSource, /id="shop-power-max-slider"/);
+  assert.match(shopViewSource, /id="solar-savings-calculator-dialog"/);
   assert.match(shopViewSource, /matchesPriceRange/);
+  assert.match(shopViewSource, /matchesInverterPowerBounds/);
 });
 
 test('ShopView applies Tailwind fade-in and slide-up entrance classes on mount and category changes', async () => {

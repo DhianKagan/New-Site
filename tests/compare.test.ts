@@ -237,7 +237,8 @@ test('findOptimalMetricIndices and buildDetailedComparisonSections identify best
   const priceRow = commercial.rows.find((r) => r.id === 'comm-price')!;
   assert.deepEqual(priceRow.bestIndices, [0]);
   assert.equal(priceRow.differs, true);
-  assert.match(priceRow.values[0], /\$4,500/);
+  assert.match(priceRow.values[0], /186[\s\u00a0]750 ₴/);
+  assert.doesNotMatch(priceRow.values[0], /\$/);
 
   const electrical = sections.find((s) => s.id === 'electrical')!;
   const powerRow = electrical.rows.find((r) => r.id === 'elec-power')!;

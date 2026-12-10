@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState } from 'react';
-import { ArrowRight, Calculator, Check, Sun, X, Zap } from 'lucide-react';
+import { ArrowRight, Box, Calculator, Check, Sun, X, Zap } from 'lucide-react';
 import type { Product, ProductCategory } from '../types.ts';
 import {
   calculateSolarPayback,
@@ -15,11 +15,13 @@ import {
   calculateOschadbankInstallment,
   formatPlainUah,
   OSCHAD_MAX_TERM_MONTHS,
-  OSCHAD_TERM_PRESETS,
 } from '../lib/installment.ts';
 import { track, trackEvent } from '../lib/analytics.ts';
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
 import { SmartImage } from './SmartImage.tsx';
+import { SliderNumberField } from './SliderNumberField.tsx';
+import type { System3DConfig } from '../lib/system3dSimulation.ts';
+import { System3DVisualizerModal } from './System3DVisualizerModal.tsx';
 
 export interface SolarSavingsCalculatorProps {
   products: Product[];
@@ -33,8 +35,6 @@ export interface SolarSavingsCalculatorProps {
   onClose?: () => void;
 }
 
-const CONSUMPTION_PRESETS = [300, 600, 1000, 2500, 5000] as const;
-
 export function SolarSavingsCalculator({
   products,
   usdUahRate,
@@ -46,18 +46,17 @@ export function SolarSavingsCalculator({
   onNavigateCreditTerms,
   onClose,
 }: SolarSavingsCalculatorProps) {
-  const [monthlyKwhInput, setMonthlyKwhInput] = useState<string>(String(initialMonthlyKwh));
+  const [monthlyKwh, setMonthlyKwh] = useState<number>(initialMonthlyKwh);
   const [tariffType, setTariffType] = useState<PaybackTariffType>('home');
   const [systemMode, setSystemMode] = useState<PaybackSystemMode>('hybrid');
   const [tariffUah, setTariffUah] = useState<number>(DEFAULT_RESIDENTIAL_TARIFF_UAH);
-  const [tariffInput, setTariffInput] = useState<string>(String(DEFAULT_RESIDENTIAL_TARIFF_UAH));
   const [creditTermMonths, setCreditTermMonths] = useState<number>(OSCHAD_MAX_TERM_MONTHS);
+  const [show3DModal, setShow3DModal] = useState(false);
   const trackedRef = useRef(false);
 
   const isRussian = getActiveLocale() === 'ru';
-  const parsedMonthlyKwh = Number(monthlyKwhInput);
   const effectiveMonthlyKwh =
-    Number.isFinite(parsedMonthlyKwh) && parsedMonthlyKwh > 0 ? parsedMonthlyKwh : 600;
+    Number.isFinite(monthlyKwh) && monthlyKwh > 0 ? monthlyKwh : 600;
 
   const result = useMemo(
     () =>
@@ -94,6 +93,40 @@ export function SolarSavingsCalculator({
     [capexUah, creditTermMonths],
   );
 
+  const system3DConfig = useMemo<System3DConfig>(() => {
+    const isHybrid = systemMode === 'hybrid';
+    const phases: 1 | 3 =
+      tariffType === 'business' || result.recommendedKw >= 10 || result.safeMonthlyKwh >= 1500 ? 3 : 1;
+    const batteryKwh = isHybrid ? Math.max(5, Math.round(result.recommendedKw * 1.5)) : 0;
+    const batteryModules = isHybrid ? Math.max(1, Math.min(6, Math.ceil(batteryKwh / 5))) : 0;
+    const panelWatts = 585;
+    const panelsCount = Math.ceil((result.recommendedKw * 1000) / panelWatts);
+    const matchedKit = result.matchedProducts.find((p) => p.isKit || p.cat === 'kits') ?? null;
+    const matchedInverter = result.matchedProducts.find((p) => p.cat === 'inverters') ?? null;
+
+    return {
+      facilityMode: tariffType === 'business' ? 'warehouse' : 'home',
+      includeInverter: true,
+      includeBattery: isHybrid,
+      includePanels: true,
+      phases,
+      recommendedInverterKw: result.recommendedKw,
+      recommendedBatteryKwh: batteryKwh,
+      batteryModules,
+      recommendedPanelsKw: result.recommendedKw,
+      panelsCount,
+      panelWatts,
+      monthlyKwh: result.safeMonthlyKwh,
+      tariffUah: result.safeTariffUah,
+      outageHours: isHybrid ? 8 : 1,
+      totalCostUah: capexUah,
+      matchedInverter,
+      matchedBattery: null,
+      matchedPanel: null,
+      matchedKit,
+    };
+  }, [systemMode, tariffType, result, capexUah]);
+
   function recordInteraction(nextKwh: number, nextTariffType = tariffType) {
     if (trackedRef.current) return;
     trackedRef.current = true;
@@ -110,7 +143,6 @@ export function SolarSavingsCalculator({
       nextType === 'business' ? DEFAULT_BUSINESS_TARIFF_UAH : DEFAULT_RESIDENTIAL_TARIFF_UAH;
     setTariffType(nextType);
     setTariffUah(nextTariff);
-    setTariffInput(String(nextTariff));
     if (nextType === 'business' && creditTermMonths > 60) {
       setCreditTermMonths(60);
     }
@@ -119,7 +151,7 @@ export function SolarSavingsCalculator({
 
   function handleMonthlyChange(nextValue: number) {
     const clamped = Math.max(50, Math.min(50000, Math.round(nextValue)));
-    setMonthlyKwhInput(String(clamped));
+    setMonthlyKwh(clamped);
     recordInteraction(clamped);
   }
 
@@ -161,48 +193,17 @@ export function SolarSavingsCalculator({
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start shrink-0">
-          <div
-            role="group"
-            aria-label={tr('Категорія споживача', 'Категория потребителя')}
-            className="inline-flex p-1 bg-sky-100/80 border border-sky-200/80 rounded-xl"
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label={tr('Згорнути калькулятор', 'Свернуть калькулятор')}
+            title={tr('Згорнути калькулятор', 'Свернуть калькулятор')}
+            className="w-10 h-10 rounded-xl border border-sky-200 bg-white/90 hover:bg-white text-[#1c3d5e] hover:text-[#07213e] flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2]"
           >
-            <button
-              type="button"
-              onClick={() => handleTariffTypeChange('home')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2] ${
-                tariffType === 'home'
-                  ? 'bg-[#0b66b2] text-white shadow-xs'
-                  : 'text-[#1c3d5e] hover:text-[#07213e]'
-              }`}
-            >
-              {tr('Дім (4.32 ₴)', 'Дом (4.32 ₴)')}
-            </button>
-            <button
-              type="button"
-              onClick={() => handleTariffTypeChange('business')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-bold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2] ${
-                tariffType === 'business'
-                  ? 'bg-[#0b66b2] text-white shadow-xs'
-                  : 'text-[#1c3d5e] hover:text-[#07213e]'
-              }`}
-            >
-              {tr('Бізнес (9.60 ₴)', 'Бизнес (9.60 ₴)')}
-            </button>
-          </div>
-
-          {onClose && (
-            <button
-              type="button"
-              onClick={onClose}
-              aria-label={tr('Згорнути калькулятор', 'Свернуть калькулятор')}
-              title={tr('Згорнути калькулятор', 'Свернуть калькулятор')}
-              className="w-10 h-10 rounded-xl border border-sky-200 bg-white/90 hover:bg-white text-[#1c3d5e] hover:text-[#07213e] flex items-center justify-center transition-colors cursor-pointer shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2]"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
-        </div>
+            <X className="w-4 h-4" />
+          </button>
+        )}
       </div>
 
       {/* Main 2-Column Split */}
@@ -210,147 +211,79 @@ export function SolarSavingsCalculator({
         {/* Left: Controls */}
         <div className="lg:col-span-5 bg-white/85 rounded-2xl border border-sky-200/80 p-5 sm:p-6 flex flex-col justify-between gap-5">
           <div className="space-y-5">
-            {/* Monthly Consumption Input */}
-            <div>
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <label
-                  htmlFor="solar-savings-kwh-input"
-                  className="text-xs font-extrabold text-[#07213e]"
-                >
-                  {tr('Середнє споживання (кВт·год/міс.)', 'Среднее потребление (кВт·ч/мес.)')}
-                </label>
-                <span className="font-mono text-sm font-extrabold text-[#0b66b2] tabular-nums">
-                  {result.safeMonthlyKwh.toLocaleString('uk-UA')} {tr('кВт·год', 'кВт·ч')}
-                </span>
-              </div>
+            <SliderNumberField
+              id="solar-savings-kwh-input"
+              label={tr('Середнє споживання', 'Среднее потребление')}
+              unit={tr('кВт·год', 'кВт·ч')}
+              min={50}
+              max={50000}
+              sliderMin={100}
+              sliderMax={tariffType === 'business' ? 20000 : 6000}
+              step={50}
+              value={result.safeMonthlyKwh}
+              onChange={handleMonthlyChange}
+              minLabel="100"
+              midLabel={tariffType === 'business' ? '10 000' : '3 000'}
+              maxLabel={tariffType === 'business' ? '20 000' : '6 000'}
+            />
 
-              <div className="relative mb-3">
-                <input
-                  id="solar-savings-kwh-input"
-                  name="monthlyKwh"
-                  type="number"
-                  min={50}
-                  max={50000}
-                  step={50}
-                  inputMode="numeric"
-                  value={monthlyKwhInput}
-                  onChange={(e) => {
-                    setMonthlyKwhInput(e.target.value);
-                    const val = Number(e.target.value);
-                    if (Number.isFinite(val) && val >= 50) {
-                      recordInteraction(val);
-                    }
-                  }}
-                  onBlur={() => setMonthlyKwhInput(String(result.safeMonthlyKwh))}
-                  className="w-full pl-3.5 pr-20 py-2.5 rounded-xl border border-sky-200 bg-white font-mono text-base font-bold text-[#07213e] tabular-nums focus:outline-none focus:border-[#0b66b2]"
-                />
-                <span className="pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 text-xs font-bold text-[#1c3d5e]/70">
-                  {tr('кВт·год', 'кВт·ч')}
-                </span>
-              </div>
-
-              <input
-                type="range"
-                aria-label={tr('Регулятор середнього споживання у кВт·год на місяць', 'Регулятор среднего потребления в кВт·ч в месяц')}
-                min={100}
-                max={tariffType === 'business' ? 20000 : 6000}
-                step={50}
-                value={Math.min(tariffType === 'business' ? 20000 : 6000, Math.max(100, result.safeMonthlyKwh))}
-                onChange={(e) => handleMonthlyChange(Number(e.target.value))}
-                className="w-full accent-[#0b66b2] cursor-pointer"
-              />
-
-              <div className="flex flex-wrap gap-1.5 mt-3">
-                {CONSUMPTION_PRESETS.map((preset) => (
-                  <button
-                    key={preset}
-                    type="button"
-                    onClick={() => handleMonthlyChange(preset)}
-                    className={`px-2.5 py-1.5 rounded-lg border text-xs font-mono font-bold tabular-nums whitespace-nowrap transition-colors cursor-pointer ${
-                      result.safeMonthlyKwh === preset
-                        ? 'bg-[#e6f2fc] border-[#0b66b2] text-[#0b66b2]'
-                        : 'bg-white border-sky-200/80 text-[#1c3d5e] hover:border-sky-300'
-                    }`}
-                  >
-                    {preset.toLocaleString('uk-UA')}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Station Mode */}
-            <div>
-              <span className="block text-xs font-extrabold text-[#07213e] mb-2">
-                {tr('Архітектура системи', 'Архитектура системы')}
-              </span>
-              <div className="grid grid-cols-2 gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSystemMode('hybrid');
-                    recordInteraction(result.safeMonthlyKwh);
-                  }}
-                  className={`px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                    systemMode === 'hybrid'
-                      ? 'bg-[#e6f2fc] border-[#0b66b2] text-[#07213e]'
-                      : 'bg-white border-sky-200/80 text-[#1c3d5e] hover:border-sky-300'
-                  }`}
-                >
-                  <div className="text-xs font-bold whitespace-nowrap">
-                    {tr('Гібридна з АКБ', 'Гибридная с АКБ')}
-                  </div>
-                  <div className="text-[11px] font-medium text-[#1c3d5e]/80 mt-0.5">
-                    {tr('Резерв + вечір', 'Резерв + вечер')}
-                  </div>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSystemMode('ongrid');
-                    recordInteraction(result.safeMonthlyKwh);
-                  }}
-                  className={`px-3.5 py-2.5 rounded-xl border text-left transition-colors cursor-pointer ${
-                    systemMode === 'ongrid'
-                      ? 'bg-[#e6f2fc] border-[#0b66b2] text-[#07213e]'
-                      : 'bg-white border-sky-200/80 text-[#1c3d5e] hover:border-sky-300'
-                  }`}
-                >
-                  <div className="text-xs font-bold whitespace-nowrap">
-                    {tr('Мережева (без АКБ)', 'Сетевая (без АКБ)')}
-                  </div>
-                  <div className="text-[11px] font-medium text-[#1c3d5e]/80 mt-0.5">
-                    {tr('Швидша окупність', 'Быстрее окупаемость')}
-                  </div>
-                </button>
-              </div>
-            </div>
-
-            {/* Tariff Input */}
-            <div>
-              <label
-                htmlFor="solar-savings-tariff-input"
-                className="block text-xs font-extrabold text-[#07213e] mb-1.5"
-              >
-                {tr('Тариф на електроенергію (грн/кВт·год)', 'Тариф на электроэнергию (грн/кВт·ч)')}
-              </label>
-              <input
+            <div className="pt-3 border-t border-sky-100 space-y-2.5">
+              <SliderNumberField
                 id="solar-savings-tariff-input"
-                name="tariffUah"
-                type="number"
+                label={tr('Тариф на електроенергію', 'Тариф на электроэнергию')}
+                unit="₴"
                 min={1}
                 max={30}
+                sliderMin={1.5}
+                sliderMax={15}
                 step={0.1}
-                value={tariffInput}
-                onChange={(e) => {
-                  setTariffInput(e.target.value);
-                  const val = Number(e.target.value);
-                  if (Number.isFinite(val) && val > 0) {
-                    setTariffUah(val);
+                value={result.safeTariffUah}
+                onChange={(nextVal) => {
+                  setTariffUah(nextVal);
+                  const nextType: PaybackTariffType = nextVal >= 7 ? 'business' : 'home';
+                  setTariffType(nextType);
+                  if (nextType === 'business' && creditTermMonths > 60) {
+                    setCreditTermMonths(60);
                   }
                 }}
-                onBlur={() => setTariffInput(String(result.safeTariffUah))}
-                className="w-full px-3.5 py-2 rounded-xl border border-sky-200 bg-white font-mono text-sm font-bold text-[#07213e] tabular-nums focus:outline-none focus:border-[#0b66b2]"
+                minLabel="1.5 ₴"
+                midLabel={`4.32 ${tr('дім', 'дом')} · 9.60 ${tr('бізнес', 'бизнес')}`}
+                maxLabel="15.0 ₴"
               />
+
+              <label className="inline-flex items-center gap-2 text-xs font-bold text-[#1c3d5e] cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={tariffType === 'business'}
+                  onChange={(e) => handleTariffTypeChange(e.target.checked ? 'business' : 'home')}
+                  className="w-4 h-4 rounded accent-[#0b66b2] cursor-pointer"
+                />
+                <span>{tr('Бізнес-обʼєкт 380 В (програма 5–7–9%)', 'Бизнес-объект 380 В (программа 5–7–9%)')}</span>
+              </label>
+            </div>
+
+            <div className="pt-3 border-t border-sky-100">
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-sky-50/70 border border-sky-200/80 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={systemMode === 'hybrid'}
+                  onChange={(e) => {
+                    setSystemMode(e.target.checked ? 'hybrid' : 'ongrid');
+                    recordInteraction(result.safeMonthlyKwh);
+                  }}
+                  className="w-4 h-4 mt-0.5 rounded accent-[#0b66b2] cursor-pointer shrink-0"
+                />
+                <span className="min-w-0">
+                  <span className="block text-xs font-extrabold text-[#07213e]">
+                    {tr('Гібридна СЕС з АКБ LiFePO4', 'Гибридная СЭС с АКБ LiFePO4')}
+                  </span>
+                  <span className="block text-[11px] font-medium text-[#1c3d5e]/80 mt-0.5">
+                    {systemMode === 'hybrid'
+                      ? tr('Резерв під час блекауту + вечірнє споживання', 'Резерв при блэкауте + вечернее потребление')
+                      : tr('Мережева станція без АКБ (швидша окупність)', 'Сетевая станция без АКБ (быстрее окупаемость)')}
+                  </span>
+                </span>
+              </label>
             </div>
           </div>
 
@@ -361,13 +294,6 @@ export function SolarSavingsCalculator({
                 `Расчёт по PVGIS для Одессы (${ODESA_ANNUAL_YIELD_PER_KW.toLocaleString('uk-UA')} кВт·ч/год с 1 кВт), прямое замещение ${result.directSelfPct}% и зачёт излишков по Net Billing.`,
               )}
             </p>
-            <div className="text-[11px] font-mono text-[#0b66b2] font-bold">
-              {rateMeta?.source === 'nbu' && rateMeta.nbuRate
-                ? `${tr('Курс НБУ (bank.gov.ua):', 'Курс НБУ (bank.gov.ua):')} ${rateMeta.nbuRate.toFixed(2)} ₴/$`
-                : rateMeta?.source === 'company' && usdUahRate
-                  ? `${tr('Комерційний курс:', 'Коммерческий курс:')} ${usdUahRate.toFixed(2)} ₴/$`
-                  : `${tr('Резервний курс:', 'Резервный курс:')} ${effectiveRate.toFixed(2)} ₴/$`}
-            </div>
           </div>
         </div>
 
@@ -431,9 +357,7 @@ export function SolarSavingsCalculator({
                   ~{result.annualSavingsUah.toLocaleString('uk-UA')} ₴
                 </div>
                 <div className="font-mono text-xs text-sky-100/85 tabular-nums mt-0.5">
-                  {result.indicativeCapexUah
-                    ? `${tr('Бюджет ~', 'Бюджет ~')}${result.indicativeCapexUah.toLocaleString('uk-UA')} ₴`
-                    : `${result.capexPerKwUsd} $/кВт`}
+                  {tr('Бюджет ~', 'Бюджет ~')}{capexUah.toLocaleString('uk-UA')} ₴
                 </div>
               </div>
             </div>
@@ -472,27 +396,22 @@ export function SolarSavingsCalculator({
             {/* Oschadbank 0% (Home) vs Business 5-7-9% vs Solar Savings Comparison */}
             {tariffType === 'home' && creditPlan.eligible && (
               <div className="mt-4 rounded-xl bg-white/10 border border-sky-200/20 p-3.5 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#fbbf24]">
-                    {tr('Держпрограма Ощадбанк 0% (до 480 тис. ₴ · до 120 міс.)', 'Госпрограмма Ощадбанк 0% (до 480 тыс. ₴ · до 120 мес.)')}
-                  </span>
-                  <div className="inline-flex rounded-lg bg-[#07213e]/70 border border-sky-200/20 p-0.5">
-                    {OSCHAD_TERM_PRESETS.map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setCreditTermMonths(m)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer transition-colors ${
-                          creditTermMonths === m
-                            ? 'bg-[#f59e0b] text-[#07213e]'
-                            : 'text-sky-100/80 hover:text-white'
-                        }`}
-                      >
-                        {m}
-                      </button>
-                    ))}
-                  </div>
+                <div className="text-[11px] font-bold text-[#fbbf24]">
+                  {tr('Держпрограма Ощадбанк 0% (до 480 тис. ₴ · до 120 міс.)', 'Госпрограмма Ощадбанк 0% (до 480 тыс. ₴ · до 120 мес.)')}
                 </div>
+                <SliderNumberField
+                  id="solar-savings-credit-term"
+                  label={tr('Строк розстрочки 0%', 'Срок рассрочки 0%')}
+                  unit={tr('міс', 'мес')}
+                  min={12}
+                  max={120}
+                  step={6}
+                  value={creditTermMonths}
+                  onChange={setCreditTermMonths}
+                  variant="dark"
+                  minLabel={`12 ${tr('міс', 'мес')}`}
+                  maxLabel={`120 ${tr('міс', 'мес')}`}
+                />
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div>
                     <span className="text-sky-100/85">{tr('Платіж (1-й рік 0%):', 'Платёж (1-й год 0%):')} </span>
@@ -532,27 +451,22 @@ export function SolarSavingsCalculator({
 
             {tariffType === 'business' && businessPlan.eligible && (
               <div className="mt-4 rounded-xl bg-white/10 border border-sky-200/20 p-3.5 space-y-2.5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-[11px] font-bold text-[#fbbf24]">
-                    {tr('Фінансування бізнесу «5–7–9%» (~7% річних · без ліміту 480к)', 'Финансирование бизнеса «5–7–9%» (~7% годовых · без лимита 480к)')}
-                  </span>
-                  <div className="inline-flex rounded-lg bg-[#07213e]/70 border border-sky-200/20 p-0.5">
-                    {([12, 24, 36, 60] as const).map((m) => (
-                      <button
-                        key={m}
-                        type="button"
-                        onClick={() => setCreditTermMonths(m)}
-                        className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold cursor-pointer transition-colors ${
-                          Math.min(60, creditTermMonths) === m
-                            ? 'bg-[#f59e0b] text-[#07213e]'
-                            : 'text-sky-100/80 hover:text-white'
-                        }`}
-                      >
-                        {m}
-                      </button>
-                    ))}
-                  </div>
+                <div className="text-[11px] font-bold text-[#fbbf24]">
+                  {tr('Фінансування бізнесу «5–7–9%» (~7% річних · без ліміту 480к)', 'Финансирование бизнеса «5–7–9%» (~7% годовых · без лимита 480к)')}
                 </div>
+                <SliderNumberField
+                  id="solar-savings-business-term"
+                  label={tr('Строк фінансування бізнесу', 'Срок финансирования бизнеса')}
+                  unit={tr('міс', 'мес')}
+                  min={12}
+                  max={60}
+                  step={6}
+                  value={Math.min(60, creditTermMonths)}
+                  onChange={setCreditTermMonths}
+                  variant="dark"
+                  minLabel={`12 ${tr('міс', 'мес')}`}
+                  maxLabel={`60 ${tr('міс', 'мес')}`}
+                />
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                   <div>
                     <span className="text-sky-100/85">
@@ -621,8 +535,6 @@ export function SolarSavingsCalculator({
                           </div>
                           <div className="mt-1 flex items-center gap-2 text-[11px] text-sky-100/90 font-mono tabular-nums">
                             <span>{formatUahFromUsd(item.price, usdUahRate)}</span>
-                            <span aria-hidden="true">·</span>
-                            <span>${item.price.toLocaleString('en-US')}</span>
                           </div>
                         </div>
                       </button>
@@ -646,39 +558,68 @@ export function SolarSavingsCalculator({
               </span>
             </div>
 
-            {onOpenCustomRequest && (
+            <div className="flex flex-wrap items-center gap-2">
               <button
+                id="solar-savings-open-3d-btn"
                 type="button"
-                onClick={() => {
-                  const notes = [
-                    `Споживання: ${result.safeMonthlyKwh} кВт·год/міс.`,
-                    `Режим: ${systemMode === 'hybrid' ? 'Гібридна СЕС з АКБ' : 'Мережева СЕС'}`,
-                    `Тариф: ${result.safeTariffUah.toFixed(2)} грн/кВт·год (${tariffType === 'business' ? 'Бізнес' : 'Дім'})`,
-                    `Рекомендована потужність: ${result.recommendedKw} кВт`,
-                    `Орієнтовна окупність: ${paybackYearsLabel} (${paybackMonthsLabel})`,
-                    tariffType === 'business' && businessPlan.eligible
-                      ? `Програма 5–7–9%: ~${formatPlainUah(businessPlan.monthlyPaymentUah)}/міс (${businessPlan.termMonths} міс., 7%)`
-                      : creditPlan.eligible
-                        ? `Ощадбанк 0% (${creditTermMonths} міс.): ${formatPlainUah(creditPlan.year1MonthlyUah)}/міс${creditPlan.overMaxLimit ? ` (понад ліміт 480к: ${formatPlainUah(creditPlan.overLimitDownPaymentUah)})` : ''}`
-                        : '',
-                  ]
-                    .filter(Boolean)
-                    .join('\n');
-                  track({ name: 'cta_click', placement: 'section', scenario: systemMode === 'hybrid' ? 'hybrid' : 'solar' });
-                  onOpenCustomRequest(
-                    `Розрахунок окупності СЕС ${result.recommendedKw} кВт (${result.safeMonthlyKwh} кВт·год/міс.)`,
-                    notes,
-                  );
-                }}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#07213e] hover:text-white text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbbf24]"
+                onClick={() => setShow3DModal(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl border border-emerald-300/45 bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-100 text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer"
               >
-                <span>{tr('Отримати точний кошторис', 'Получить точную смету')}</span>
-                <ArrowRight className="w-4 h-4" />
+                <Box className="w-4 h-4" />
+                <span>{tr('3D-модель і схема', '3D-модель и схема')}</span>
               </button>
-            )}
+
+              {onOpenCustomRequest && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const notes = [
+                      `Споживання: ${result.safeMonthlyKwh} кВт·год/міс.`,
+                      `Режим: ${systemMode === 'hybrid' ? 'Гібридна СЕС з АКБ' : 'Мережева СЕС'}`,
+                      `Тариф: ${result.safeTariffUah.toFixed(2)} грн/кВт·год (${tariffType === 'business' ? 'Бізнес' : 'Дім'})`,
+                      `Рекомендована потужність: ${result.recommendedKw} кВт`,
+                      `Орієнтовна окупність: ${paybackYearsLabel} (${paybackMonthsLabel})`,
+                      tariffType === 'business' && businessPlan.eligible
+                        ? `Програма 5–7–9%: ~${formatPlainUah(businessPlan.monthlyPaymentUah)}/міс (${businessPlan.termMonths} міс., 7%)`
+                        : creditPlan.eligible
+                          ? `Ощадбанк 0% (${creditTermMonths} міс.): ${formatPlainUah(creditPlan.year1MonthlyUah)}/міс${creditPlan.overMaxLimit ? ` (понад ліміт 480к: ${formatPlainUah(creditPlan.overLimitDownPaymentUah)})` : ''}`
+                          : '',
+                    ]
+                      .filter(Boolean)
+                      .join('\n');
+                    track({ name: 'cta_click', placement: 'section', scenario: systemMode === 'hybrid' ? 'hybrid' : 'solar' });
+                    onOpenCustomRequest(
+                      `Розрахунок окупності СЕС ${result.recommendedKw} кВт (${result.safeMonthlyKwh} кВт·год/міс.)`,
+                      notes,
+                    );
+                  }}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#07213e] hover:text-white text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbbf24]"
+                >
+                  <span>{tr('Отримати точний кошторис', 'Получить точную смету')}</span>
+                  <ArrowRight className="w-4 h-4" />
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
+
+      <System3DVisualizerModal
+        open={show3DModal}
+        products={products}
+        usdUahRate={effectiveRate}
+        config={system3DConfig}
+        onClose={() => setShow3DModal(false)}
+        onRequestQuote={
+          onOpenCustomRequest
+            ? (summary) =>
+                onOpenCustomRequest(
+                  `3D-конфігурація СЕС ${result.recommendedKw} кВт (${result.safeMonthlyKwh} кВт·год/міс.)`,
+                  summary,
+                )
+            : undefined
+        }
+      />
     </section>
   );
 }

@@ -367,7 +367,7 @@ export function CreateDealModal({
 
   return createPortal(
     <div
-      className="fixed inset-0 z-[60] bg-[#081421]/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
+      className="fixed inset-0 z-[100] bg-[#081421]/70 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4"
       onClick={() => {
         if (!saving) onClose();
       }}

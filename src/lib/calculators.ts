@@ -1060,3 +1060,311 @@ export function calculateBatterySizing(input: BatterySizingInput): BatterySizing
   };
 }
 
+export interface UnifiedSystemInput {
+  includeInverter: boolean;
+  includeBattery: boolean;
+  includePanels: boolean;
+  tariffType: PaybackTariffType;
+  monthlyKwh: number;
+  tariffUah: number;
+  outageHours: number;
+  criticalSharePct?: number;
+  usdUahRate: number | null;
+  products: Product[];
+}
+
+export interface UnifiedSystemResult {
+  includeInverter: boolean;
+  includeBattery: boolean;
+  includePanels: boolean;
+  phases: 1 | 3;
+  safeMonthlyKwh: number;
+  safeTariffUah: number;
+  safeOutageHours: number;
+  safeCriticalSharePct: number;
+  recommendedInverterKw: number;
+  recommendedBatteryKwh: number;
+  usableBatteryKwh: number;
+  batteryModules: number;
+  recommendedPanelsKw: number;
+  panelsCount: number;
+  panelWatts: number;
+  roofAreaM2: number;
+  inverterCostUah: number;
+  batteryCostUah: number;
+  panelsCostUah: number;
+  totalCostUah: number;
+  estimatedAnnualGenKwh: number;
+  effectiveOffsetKwh: number;
+  annualSavingsUah: number;
+  monthlySavingsUah: number;
+  coveragePct: number;
+  directSelfPct: number;
+  paybackYears: number | null;
+  paybackMonths: number | null;
+  seasonalBreakdown: SeasonalSolarBreakdown;
+  matchedInverter: Product | null;
+  matchedBattery: Product | null;
+  matchedPanel: Product | null;
+  matchedKit: Product | null;
+  matchedProducts: Product[];
+}
+
+export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): UnifiedSystemResult {
+  const anyEnabled = input.includeInverter || input.includeBattery || input.includePanels;
+  const includeInverter = anyEnabled ? input.includeInverter : true;
+  const includeBattery = anyEnabled ? input.includeBattery : false;
+  const includePanels = anyEnabled ? input.includePanels : false;
+
+  const safeMonthlyKwh = Number.isFinite(input.monthlyKwh)
+    ? Math.max(50, Math.min(50000, input.monthlyKwh))
+    : 600;
+  const safeTariffUah = Number.isFinite(input.tariffUah)
+    ? Math.max(1, Math.min(30, input.tariffUah))
+    : input.tariffType === 'business'
+      ? DEFAULT_BUSINESS_TARIFF_UAH
+      : DEFAULT_RESIDENTIAL_TARIFF_UAH;
+  const safeOutageHours = Number.isFinite(input.outageHours)
+    ? Math.max(1, Math.min(48, Math.round(input.outageHours)))
+    : 8;
+  const safeCriticalSharePct =
+    input.criticalSharePct !== undefined && Number.isFinite(input.criticalSharePct)
+      ? Math.max(25, Math.min(100, Math.round(input.criticalSharePct)))
+      : 100;
+
+  const rate =
+    input.usdUahRate && Number.isFinite(input.usdUahRate) && input.usdUahRate > 0
+      ? input.usdUahRate
+      : 42;
+
+  const isBusiness = input.tariffType === 'business';
+  const phases: 1 | 3 = isBusiness || safeMonthlyKwh >= 1500 ? 3 : 1;
+  const annualConsumptionKwh = safeMonthlyKwh * 12;
+  const dailyKwh = Math.max(1, safeMonthlyKwh / 30);
+
+  const rawRequiredSolarKw = annualConsumptionKwh / ODESA_ANNUAL_YIELD_PER_KW;
+  const basePanelsKw = PAYBACK_POWER_TIERS.reduce(
+    (best, tier) => (Math.abs(tier - rawRequiredSolarKw) < Math.abs(best - rawRequiredSolarKw) ? tier : best),
+    PAYBACK_POWER_TIERS[0],
+  );
+  const recommendedPanelsKw = includePanels ? basePanelsKw : 0;
+
+  const peakCriticalKw = Math.max(3, ((dailyKwh * (safeCriticalSharePct / 100)) / 24) * 3.5);
+  const targetInverterRawKw = Math.max(peakCriticalKw, includePanels ? basePanelsKw * 0.85 : 0);
+  const recommendedInverterKw = includeInverter
+    ? PAYBACK_POWER_TIERS.reduce(
+        (best, tier) =>
+          Math.abs(tier - targetInverterRawKw) < Math.abs(best - targetInverterRawKw) ? tier : best,
+        PAYBACK_POWER_TIERS[0],
+      )
+    : 0;
+
+  const batterySizing = calculateBatterySizing({
+    dailyKwh,
+    backupHours: safeOutageHours,
+    criticalLoadSharePct: safeCriticalSharePct,
+    usdUahRate: rate,
+    products: input.products,
+  });
+
+  const recommendedBatteryKwh = includeBattery ? batterySizing.actualBankKwh : 0;
+  const usableBatteryKwh = includeBattery
+    ? Math.round(batterySizing.actualBankKwh * LIFEPO4_USABLE_FACTOR * 10) / 10
+    : 0;
+  const batteryModules = includeBattery ? batterySizing.recommendedModules : 0;
+
+  // Match inverters
+  const preferHybrid = includeBattery || !includePanels;
+  const inverterTargetKw = recommendedInverterKw || basePanelsKw;
+  const rankedInverters = input.products
+    .filter((p) => p.cat === 'inverters' && p.price > 0)
+    .map((p) => ({
+      p,
+      kw: extractProductPowerKw(p) ?? 0,
+      phaseMatch: parseInverterPhases(p),
+      hybrid: isHybridInverter(p),
+      ongrid: isOnGridInverter(p),
+    }))
+    .filter((x) => x.kw >= Math.max(3, inverterTargetKw * 0.65))
+    .sort((a, b) => {
+      const aModeScore = preferHybrid ? (a.hybrid ? 1 : 0) : a.ongrid ? 1 : 0;
+      const bModeScore = preferHybrid ? (b.hybrid ? 1 : 0) : b.ongrid ? 1 : 0;
+      if (aModeScore !== bModeScore) return bModeScore - aModeScore;
+      const aPhaseScore = a.phaseMatch === phases ? 2 : a.phaseMatch === null ? 1 : 0;
+      const bPhaseScore = b.phaseMatch === phases ? 2 : b.phaseMatch === null ? 1 : 0;
+      if (aPhaseScore !== bPhaseScore) return bPhaseScore - aPhaseScore;
+      const diff = Math.abs(a.kw - inverterTargetKw) - Math.abs(b.kw - inverterTargetKw);
+      if (diff !== 0) return diff;
+      if (a.p.inStock !== b.p.inStock) return a.p.inStock ? -1 : 1;
+      return a.p.price - b.p.price;
+    });
+
+  const matchedInverter = includeInverter ? (rankedInverters[0]?.p ?? null) : null;
+
+  // Match battery respecting inverter HV/LV compatibility when both active
+  const invIsHv = matchedInverter ? isHighVoltageBatteryOrInverter(matchedInverter) : false;
+  const rankedBatteries = [...batterySizing.matchedOptions].sort((a, b) => {
+    if (!matchedInverter) return 0;
+    const aVolt = isHighVoltageBatteryOrInverter(a.product) === invIsHv ? 1 : 0;
+    const bVolt = isHighVoltageBatteryOrInverter(b.product) === invIsHv ? 1 : 0;
+    return bVolt - aVolt;
+  });
+  const chosenBatteryOption = rankedBatteries[0] ?? null;
+  const matchedBattery = includeBattery ? (chosenBatteryOption?.product ?? batterySizing.primaryBattery) : null;
+  const resolvedBatteryUnits = includeBattery
+    ? (chosenBatteryOption?.modulesCount ?? batteryModules)
+    : 0;
+
+  // Match solar panels
+  const rankedPanels = input.products
+    .filter((p) => p.cat === 'panels' && p.price > 0)
+    .map((p) => ({ p, watts: parsePanelWatts(p) }))
+    .sort((a, b) => {
+      const aPref = basePanelsKw <= 6 ? (a.watts >= 450 && a.watts <= 600 ? 1 : 0) : a.watts >= 580 ? 1 : 0;
+      const bPref = basePanelsKw <= 6 ? (b.watts >= 450 && b.watts <= 600 ? 1 : 0) : b.watts >= 580 ? 1 : 0;
+      if (aPref !== bPref) return bPref - aPref;
+      if (a.p.inStock !== b.p.inStock) return a.p.inStock ? -1 : 1;
+      return a.p.price / a.watts - b.p.price / b.watts;
+    });
+
+  const matchedPanel = includePanels ? (rankedPanels[0]?.p ?? null) : null;
+  const panelWatts = matchedPanel ? parsePanelWatts(matchedPanel) : 585;
+  const panelsCount = includePanels ? Math.ceil((recommendedPanelsKw * 1000) / panelWatts) : 0;
+  const roofAreaM2 = includePanels ? Math.round(panelsCount * estimatePanelAreaM2(panelWatts)) : 0;
+
+  // Match turnkey kit when Inverter + Battery (with or without Panels) are enabled
+  const targetKitKw = includePanels ? recommendedPanelsKw : recommendedInverterKw;
+  const rankedKits = input.products
+    .filter((p) => (p.isKit || p.cat === 'kits') && p.price > 0)
+    .filter((p) => (includePanels ? isFullSolarKit(p) : !isFullSolarKit(p)))
+    .map((p) => ({ p, kw: extractProductPowerKw(p) ?? targetKitKw * 2 }))
+    .sort((a, b) => {
+      const diff = Math.abs(a.kw - targetKitKw) - Math.abs(b.kw - targetKitKw);
+      if (diff !== 0) return diff;
+      if (a.p.inStock !== b.p.inStock) return a.p.inStock ? -1 : 1;
+      return a.p.price - b.p.price;
+    });
+
+  const matchedKit =
+    includeInverter && includeBattery && rankedKits[0] && Math.abs(rankedKits[0].kw - targetKitKw) <= Math.max(4, targetKitKw * 0.5)
+      ? rankedKits[0].p
+      : null;
+
+  // Transparent per-block costs in UAH
+  const inverterCostUah = includeInverter
+    ? matchedInverter
+      ? Math.round(matchedInverter.price * rate)
+      : Math.round(recommendedInverterKw * 195 * rate)
+    : 0;
+  const batteryCostUah = includeBattery
+    ? matchedBattery
+      ? Math.round(matchedBattery.price * resolvedBatteryUnits * rate)
+      : Math.round(batterySizing.recommendedCapacityKwh * LIFEPO4_BENCHMARK_USD_PER_KWH * rate)
+    : 0;
+  const panelsCostUah = includePanels
+    ? matchedPanel
+      ? Math.round(matchedPanel.price * panelsCount * rate)
+      : Math.round(recommendedPanelsKw * 185 * rate)
+    : 0;
+
+  const totalCostUah = inverterCostUah + batteryCostUah + panelsCostUah;
+
+  // Solar yield & savings when solar panels are enabled
+  const estimatedAnnualGenKwh = includePanels ? Math.round(recommendedPanelsKw * ODESA_ANNUAL_YIELD_PER_KW) : 0;
+  const offset = includePanels
+    ? computeEffectiveAnnualSolarOffset({
+        annualConsumptionKwh,
+        annualGenKwh: estimatedAnnualGenKwh,
+        hasBattery: includeBattery,
+        isBusiness,
+      })
+    : { directSelfRatio: 0, directConsumedKwh: 0, effectiveOffsetKwh: 0 };
+
+  const annualSavingsUah = includePanels ? Math.round(offset.effectiveOffsetKwh * safeTariffUah) : 0;
+  const monthlySavingsUah = includePanels ? Math.round(annualSavingsUah / 12) : 0;
+  const coveragePct = includePanels
+    ? Math.min(100, Math.round((offset.effectiveOffsetKwh / Math.max(annualConsumptionKwh, 1)) * 100))
+    : 0;
+
+  const seasonalBreakdown = includePanels
+    ? computeSeasonalSolarBreakdown({
+        monthlyConsumptionKwh: safeMonthlyKwh,
+        annualGenKwh: estimatedAnnualGenKwh,
+        tariffUah: safeTariffUah,
+        hasBattery: includeBattery,
+        isBusiness,
+      })
+    : {
+        summer: { monthlyGenKwh: 0, monthlySavingsUah: 0, coveragePct: 0 },
+        springAutumn: { monthlyGenKwh: 0, monthlySavingsUah: 0, coveragePct: 0 },
+        winter: { monthlyGenKwh: 0, monthlySavingsUah: 0, coveragePct: 0 },
+      };
+
+  const paybackYears =
+    includePanels && annualSavingsUah > 0 && totalCostUah > 0
+      ? Number((totalCostUah / annualSavingsUah).toFixed(1))
+      : null;
+  const paybackMonths =
+    includePanels && annualSavingsUah > 0 && totalCostUah > 0
+      ? Math.max(1, Math.round((totalCostUah / annualSavingsUah) * 12))
+      : null;
+
+  // Matched product list strictly reflecting active components
+  const productMap = new Map<string, Product>();
+  const addCandidate = (p: Product | null | undefined) => {
+    if (p && !productMap.has(p.id)) {
+      productMap.set(p.id, p);
+    }
+  };
+
+  const enabledCount = [includeInverter, includeBattery, includePanels].filter(Boolean).length;
+  if (enabledCount === 1) {
+    if (includeInverter) rankedInverters.slice(0, 3).forEach((x) => addCandidate(x.p));
+    if (includeBattery) rankedBatteries.slice(0, 3).forEach((x) => addCandidate(x.product));
+    if (includePanels) rankedPanels.slice(0, 3).forEach((x) => addCandidate(x.p));
+  } else {
+    addCandidate(matchedKit);
+    if (includeInverter) addCandidate(matchedInverter);
+    if (includeBattery) addCandidate(matchedBattery);
+    if (includePanels) addCandidate(matchedPanel);
+  }
+
+  return {
+    includeInverter,
+    includeBattery,
+    includePanels,
+    phases,
+    safeMonthlyKwh,
+    safeTariffUah,
+    safeOutageHours,
+    safeCriticalSharePct,
+    recommendedInverterKw,
+    recommendedBatteryKwh: includeBattery ? (chosenBatteryOption?.totalBankKwh ?? recommendedBatteryKwh) : 0,
+    usableBatteryKwh,
+    batteryModules: resolvedBatteryUnits,
+    recommendedPanelsKw,
+    panelsCount,
+    panelWatts,
+    roofAreaM2,
+    inverterCostUah,
+    batteryCostUah,
+    panelsCostUah,
+    totalCostUah,
+    estimatedAnnualGenKwh,
+    effectiveOffsetKwh: offset.effectiveOffsetKwh,
+    annualSavingsUah,
+    monthlySavingsUah,
+    coveragePct,
+    directSelfPct: Math.round(offset.directSelfRatio * 100),
+    paybackYears,
+    paybackMonths,
+    seasonalBreakdown,
+    matchedInverter,
+    matchedBattery,
+    matchedPanel,
+    matchedKit,
+    matchedProducts: Array.from(productMap.values()).slice(0, 4),
+  };
+}
+
+

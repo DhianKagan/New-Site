@@ -6,10 +6,10 @@ export interface ExchangeRateDisplayMeta {
 }
 
 export function formatUahFromUsd(amountUsd: number, usdUahRate: number | null): string {
-  if (!usdUahRate || !Number.isFinite(usdUahRate)) return 'Курс завантажується…';
+  const effectiveRate = usdUahRate && Number.isFinite(usdUahRate) && usdUahRate > 0 ? usdUahRate : 42;
   return new Intl.NumberFormat('uk-UA', {
     style: 'currency',
     currency: 'UAH',
     maximumFractionDigits: 0,
-  }).format(Math.round(amountUsd * usdUahRate));
+  }).format(Math.round(amountUsd * effectiveRate));
 }

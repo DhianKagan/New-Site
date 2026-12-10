@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { ArrowRight, BatteryCharging, Calculator, Check, Sun, X, Zap } from 'lucide-react';
+import { ArrowRight, Calculator, Check, X, Zap } from 'lucide-react';
 import type { Product } from '../types.ts';
 import {
   calculateProductPayback,
@@ -22,6 +22,7 @@ import {
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
 import { track, trackEvent } from '../lib/analytics.ts';
 import { SmartImage } from './SmartImage.tsx';
+import { SliderNumberField } from './SliderNumberField.tsx';
 
 interface ProductPaybackModalProps {
   product: Product | null;
@@ -79,10 +80,8 @@ export function ProductPaybackModal({
   );
 
   const [monthlyKwh, setMonthlyKwh] = useState(500);
-  const [monthlyKwhInput, setMonthlyKwhInput] = useState('500');
   const [tariffType, setTariffType] = useState<PaybackTariffType>('home');
   const [tariffUah, setTariffUah] = useState(DEFAULT_RESIDENTIAL_TARIFF_UAH);
-  const [tariffInput, setTariffInput] = useState(String(DEFAULT_RESIDENTIAL_TARIFF_UAH));
   const [includeSolarPanels, setIncludeSolarPanels] = useState(true);
 
   useEffect(() => {
@@ -93,10 +92,8 @@ export function ProductPaybackModal({
     );
     setIncludeSolarPanels(defaultWithPanels);
     setMonthlyKwh(defaults.monthlyKwh);
-    setMonthlyKwhInput(String(defaults.monthlyKwh));
     setTariffType(defaults.tariffType);
     setTariffUah(defaults.tariffUah);
-    setTariffInput(String(defaults.tariffUah));
   }, [productId, product]);
 
   const result = useMemo(() => {
@@ -207,11 +204,6 @@ export function ProductPaybackModal({
                     </strong>
                   </span>
                 )}
-                {usdUahRate && (
-                  <span className="font-mono text-[10.5px] text-slate-400">
-                    ({rateMeta?.source === 'nbu' ? tr('НБУ', 'НБУ') : tr('Курс', 'Курс')}: {usdUahRate.toFixed(2)} ₴/$)
-                  </span>
-                )}
               </div>
             </div>
           </div>
@@ -219,167 +211,77 @@ export function ProductPaybackModal({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-stretch">
             {/* Interactive Inputs */}
             <div className="md:col-span-6 rounded-xl border border-slate-200 bg-white p-4 sm:p-5 space-y-4">
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-1.5">
-                  <label
-                    htmlFor="modal-payback-kwh"
-                    className="text-xs font-extrabold text-[#0d1f33]"
-                  >
-                    {tr('Середнє споживання (кВт·год/міс)', 'Среднее потребление (кВт·ч/мес)')}
-                  </label>
-                  <span className="font-mono text-xs font-extrabold text-[#1769aa] tabular-nums">
-                    {result.safeMonthlyKwh.toLocaleString('uk-UA')} {tr('кВт·год', 'кВт·ч')}
-                  </span>
-                </div>
+              <SliderNumberField
+                id="modal-payback-kwh"
+                label={tr('Середнє споживання', 'Среднее потребление')}
+                unit={tr('кВт·год', 'кВт·ч')}
+                min={50}
+                max={50000}
+                sliderMin={100}
+                sliderMax={sliderMax}
+                step={50}
+                value={result.safeMonthlyKwh}
+                onChange={setMonthlyKwh}
+                minLabel="100"
+                midLabel={Math.round(sliderMax / 2).toLocaleString('uk-UA')}
+                maxLabel={`${sliderMax.toLocaleString('uk-UA')} ${tr('кВт·год', 'кВт·ч')}`}
+              />
 
-                <div className="flex items-center gap-3">
-                  <input
-                    id="modal-payback-kwh-range"
-                    type="range"
-                    min={100}
-                    max={sliderMax}
-                    step={50}
-                    value={Math.min(sliderMax, result.safeMonthlyKwh)}
-                    onChange={(e) => {
-                      const next = Number(e.target.value);
-                      setMonthlyKwh(next);
-                      setMonthlyKwhInput(String(next));
-                    }}
-                    aria-label={tr('Середнє споживання електроенергії слайдер', 'Слайдер среднего потребления')}
-                    className="flex-1 accent-[#1769aa] cursor-pointer"
-                  />
-                  <input
-                    id="modal-payback-kwh"
-                    type="number"
-                    min={50}
-                    max={50000}
-                    step={50}
-                    value={monthlyKwhInput}
-                    onChange={(e) => {
-                      setMonthlyKwhInput(e.target.value);
-                      const parsed = Number(e.target.value);
-                      if (Number.isFinite(parsed) && parsed > 0) {
-                        setMonthlyKwh(parsed);
-                      }
-                    }}
-                    onBlur={() => setMonthlyKwhInput(String(result.safeMonthlyKwh))}
-                    className="w-24 px-2.5 py-1.5 rounded-lg border border-slate-300 font-mono text-sm font-bold text-[#0d1f33] text-right focus:outline-none focus:border-[#1769aa]"
-                  />
-                </div>
-                <div className="flex justify-between text-[10.5px] text-slate-400 font-mono mt-1">
-                  <span>100</span>
-                  <span>{Math.round(sliderMax / 2).toLocaleString('uk-UA')}</span>
-                  <span>{sliderMax.toLocaleString('uk-UA')} {tr('кВт·год', 'кВт·ч')}</span>
-                </div>
-              </div>
-
-              <div>
-                <span className="block text-xs font-extrabold text-[#0d1f33] mb-1.5">
-                  {tr('Тип об’єкта та тариф', 'Тип объекта и тариф')}
-                </span>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTariffType('home');
-                      setTariffUah(DEFAULT_RESIDENTIAL_TARIFF_UAH);
-                      setTariffInput(String(DEFAULT_RESIDENTIAL_TARIFF_UAH));
-                    }}
-                    className={`px-3 py-2 rounded-lg border text-xs font-bold text-left transition-colors cursor-pointer ${
-                      tariffType === 'home'
-                        ? 'bg-[#eff6fc] border-[#1769aa] text-[#0d1f33]'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
-                    }`}
-                  >
-                    <div>{tr('Дім / Квартира', 'Дом / Квартира')}</div>
-                    <div className="text-[10.5px] font-mono text-slate-500">4.32 ₴</div>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setTariffType('business');
-                      setTariffUah(DEFAULT_BUSINESS_TARIFF_UAH);
-                      setTariffInput(String(DEFAULT_BUSINESS_TARIFF_UAH));
-                    }}
-                    className={`px-3 py-2 rounded-lg border text-xs font-bold text-left transition-colors cursor-pointer ${
-                      tariffType === 'business'
-                        ? 'bg-[#eff6fc] border-[#1769aa] text-[#0d1f33]'
-                        : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
-                    }`}
-                  >
-                    <div>{tr('Бізнес (380 В)', 'Бизнес (380 В)')}</div>
-                    <div className="text-[10.5px] font-mono text-slate-500">~9.60 ₴</div>
-                  </button>
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="modal-payback-tariff"
-                  className="block text-xs font-extrabold text-[#0d1f33] mb-1.5"
-                >
-                  {tr('Тариф електроенергії (грн/кВт·год)', 'Тариф электроэнергии (грн/кВт·ч)')}
-                </label>
-                <input
+              <div className="pt-3 border-t border-slate-200 space-y-2.5">
+                <SliderNumberField
                   id="modal-payback-tariff"
-                  type="number"
+                  label={tr('Тариф електроенергії', 'Тариф электроэнергии')}
+                  unit="₴"
                   min={1}
                   max={30}
+                  sliderMin={1.5}
+                  sliderMax={15}
                   step={0.1}
-                  value={tariffInput}
-                  onChange={(e) => {
-                    setTariffInput(e.target.value);
-                    const parsed = Number(e.target.value);
-                    if (Number.isFinite(parsed) && parsed > 0) {
-                      setTariffUah(parsed);
-                    }
+                  value={result.safeTariffUah}
+                  onChange={(nextVal) => {
+                    setTariffUah(nextVal);
+                    setTariffType(nextVal >= 7 ? 'business' : 'home');
                   }}
-                  onBlur={() => setTariffInput(String(result.safeTariffUah))}
-                  className="w-full px-3 py-2 rounded-lg border border-slate-300 font-mono text-sm font-bold text-[#0d1f33] focus:outline-none focus:border-[#1769aa]"
+                  minLabel="1.5 ₴"
+                  midLabel={`4.32 ${tr('дім', 'дом')} · 9.60 ${tr('бізнес', 'бизнес')}`}
+                  maxLabel="15.0 ₴"
                 />
+
+                <label className="inline-flex items-center gap-2 text-xs font-bold text-[#0d1f33] cursor-pointer select-none">
+                  <input
+                    type="checkbox"
+                    checked={tariffType === 'business'}
+                    onChange={(e) => {
+                      const isBiz = e.target.checked;
+                      setTariffType(isBiz ? 'business' : 'home');
+                      setTariffUah(isBiz ? DEFAULT_BUSINESS_TARIFF_UAH : DEFAULT_RESIDENTIAL_TARIFF_UAH);
+                    }}
+                    className="w-4 h-4 rounded accent-[#1769aa] cursor-pointer"
+                  />
+                  <span>{tr('Бізнес-об’єкт 380 В (програма 5–7–9%)', 'Бизнес-объект 380 В (программа 5–7–9%)')}</span>
+                </label>
               </div>
 
               {isOptionalPanelsProduct && (
-                <div className="pt-2 border-t border-slate-200">
-                  <span className="block text-xs font-extrabold text-[#0d1f33] mb-1.5">
-                    {tr('Конфігурація системи', 'Конфигурация системы')}
-                  </span>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => setIncludeSolarPanels(false)}
-                      className={`px-3 py-2 rounded-lg border text-xs font-bold text-left transition-colors cursor-pointer ${
-                        !includeSolarPanels
-                          ? 'bg-[#eff6fc] border-[#1769aa] text-[#0d1f33]'
-                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <BatteryCharging className="w-3.5 h-3.5 text-[#1769aa] shrink-0" />
-                        <span>{tr('Тільки резерв ДБЖ', 'Только резерв ИБП')}</span>
-                      </div>
-                      <div className="text-[10px] font-normal text-slate-500 mt-0.5">
-                        {tr('Без сонячних панелей', 'Без солнечных панелей')}
-                      </div>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setIncludeSolarPanels(true)}
-                      className={`px-3 py-2 rounded-lg border text-xs font-bold text-left transition-colors cursor-pointer ${
-                        includeSolarPanels
-                          ? 'bg-amber-50 border-[#d97706] text-[#0d1f33]'
-                          : 'bg-slate-50 border-slate-200 text-slate-600 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="flex items-center gap-1.5">
-                        <Sun className="w-3.5 h-3.5 text-[#d97706] shrink-0" />
-                        <span>{tr('+ Сонячні панелі', '+ Солнечные панели')}</span>
-                      </div>
-                      <div className="text-[10px] font-normal text-slate-500 mt-0.5">
-                        {tr('Розрахунок СЕС і окупності', 'Расчёт СЭС и окупаемости')}
-                      </div>
-                    </button>
-                  </div>
+                <div className="pt-3 border-t border-slate-200">
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-50/70 border border-amber-200/80 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={includeSolarPanels}
+                      onChange={(e) => setIncludeSolarPanels(e.target.checked)}
+                      className="w-4 h-4 mt-0.5 rounded accent-[#d97706] cursor-pointer shrink-0"
+                    />
+                    <span className="min-w-0">
+                      <span className="block text-xs font-extrabold text-[#0d1f33]">
+                        {tr('Додати сонячні панелі для розрахунку окупності СЕС', 'Добавить солнечные панели для расчёта окупаемости СЭС')}
+                      </span>
+                      <span className="block text-[10.5px] text-slate-600 mt-0.5">
+                        {includeSolarPanels
+                          ? tr('Враховано генерацію за PVGIS та економію в ₴', 'Учтена генерация по PVGIS и экономия в ₴')
+                          : tr('Режим резервного живлення ДБЖ без панелей', 'Режим резервного питания ИБП без панелей')}
+                      </span>
+                    </span>
+                  </label>
                 </div>
               )}
             </div>
@@ -427,7 +329,7 @@ export function ProductPaybackModal({
                       <div className="font-mono text-lg font-extrabold text-white tabular-nums">
                         {result.indicativeCapexUah
                           ? `~${result.indicativeCapexUah.toLocaleString('uk-UA')} ₴`
-                          : `~$${result.capexUsd.toLocaleString('en-US')}`}
+                          : `~${formatUahFromUsd(result.capexUsd, usdUahRate)}`}
                       </div>
                     </div>
                   </div>

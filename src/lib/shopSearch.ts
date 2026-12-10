@@ -295,6 +295,60 @@ export function matchesInverterPowerRanges(
   });
 }
 
+export function computeInverterPowerBounds(products: Product[]): { min: number; max: number } {
+  let min = Infinity;
+  let max = 0;
+  for (const product of products) {
+    const kw = extractInverterPowerKw(product);
+    if (kw === null || kw <= 0) continue;
+    if (kw < min) min = kw;
+    if (kw > max) max = kw;
+  }
+  if (!Number.isFinite(min) || max <= 0) {
+    return { min: 0, max: 0 };
+  }
+  return {
+    min: Math.floor(min),
+    max: Math.ceil(max),
+  };
+}
+
+export function normalizePowerBounds(
+  rawMin: string | number | null | undefined,
+  rawMax: string | number | null | undefined,
+): { min: number | null; max: number | null } {
+  const parseBound = (val: string | number | null | undefined): number | null => {
+    if (val === null || val === undefined) return null;
+    if (typeof val === 'number') {
+      return Number.isFinite(val) && val >= 0 ? Math.round(val * 10) / 10 : null;
+    }
+    const trimmed = val.trim().replace(',', '.');
+    if (!trimmed) return null;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) && parsed >= 0 ? Math.round(parsed * 10) / 10 : null;
+  };
+
+  const min = parseBound(rawMin);
+  const max = parseBound(rawMax);
+  if (min !== null && max !== null && min > max) {
+    return { min: max, max: min };
+  }
+  return { min, max };
+}
+
+export function matchesInverterPowerBounds(
+  product: Product,
+  minKw: number | null,
+  maxKw: number | null,
+): boolean {
+  if (minKw === null && maxKw === null) return true;
+  const kw = extractInverterPowerKw(product);
+  if (kw === null) return false;
+  if (minKw !== null && kw < minKw) return false;
+  if (maxKw !== null && kw > maxKw) return false;
+  return true;
+}
+
 export interface PriceBudgetPreset {
   id: string;
   labelUk: string;
@@ -392,6 +446,8 @@ export function computeEquipmentTypeCounts(
     selectedBrands?: string[];
     dropdownBrand?: string;
     powerRanges?: InverterPowerRangeId[];
+    minPowerKw?: number | null;
+    maxPowerKw?: number | null;
     inStockOnly?: boolean;
     query?: string;
     skuQuery?: string;
@@ -404,6 +460,8 @@ export function computeEquipmentTypeCounts(
     selectedBrands = [],
     dropdownBrand = 'all',
     powerRanges = [],
+    minPowerKw = null,
+    maxPowerKw = null,
     inStockOnly = false,
     query = '',
     skuQuery = '',
@@ -415,6 +473,7 @@ export function computeEquipmentTypeCounts(
   const base = products.filter((p) => {
     if (!matchesBrandFilters(p, selectedBrands, dropdownBrand)) return false;
     if (!matchesInverterPowerRanges(p, powerRanges)) return false;
+    if (!matchesInverterPowerBounds(p, minPowerKw, maxPowerKw)) return false;
     if (!matchesPriceRange(p, minPrice, maxPrice, usdUahRate)) return false;
     if (!matchesSkuFilter(p, skuQuery)) return false;
     if (inStockOnly && !p.inStock) return false;
@@ -450,6 +509,8 @@ export function computeFeaturedBrandCounts(
     query?: string;
     skuQuery?: string;
     powerRanges?: InverterPowerRangeId[];
+    minPowerKw?: number | null;
+    maxPowerKw?: number | null;
     minPrice?: number | null;
     maxPrice?: number | null;
     usdUahRate?: number | null;
@@ -462,6 +523,8 @@ export function computeFeaturedBrandCounts(
     query = '',
     skuQuery = '',
     powerRanges = [],
+    minPowerKw = null,
+    maxPowerKw = null,
     minPrice = null,
     maxPrice = null,
     usdUahRate = null,
@@ -472,6 +535,7 @@ export function computeFeaturedBrandCounts(
     if (!matchesEquipmentTypes(p, equipmentTypes)) return false;
     if (inStockOnly && !p.inStock) return false;
     if (!matchesInverterPowerRanges(p, powerRanges)) return false;
+    if (!matchesInverterPowerBounds(p, minPowerKw, maxPowerKw)) return false;
     if (!matchesPriceRange(p, minPrice, maxPrice, usdUahRate)) return false;
     if (!matchesSkuFilter(p, skuQuery)) return false;
     return true;

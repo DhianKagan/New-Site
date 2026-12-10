@@ -82,7 +82,7 @@ import { StaffTab } from './crm/StaffTab.tsx';
 import { DataManagementTab } from './crm/DataManagementTab.tsx';
 import { PerformanceDiagnosticsPanel } from './crm/PerformanceDiagnosticsPanel.tsx';
 import { PerformanceProfiler } from './PerformanceProfiler.tsx';
-import { tr } from '../lib/i18n.ts';
+import { tr, type Locale } from '../lib/i18n.ts';
 import {
   SOCIAL_CHANNELS,
   isValidSocialUrl,
@@ -119,6 +119,8 @@ interface CrmViewProps {
   onSocialLinksUpdated: (links: SocialLinksConfig) => void;
   onAnalyticsUpdated: (cfg: AnalyticsConfig) => void;
   onExchangeRateUpdated?: (rate: number) => void;
+  locale?: Locale;
+  onChangeLocale?: (locale: Locale) => void;
   onLogout: () => void;
   onBackToStore: () => void;
 }
@@ -284,6 +286,8 @@ function CrmWorkspace({
   onSocialLinksUpdated,
   onAnalyticsUpdated,
   onExchangeRateUpdated,
+  locale = 'uk',
+  onChangeLocale,
   onLogout,
   onBackToStore,
   crmTab,
@@ -1644,7 +1648,7 @@ function CrmWorkspace({
   }, [menuSections, crmTab]);
 
   return (
-    <div className="relative overflow-x-hidden isolate min-h-screen py-4 sm:py-6">
+    <div className="relative overflow-x-clip min-h-screen py-4 sm:py-6">
       <VideoBackground position="absolute" tone="light" tint="slate" start={48} end={59} />
       <div className="relative max-w-[1680px] mx-auto px-3 sm:px-5 lg:px-6 space-y-4 sm:space-y-5">
         {/* Header Bar */}
@@ -1695,6 +1699,24 @@ function CrmWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 sm:gap-2.5">
+            {onChangeLocale && (
+              <div className="inline-flex items-center rounded-lg border border-slate-300 bg-slate-100 p-0.5" aria-label={tr('Мова сайту')}>
+                {(['uk', 'ru'] as const).map((option) => (
+                  <button
+                    key={option}
+                    type="button"
+                    lang={option}
+                    aria-pressed={locale === option}
+                    onClick={() => onChangeLocale(option)}
+                    className={`rounded-md px-2.5 py-1.5 text-xs font-extrabold transition-colors cursor-pointer ${
+                      locale === option ? 'bg-[#0d1f33] text-white shadow-xs' : 'text-slate-600 hover:text-[#0d1f33]'
+                    }`}
+                  >
+                    {option.toUpperCase()}
+                  </button>
+                ))}
+              </div>
+            )}
             <button
               type="button"
               onClick={() => void refreshWorkspace()}
