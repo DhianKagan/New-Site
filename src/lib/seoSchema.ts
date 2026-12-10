@@ -1,4 +1,10 @@
 import { COMPANY_INFO, FAQ_ITEMS } from '../data/siteContent.ts';
+import {
+  buildServicesOfferCatalogJsonLd,
+  COMMISSIONING_STEPS,
+  SERVICES_FAQ_ITEMS,
+  SERVICES_LAST_UPDATED_ISO,
+} from '../data/servicesAuthority.ts';
 import type { Product, ProductCategory, ProjectCase, SocialLinksConfig } from '../types.ts';
 import {
   buildBreadcrumbListJsonLd,
@@ -111,6 +117,14 @@ export function buildStoreJsonLdEntity(baseUrl: string, socialLinks?: Partial<So
         opens: '09:00',
         closes: '18:00',
       },
+    ],
+    knowsAbout: [
+      'Гібридні сонячні електростанції (СЕС)',
+      'Системи резервного живлення LiFePO4',
+      'Міжнародний стандарт пусконалагодження IEC 62446-1',
+      'Правила улаштування електроустановок (ПУЕ) та IEC 60364',
+      'Активний споживач (Net Billing) та Зелений тариф',
+      'Держпрограма Ощадбанку 0% за Постановою КМУ №673',
     ],
     ...(sameAs.length > 0 ? { sameAs } : {}),
   };
@@ -334,15 +348,53 @@ export function buildRouteJsonLdGraph(input: RouteJsonLdInput): unknown[] {
   }
 
   if (input.view === 'services') {
+    const isRu = Boolean(input.isRussian);
+    const serviceIdUri = `${input.canonicalUrl}#service`;
+    const howToIdUri = `${input.canonicalUrl}#commissioning`;
+    const faqIdUri = `${input.canonicalUrl}#faq`;
+
     return [
       storeEntity,
       {
         '@type': 'Service',
-        name: 'Монтаж СЕС та систем резервного живлення в Одесі',
+        '@id': serviceIdUri,
+        name: isRu
+          ? 'Монтаж СЭС, ИБП LiFePO4 и инженерный сервис под ключ в Одессе'
+          : 'Монтаж СЕС, ДБЖ LiFePO4 та інженерний сервіс під ключ в Одесі',
+        serviceType: 'Solar Photovoltaic System & Energy Storage Engineering',
         provider: { '@id': `${cleanBase}/#organization` },
-        areaServed: 'Одеса та Одеська область',
+        areaServed: ['Одеса', 'Одеська область', 'Україна'],
         description: input.description,
         url: input.canonicalUrl,
+        termsOfService: `${cleanBase}/public-offer`,
+        hasOfferCatalog: buildServicesOfferCatalogJsonLd(cleanBase, isRu),
+      },
+      {
+        '@type': 'HowTo',
+        '@id': howToIdUri,
+        name: isRu
+          ? '5 обязательных этапов монтажа и пусконаладки СЭС и ИБП (IEC 62446-1)'
+          : '5 обов’язкових етапів монтажу та пусконалагодження СЕС і ДБЖ (IEC 62446-1)',
+        description: isRu
+          ? 'Инженерный стандарт Energo Comfort: от инструментального энергоаудита до тестирования переключения < 10 мс и выдачи паспорта СЭС.'
+          : 'Інженерний стандарт Energo Comfort: від інструментального енергоаудиту до тестування перемикання < 10 мс та видачі паспорта СЕС.',
+        totalTime: 'P3D',
+        step: COMMISSIONING_STEPS.map((st, idx) => ({
+          '@type': 'HowToStep',
+          position: idx + 1,
+          name: isRu ? st.titleRu : st.titleUk,
+          text: isRu ? st.summaryRu : st.summaryUk,
+          url: `${input.canonicalUrl}#services-standard`,
+        })),
+      },
+      {
+        '@type': 'FAQPage',
+        '@id': faqIdUri,
+        mainEntity: SERVICES_FAQ_ITEMS.map((item) => ({
+          '@type': 'Question',
+          name: isRu ? item.qRu : item.qUk,
+          acceptedAnswer: { '@type': 'Answer', text: isRu ? item.aRu : item.aUk },
+        })),
       },
       {
         '@type': 'WebPage',
@@ -350,6 +402,10 @@ export function buildRouteJsonLdGraph(input: RouteJsonLdInput): unknown[] {
         url: input.canonicalUrl,
         name: input.title,
         description: input.description,
+        dateModified: SERVICES_LAST_UPDATED_ISO,
+        specialty: 'Solar Photovoltaic & Backup Power Engineering',
+        author: { '@id': `${cleanBase}/#organization` },
+        mainEntity: { '@id': serviceIdUri },
         isPartOf: { '@id': `${cleanBase}/#website` },
         breadcrumb: breadcrumbRef,
       },
@@ -621,15 +677,19 @@ export function buildLongTailSolarKeywords(input: {
       ...(isRu
         ? [
             'монтаж солнечных электростанций под ключ Одесса',
-            'установка систем резервного питания квартира дом',
-            'энергоаудит и проектирование СЭС для бизнеса',
-            'подключение зелёного тарифа и активный потребитель',
+            'установка систем резервного питания LiFePO4 квартира дом',
+            'энергоаудит и проектирование СЭС IEC 62446-1',
+            'подключение активный потребитель Net Billing и зелёный тариф',
+            'обслуживание диагностика ремонт солнечных станций Одесса',
+            'монтаж СЭС в рассрочку 0 процентов Ощадбанк КМУ 673',
           ]
         : [
             'монтаж сонячних електростанцій під ключ Одеса',
-            'встановлення систем резервного живлення квартира будинок',
-            'енергоаудит та проєктування СЕС для бізнесу',
-            'оформлення зеленого тарифу та активний споживач',
+            'встановлення систем резервного живлення LiFePO4 квартира будинок',
+            'енергоаудит та проєктування СЕС IEC 62446-1',
+            'оформлення активний споживач Net Billing та зелений тариф',
+            'обслуговування діагностика ремонт сонячних станцій Одеса',
+            'монтаж СЕС у розстрочку 0 відсотків Ощадбанк КМУ 673',
           ]),
     );
   } else if (input.view === 'projects') {
@@ -747,9 +807,12 @@ export function buildDynamicSeoMeta(input: DynamicSeoMetaInput): ResolvedSeoMeta
     canonicalPath =
       canonicalPath ?? (catKey !== 'all' ? `/shop?cat=${encodeURIComponent(catKey)}` : '/shop');
   } else if (input.view === 'services') {
-    title = 'Послуги монтажу СЕС та інжинірингу — Energo Comfort';
-    description =
-      'Професійний монтаж сонячних електростанцій, систем резервного живлення та енергоаудит для дому і бізнесу в Одесі та області з гарантією.';
+    title = isRu
+      ? 'Услуги монтажа СЭС, ИБП и инжиниринга в Одессе — Energo Comfort'
+      : 'Послуги монтажу СЕС, ДБЖ та інжинірингу в Одесі — Energo Comfort';
+    description = isRu
+      ? 'Монтаж гибридных и сетевых СЭС 3–150 кВт, ИБП LiFePO4, энергоаудит, ТО и Net Billing в Одессе по IEC 62446-1 и ПУЭ. Официальная гарантия 5 лет.'
+      : 'Монтаж гібридних і мережевих СЕС 3–150 кВт, ДБЖ LiFePO4, аудит, ТО та Net Billing в Одесі за IEC 62446-1 і ПУЕ. Офіційна гарантія 5 років.';
     canonicalPath = canonicalPath ?? '/services';
   } else if (input.view === 'projects') {
     title = 'Реалізовані проєкти — Energo Comfort Одеса';

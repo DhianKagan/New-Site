@@ -294,4 +294,33 @@ test('renderRouteSeoHtml injects dynamic long-tail solar keywords on public rout
   assert.match(creditHtml, /розстрочка Ощадбанк 0% на сонячні електростанції/);
 });
 
+test('renderRouteSeoHtml renders authoritative /services JSON-LD (OfferCatalog, HowTo, FAQPage) and semantic SSR HTML for AI crawlers', () => {
+  const html = renderRouteSeoHtml({
+    template,
+    baseUrl: 'https://energocomfort.shop',
+    rawPath: '/services',
+  });
+
+  assert.match(html, /<title>Послуги монтажу СЕС, ДБЖ та інжинірингу в Одесі — Energo Comfort<\/title>/);
+  assert.match(html, /<link rel="canonical" href="https:\/\/energocomfort\.shop\/services" \/>/);
+  assert.match(html, /"@type":"Service"/);
+  assert.match(html, /"@type":"OfferCatalog"/);
+  assert.match(html, /"@type":"HowTo"/);
+  assert.match(html, /"@type":"HowToStep"/);
+  assert.match(html, /"@type":"FAQPage"/);
+  assert.match(html, /"dateModified":"2026-12-10"/);
+  assert.match(html, /"knowsAbout":\[/);
+
+  // Semantic SSR fallback inside #root for no-JS AI search bots (OAI-SearchBot, PerplexityBot, ClaudeBot)
+  assert.match(html, /data-ssr-authority="services"/);
+  assert.match(html, /<h1>Інженерні послуги та монтаж сонячних електростанцій під ключ в Одесі<\/h1>/);
+  assert.match(html, /<table><thead><tr><th>Тип рішення<\/th>/);
+  assert.match(html, /IEC 62446-1/);
+
+  const servicesViewSource = fs.readFileSync(path.join(process.cwd(), 'src/components/ServicesView.tsx'), 'utf-8');
+  assert.match(servicesViewSource, /SERVICE_COMPARISON_MATRIX/);
+  assert.match(servicesViewSource, /COMMISSIONING_STEPS/);
+  assert.match(servicesViewSource, /ENGINEERING_STANDARDS/);
+  assert.match(servicesViewSource, /SERVICES_FAQ_ITEMS/);
+});
 

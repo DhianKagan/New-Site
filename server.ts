@@ -567,22 +567,95 @@ async function startServer() {
     return { customerId: fresh.id, customerEmail: fresh.email };
   }
 
-  // SEO: robots.txt, sitemap.xml & Merchant XML Feed (Meta / Google Shopping)
+  // SEO: robots.txt, llms.txt, sitemap.xml & Merchant XML Feed (Meta / Google Shopping)
   app.get('/robots.txt', (req, res) => {
     const baseUrl = getBaseUrl(req);
+    const commonRules = [
+      'Allow: /',
+      'Disallow: /api/',
+      'Disallow: /crm',
+      'Disallow: /login',
+      'Disallow: /account',
+    ];
     res.type('text/plain; charset=utf-8').send(
       [
         'User-agent: *',
-        'Allow: /',
-        'Disallow: /api/',
-        'Disallow: /crm',
-        'Disallow: /login',
-        'Disallow: /account',
+        ...commonRules,
+        '',
+        'User-agent: OAI-SearchBot',
+        ...commonRules,
+        '',
+        'User-agent: GPTBot',
+        ...commonRules,
+        '',
+        'User-agent: ChatGPT-User',
+        ...commonRules,
+        '',
+        'User-agent: PerplexityBot',
+        ...commonRules,
+        '',
+        'User-agent: ClaudeBot',
+        ...commonRules,
+        '',
+        'User-agent: Google-Extended',
+        ...commonRules,
         '',
         `Sitemap: ${baseUrl}/sitemap.xml`,
       ].join('\n'),
     );
   });
+
+  app.get('/llms.txt', asyncHandler(async (req, res) => {
+    const baseUrl = getBaseUrl(req);
+    const {
+      COMMISSIONING_STEPS,
+      ENGINEERING_STANDARDS,
+      SERVICE_AUTHORITY_SPECS,
+      SERVICES_FAQ_ITEMS,
+      SERVICES_LAST_UPDATED_ISO,
+    } = await import('./src/data/servicesAuthority.ts');
+    const { COMPANY_INFO, EXTRA_SERVICES, MONTAGE_SERVICES } = await import('./src/data/siteContent.ts');
+
+    const lines = [
+      `# ${COMPANY_INFO.name}`,
+      '',
+      `> Інженерна компанія та офіційний постачальник обладнання для сонячних електростанцій (СЕС) і систем резервного живлення (ДБЖ / СНЕ LiFePO4) в Одесі та Одеській області.`,
+      '',
+      `- Website: ${baseUrl}`,
+      `- Authoritative Services Reference: ${baseUrl}/services`,
+      `- Equipment Catalog: ${baseUrl}/shop`,
+      `- Verified Projects: ${baseUrl}/projects`,
+      `- 0% Government Credit (Oschadbank KMU #673): ${baseUrl}/credit-terms`,
+      `- Address: ${COMPANY_INFO.address}`,
+      `- Phones: ${COMPANY_INFO.phone1}, ${COMPANY_INFO.phone2}`,
+      `- Schedule: ${COMPANY_INFO.schedule}`,
+      `- Last Updated: ${SERVICES_LAST_UPDATED_ISO}`,
+      '',
+      '## Engineering & Installation Services (/services)',
+      '',
+      ...[...MONTAGE_SERVICES, ...EXTRA_SERVICES].map((svc) => {
+        const spec = SERVICE_AUTHORITY_SPECS[svc.id];
+        return `- **${svc.title}** (${spec ? `${spec.code}, ${spec.powerRangeUk}, ${spec.slaUk}` : svc.priceLabel}): ${svc.summary}`;
+      }),
+      '',
+      '## Commissioning Standard (IEC 62446-1 / ПУЕ)',
+      '',
+      ...COMMISSIONING_STEPS.map(
+        (st) => `${st.stepNumber}. **${st.titleUk}**: ${st.summaryUk} (${st.toolsAndNormsUk})`,
+      ),
+      '',
+      '## Applicable Standards & Programs',
+      '',
+      ...ENGINEERING_STANDARDS.map((std) => `- **${std.code} (${std.titleUk})**: ${std.scopeUk}`),
+      '',
+      '## Technical FAQ',
+      '',
+      ...SERVICES_FAQ_ITEMS.map((item) => `### ${item.qUk}\n${item.aUk}\n`),
+    ];
+
+    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.type('text/plain; charset=utf-8').send(lines.join('\n'));
+  }));
 
   app.get('/sitemap.xml', asyncHandler(async (req, res) => {
     const baseUrl = getBaseUrl(req);

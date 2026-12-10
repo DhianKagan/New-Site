@@ -1,5 +1,13 @@
 import type { Product, ProductCategory, SocialLinksConfig } from '../src/types.ts';
-import { COMPANY_INFO } from '../src/data/siteContent.ts';
+import { COMPANY_INFO, EXTRA_SERVICES, MONTAGE_SERVICES } from '../src/data/siteContent.ts';
+import {
+  COMMISSIONING_STEPS,
+  ENGINEERING_STANDARDS,
+  SERVICE_AUTHORITY_SPECS,
+  SERVICE_COMPARISON_MATRIX,
+  SERVICES_FAQ_ITEMS,
+  SERVICES_LAST_UPDATED_ISO,
+} from '../src/data/servicesAuthority.ts';
 import { isValidProductCategory, type BreadcrumbView } from '../src/lib/breadcrumbs.ts';
 import {
   buildLongTailSolarKeywords,
@@ -21,6 +29,64 @@ export {
 
 function safeJsonLdString(value: unknown): string {
   return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+}
+
+function buildServicesSsrHtml(baseUrl: string): string {
+  const cleanBase = baseUrl.replace(/\/+$/, '') || 'https://energocomfort.shop';
+  const allServices = [...MONTAGE_SERVICES, ...EXTRA_SERVICES];
+
+  const servicesHtml = allServices
+    .map((svc) => {
+      const spec = SERVICE_AUTHORITY_SPECS[svc.id];
+      const bulletsHtml = svc.bullets.map((b) => `<li>${escapeXml(b)}</li>`).join('');
+      const metaLine = spec
+        ? `<p>${escapeXml(spec.code)} · ${escapeXml(spec.powerRangeUk)} · ${escapeXml(spec.slaUk)} · ${escapeXml(spec.warrantyUk)}</p>`
+        : '';
+      return [
+        `<article id="${escapeXml(svc.id)}">`,
+        `<h3>${escapeXml(svc.title)}</h3>`,
+        metaLine,
+        `<p>${escapeXml(svc.summary)}</p>`,
+        `<ul>${bulletsHtml}</ul>`,
+        `<p>Вартість / умови: ${escapeXml(svc.priceLabel)}</p>`,
+        '</article>',
+      ].join('');
+    })
+    .join('');
+
+  const matrixRowsHtml = SERVICE_COMPARISON_MATRIX.map(
+    (r) =>
+      `<tr><th scope="row">${escapeXml(r.solutionUk)}</th><td>${escapeXml(r.powerRange)}</td><td>${escapeXml(r.switchTime)}</td><td>${escapeXml(r.protectionUk)}</td><td>${escapeXml(r.timelineUk)}</td><td>${escapeXml(r.warrantyUk)}</td><td>${escapeXml(r.bestForUk)}</td></tr>`,
+  ).join('');
+
+  const stepsHtml = COMMISSIONING_STEPS.map(
+    (s) =>
+      `<li><h3>${escapeXml(s.stepNumber)}. ${escapeXml(s.titleUk)}</h3><p>${escapeXml(s.summaryUk)}</p><p>${escapeXml(s.toolsAndNormsUk)}</p></li>`,
+  ).join('');
+
+  const standardsHtml = ENGINEERING_STANDARDS.map(
+    (st) => `<li><strong>${escapeXml(st.code)} — ${escapeXml(st.titleUk)}</strong>: ${escapeXml(st.scopeUk)}</li>`,
+  ).join('');
+
+  const faqHtml = SERVICES_FAQ_ITEMS.map(
+    (f) => `<article><h3>${escapeXml(f.qUk)}</h3><p>${escapeXml(f.aUk)}</p></article>`,
+  ).join('');
+
+  return [
+    '<main data-ssr-authority="services">',
+    '<header>',
+    `<p>${escapeXml(COMPANY_INFO.name)} · ${escapeXml(COMPANY_INFO.address)} · Оновлено: <time datetime="${SERVICES_LAST_UPDATED_ISO}">${SERVICES_LAST_UPDATED_ISO}</time></p>`,
+    '<h1>Інженерні послуги та монтаж сонячних електростанцій під ключ в Одесі</h1>',
+    '<p>Власний монтажно-інженерний підрозділ Energo Comfort виконує проєктування, монтаж гібридних і мережевих СЕС (3–150 кВт), систем резервного живлення LiFePO4 (час перемикання &lt; 10 мс), інструментальний енергоаудит, сервісне ТО та супровід підключення «Активного споживача» (Net Billing) за стандартами IEC 62446-1 і ПУЕ з офіційною гарантією 5 років на електромонтаж.</p>',
+    '</header>',
+    `<section><h2>01–02. Каталог інженерних і монтажних послуг</h2>${servicesHtml}</section>`,
+    `<section><h2>03. Порівняльна матриця інженерних рішень</h2><table><thead><tr><th>Тип рішення</th><th>Потужність / Ємність</th><th>Перемикання</th><th>Обов’язковий захист DC/AC</th><th>Термін</th><th>Гарантія</th><th>Призначення</th></tr></thead><tbody>${matrixRowsHtml}</tbody></table></section>`,
+    `<section><h2>04. 5 етапів пусконалагодження СЕС і ДБЖ (IEC 62446-1)</h2><ol>${stepsHtml}</ol></section>`,
+    `<section><h2>05. Нормативна база та державні програми</h2><ul>${standardsHtml}</ul></section>`,
+    `<section><h2>06. Часті технічні запитання</h2>${faqHtml}</section>`,
+    `<footer><p>${escapeXml(COMPANY_INFO.name)} · ${escapeXml(COMPANY_INFO.address)} · ${escapeXml(COMPANY_INFO.phone1)} · <a href="${escapeXml(cleanBase)}/services">${escapeXml(cleanBase)}/services</a></p></footer>`,
+    '</main>',
+  ].join('');
 }
 
 export function extractCategorySlugFromShopPath(rawPath: string): ProductCategory | null {
@@ -115,9 +181,9 @@ export function renderRouteSeoHtml(input: RouteSeoInput): string {
     }
   } else if (rawPath === '/services') {
     view = 'services';
-    title = 'Послуги монтажу СЕС та інжинірингу — Energo Comfort';
+    title = 'Послуги монтажу СЕС, ДБЖ та інжинірингу в Одесі — Energo Comfort';
     description =
-      'Професійний монтаж сонячних електростанцій, систем резервного живлення та енергоаудит для дому і бізнесу в Одесі та області з гарантією.';
+      'Монтаж гібридних і мережевих СЕС 3–150 кВт, ДБЖ LiFePO4, аудит, ТО та Net Billing в Одесі за IEC 62446-1 і ПУЕ. Офіційна гарантія 5 років.';
     canonicalPath = '/services';
   } else if (rawPath === '/projects') {
     view = 'projects';
@@ -255,6 +321,11 @@ export function renderRouteSeoHtml(input: RouteSeoInput): string {
     );
   } else {
     html = html.replace(/<script\s+type="application\/ld\+json"\s+id="ec-jsonld">[\s\S]*?<\/script>/i, () => '');
+  }
+
+  if (view === 'services') {
+    const ssrServicesHtml = buildServicesSsrHtml(baseUrl);
+    html = html.replace(/<div\s+id="root"\s*><\/div>/i, () => `<div id="root">${ssrServicesHtml}</div>`);
   }
 
   return html;
