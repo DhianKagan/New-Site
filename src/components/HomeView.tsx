@@ -1189,6 +1189,16 @@ export function HomeView({
                     ? `${recommendedInverterKw} кВт · ${unified.phases}Ф`
                     : tr('Вимкнено з розрахунку', 'Отключён из расчёта'),
                   costUah: unified.inverterCostUah,
+                  imageSrc:
+                    unified.matchedInverter?.img ||
+                    '/assets/products/dyness-d5-0k-ls-5kw-48v-hybrid-inverter.png',
+                  imageAlt: tr('Гібридний інвертор', 'Гибридный инвертор'),
+                  matchedTitle: unified.matchedInverter
+                    ? isRussian
+                      ? unified.matchedInverter.titleRu ?? unified.matchedInverter.title
+                      : unified.matchedInverter.title
+                    : '',
+                  placeholderTone: 'inverters' as const,
                   Icon: Cpu,
                 },
                 {
@@ -1200,6 +1210,16 @@ export function HomeView({
                     ? `${recommendedBatteryKwh} ${tr('кВт·год', 'кВт·ч')} · ${safeOutageHours} ${tr('год', 'ч')}`
                     : tr('Вимкнено з розрахунку', 'Отключён из расчёта'),
                   costUah: unified.batteryCostUah,
+                  imageSrc:
+                    unified.matchedBattery?.img ||
+                    '/assets/products/felicity-fla48200-eu-10kwh-48v-lifepo4.png',
+                  imageAlt: tr('Акумуляторна батарея LiFePO4', 'Аккумуляторная батарея LiFePO4'),
+                  matchedTitle: unified.matchedBattery
+                    ? isRussian
+                      ? unified.matchedBattery.titleRu ?? unified.matchedBattery.title
+                      : unified.matchedBattery.title
+                    : '',
+                  placeholderTone: 'batteries' as const,
                   Icon: BatteryCharging,
                 },
                 {
@@ -1211,44 +1231,75 @@ export function HomeView({
                     ? `${recommendedPanelsKw} кВт · ~${panelsCount} ${tr('шт.', 'шт.')}`
                     : tr('Вимкнено з розрахунку', 'Отключены из расчёта'),
                   costUah: unified.panelsCostUah,
+                  imageSrc:
+                    unified.matchedPanel?.img ||
+                    '/assets/products/hanersun-hitouch-6n-hn21rn-54ht-500w-bifacial-n-type.png',
+                  imageAlt: tr('Сонячні фотомодулі', 'Солнечные фотомодули'),
+                  matchedTitle: unified.matchedPanel
+                    ? isRussian
+                      ? unified.matchedPanel.titleRu ?? unified.matchedPanel.title
+                      : unified.matchedPanel.title
+                    : '',
+                  placeholderTone: 'panels' as const,
                   Icon: Sun,
                 },
-              ].map(({ key, id, active, title, subtitle, costUah, Icon }) => (
+              ].map(({ key, id, active, title, subtitle, costUah, imageSrc, imageAlt, matchedTitle, placeholderTone, Icon }) => (
                 <button
                   key={id}
                   id={id}
                   type="button"
                   aria-pressed={active}
                   onClick={() => toggleComponentBlock(key)}
-                  className={`rounded-2xl border-2 p-4 text-left transition-all cursor-pointer flex items-start justify-between gap-3 ${
+                  className={`rounded-2xl border-2 p-3.5 sm:p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
                     active
                       ? 'border-[#0b66b2] bg-white shadow-sm'
                       : 'border-sky-200/70 bg-white/55 opacity-75 hover:opacity-100 hover:border-sky-300'
                   }`}
                 >
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex items-center gap-2">
+                  <div className="flex items-center justify-between gap-2 w-full">
+                    <div className="flex items-center gap-2 min-w-0">
                       <span
-                        className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
+                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
                           active ? 'bg-[#0b66b2] text-white' : 'bg-slate-200 text-slate-600'
                         }`}
                       >
-                        <Icon className="w-4 h-4" />
+                        <Icon className="w-3.5 h-3.5" />
                       </span>
-                      <span className="text-sm font-extrabold text-[#07213e]">{title}</span>
+                      <span className="text-sm font-extrabold text-[#07213e] leading-tight truncate">{title}</span>
                     </div>
-                    <div className="text-xs font-bold text-[#1c3d5e]">{subtitle}</div>
-                    <div className="font-mono text-sm font-extrabold text-[#0b66b2] tabular-nums">
-                      {active ? `~${costUah.toLocaleString('uk-UA')} ₴` : '0 ₴'}
+                    <span
+                      className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-extrabold ${
+                        active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
+                      }`}
+                    >
+                      {active ? tr('Увімкн.', 'Вкл.') : tr('Вимкн.', 'Выкл.')}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-3 min-w-0 w-full">
+                    <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-xl border border-sky-200/80 bg-white p-1 shrink-0 overflow-hidden shadow-2xs">
+                      <SmartImage
+                        src={imageSrc}
+                        alt={imageAlt}
+                        loading="lazy"
+                        progressive
+                        placeholderTone={placeholderTone}
+                        wrapperClassName="w-full h-full"
+                        className="w-full h-full object-contain"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1 space-y-0.5">
+                      <div className="text-xs font-bold text-[#1c3d5e]">{subtitle}</div>
+                      <div className="font-mono text-sm font-extrabold text-[#0b66b2] tabular-nums">
+                        {active ? `~${costUah.toLocaleString('uk-UA')} ₴` : '0 ₴'}
+                      </div>
+                      {matchedTitle && active && (
+                        <div className="text-[10.5px] font-medium text-[#1c3d5e]/80 truncate">
+                          {matchedTitle}
+                        </div>
+                      )}
                     </div>
                   </div>
-                  <span
-                    className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-extrabold ${
-                      active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
-                    }`}
-                  >
-                    {active ? tr('Увімкн.', 'Вкл.') : tr('Вимкн.', 'Выкл.')}
-                  </span>
                 </button>
               ))}
             </div>
