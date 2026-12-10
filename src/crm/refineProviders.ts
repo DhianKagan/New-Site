@@ -23,6 +23,7 @@ import { tr } from '../lib/i18n.ts';
 export type CrmTabId =
   | 'pipeline'
   | 'table'
+  | 'calculator'
   | 'clients'
   | 'tasks'
   | 'staff'
@@ -51,6 +52,7 @@ export interface CrmResourceMeta {
 export const VALID_CRM_TABS = new Set<CrmTabId>([
   'pipeline',
   'table',
+  'calculator',
   'clients',
   'tasks',
   'staff',
@@ -94,6 +96,17 @@ export const CRM_RESOURCES: ResourceProps[] = [
       apiResource: 'deals',
       envelopeListKey: 'deals',
       envelopeSingleKey: 'deal',
+    } satisfies CrmResourceMeta,
+  },
+  {
+    name: 'manager-calculator',
+    list: '/crm?tab=calculator',
+    meta: {
+      tabId: 'calculator',
+      group: 'sales',
+      labelUk: 'Калькулятор КП',
+      labelRu: 'Калькулятор КП',
+      apiResource: 'products',
     } satisfies CrmResourceMeta,
   },
   {

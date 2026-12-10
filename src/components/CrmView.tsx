@@ -19,6 +19,7 @@ import {
   ArrowLeft,
   Banknote,
   BriefcaseBusiness,
+  Calculator,
   ChartNoAxesCombined,
   CheckSquare,
   ChevronRight,
@@ -80,6 +81,7 @@ import { ClientsUnifiedTab } from './crm/ClientsUnifiedTab.tsx';
 import { TasksTab } from './crm/TasksTab.tsx';
 import { StaffTab } from './crm/StaffTab.tsx';
 import { DataManagementTab } from './crm/DataManagementTab.tsx';
+import { ManagerCalculatorTab, type ManagerCalculatorDealDraft } from './crm/ManagerCalculatorTab.tsx';
 import { PerformanceDiagnosticsPanel } from './crm/PerformanceDiagnosticsPanel.tsx';
 import { PerformanceProfiler } from './PerformanceProfiler.tsx';
 import { tr, type Locale } from '../lib/i18n.ts';
@@ -113,6 +115,7 @@ interface CrmViewProps {
   projectsList: ProjectCase[];
   telegramConfigured: boolean;
   socialLinks: SocialLinksConfig;
+  usdUahRate?: number | null;
   onRefreshDeals: () => Promise<void>;
   onRefreshCatalog: () => Promise<void>;
   onRefreshProjects: () => Promise<void>;
@@ -150,6 +153,7 @@ const DEFAULT_ASSIGNEES = [
 const TAB_ICONS: Record<CrmTabId, typeof LayoutDashboard> = {
   pipeline: LayoutDashboard,
   table: Table2,
+  calculator: Calculator,
   clients: Users,
   tasks: CheckSquare,
   catalog: Package,
@@ -280,6 +284,7 @@ function CrmWorkspace({
   projectsList: parentProjectsList,
   telegramConfigured,
   socialLinks,
+  usdUahRate,
   onRefreshDeals,
   onRefreshCatalog,
   onRefreshProjects,
@@ -404,6 +409,7 @@ function CrmWorkspace({
     city: string;
     customerEmail: string;
   } | null>(null);
+  const [createDealDraft, setCreateDealDraft] = useState<ManagerCalculatorDealDraft | null>(null);
 
   function navigateToTab(tab: CrmTabId) {
     setCrmTab(tab);
@@ -412,6 +418,7 @@ function CrmWorkspace({
 
   function openCreateDealModal(type: DealType, stage: DealStage = 'new') {
     setCreateDealClientPrefill(null);
+    setCreateDealDraft(null);
     setCreateDealType(type);
     setCreateDealStage(stage);
     setCreateDealOpen(true);
@@ -2072,6 +2079,24 @@ function CrmWorkspace({
               />
             )}
 
+            {/* TAB 2B: MANAGER QUOTE & SKU CALCULATOR */}
+            {crmTab === 'calculator' && (
+              <ManagerCalculatorTab
+                products={products}
+                contacts={contacts}
+                customers={customers}
+                storeUsdUahRate={exchangeRateData?.effectiveRate ?? usdUahRate ?? null}
+                canCreateDeal={!currentUser || canRoleAccessResource(currentUser.role, 'deals', 'create')}
+                onCreateDealFromQuote={(draft) => {
+                  setCreateDealClientPrefill(draft.client ?? null);
+                  setCreateDealDraft(draft);
+                  setCreateDealType('order');
+                  setCreateDealStage('new');
+                  setCreateDealOpen(true);
+                }}
+              />
+            )}
+
             {/* TAB 2A: UNIFIED CLIENTS & CONTACTS */}
             {crmTab === 'clients' && (
               <ClientsUnifiedTab
@@ -2085,6 +2110,7 @@ function CrmWorkspace({
                 onOpenDeal={(d) => setSelectedDeal(d)}
                 onCreateDealForClient={(prefill) => {
                   setCreateDealClientPrefill(prefill);
+                  setCreateDealDraft(null);
                   setCreateDealType('lead');
                   setCreateDealStage('new');
                   setCreateDealOpen(true);
@@ -3283,6 +3309,7 @@ function CrmWorkspace({
         initialType={createDealType}
         initialStage={createDealStage}
         initialClient={createDealClientPrefill}
+        initialDraft={createDealDraft}
         stages={STAGES}
         products={products}
         contacts={contacts}
@@ -3294,8 +3321,10 @@ function CrmWorkspace({
         onClose={() => {
           setCreateDealOpen(false);
           setCreateDealClientPrefill(null);
+          setCreateDealDraft(null);
         }}
         onCreated={async (createdDeal) => {
+          setCreateDealDraft(null);
           await Promise.all([syncDealsWithParent(), refreshContacts(), refreshCustomers()]);
           const msg =
             createdDeal.type === 'order'

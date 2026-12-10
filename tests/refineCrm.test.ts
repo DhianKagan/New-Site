@@ -17,6 +17,7 @@ test('CRM_RESOURCES registers all CRM tabs and hidden auxiliary resources for Re
   for (const required of [
     'deals',
     'orders-table',
+    'manager-calculator',
     'customers',
     'contacts',
     'tasks',

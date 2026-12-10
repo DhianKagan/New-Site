@@ -2330,6 +2330,7 @@ function AppContent() {
                       projectsList={projects}
                       telegramConfigured={telegramConfigured}
                       socialLinks={socialLinks}
+                      usdUahRate={effectiveUsdUahRate}
                       onRefreshDeals={fetchDeals}
                       onRefreshCatalog={fetchCatalog}
                       onRefreshProjects={fetchProjects}

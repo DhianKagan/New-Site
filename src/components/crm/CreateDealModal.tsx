@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { createPortal } from 'react-dom';
 import {
   ChevronDown,
@@ -28,6 +28,13 @@ interface CreateDealModalProps {
     phone: string;
     city: string;
     customerEmail: string;
+  } | null;
+  initialDraft?: {
+    topic?: string;
+    taskType?: string;
+    notes?: string;
+    totalUsd?: number;
+    items?: Array<{ productId: string; qty: number }>;
   } | null;
   stages: Array<{ id: DealStage; label: string; colorClass: string }>;
   products: Product[];
@@ -60,6 +67,7 @@ export function CreateDealModal({
   initialType,
   initialStage,
   initialClient,
+  initialDraft,
   stages,
   products,
   contacts,
@@ -71,6 +79,8 @@ export function CreateDealModal({
   onClose,
   onCreated,
 }: CreateDealModalProps) {
+  const productsRef = useRef(products);
+  productsRef.current = products;
   const [dealType, setDealType] = useState<DealType>(initialType);
   const [stage, setStage] = useState<DealStage>('new');
   const [assignee, setAssignee] = useState('');
@@ -131,22 +141,60 @@ export function CreateDealModal({
     setCustomerEmail(initialClient?.customerEmail || '');
     setCity(initialClient?.city || 'Одеса');
     setChannel('CRM (вручну)');
-    setTopic('');
-    setTaskType(initialType === 'order' ? DEFAULT_ORDER_TASK_TYPE : DEFAULT_LEAD_TASK_TYPE);
+    setTopic(initialDraft?.topic || '');
+    setTaskType(
+      initialDraft?.taskType ||
+        (initialType === 'order' ? DEFAULT_ORDER_TASK_TYPE : DEFAULT_LEAD_TASK_TYPE),
+    );
     setLoads([]);
     setCustomLoadInput('');
     setShowLoadsForOrder(false);
-    setNotes('');
-    setOrderItems([]);
+    setNotes(initialDraft?.notes || '');
+
+    const resolvedItems: Array<{ product: Product; qty: number }> = [];
+    if (initialDraft?.items && initialDraft.items.length > 0) {
+      const qtyByProductId = new Map<string, number>();
+      for (const rawItem of initialDraft.items) {
+        const clampedQty = Math.max(1, Math.min(99, Math.round(rawItem.qty || 1)));
+        qtyByProductId.set(
+          rawItem.productId,
+          Math.min(99, (qtyByProductId.get(rawItem.productId) || 0) + clampedQty),
+        );
+      }
+      for (const [productId, qty] of qtyByProductId.entries()) {
+        const matched = productsRef.current.find((p) => p.id === productId);
+        if (matched) {
+          resolvedItems.push({ product: matched, qty });
+        }
+      }
+    }
+    setOrderItems(resolvedItems);
     setProductQuery('');
     setShowProductCatalog(false);
-    setShowItemsForLead(false);
-    setManualTotal('');
-    setTotalEditedManually(false);
+    setShowItemsForLead(resolvedItems.length > 0);
+
+    const catalogSum = resolvedItems.reduce((sum, item) => sum + item.product.price * item.qty, 0);
+    if (
+      initialDraft?.totalUsd !== undefined &&
+      Number.isFinite(initialDraft.totalUsd) &&
+      initialDraft.totalUsd >= 0
+    ) {
+      const roundedTotal = Math.round(initialDraft.totalUsd);
+      if (roundedTotal !== catalogSum) {
+        setManualTotal(String(roundedTotal));
+        setTotalEditedManually(true);
+      } else {
+        setManualTotal(catalogSum > 0 ? String(catalogSum) : '');
+        setTotalEditedManually(false);
+      }
+    } else {
+      setManualTotal('');
+      setTotalEditedManually(false);
+    }
     setSendTelegram(false);
     setSaving(false);
     setErr('');
-  }, [open, initialType, initialStage, initialClient, creatableStages, assignees, defaultAssignee]);
+  }, [open, initialType, initialStage, initialClient, initialDraft, creatableStages, assignees, defaultAssignee]);
 
   useEffect(() => {
     if (!open) return;
