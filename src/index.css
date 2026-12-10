@@ -282,6 +282,21 @@
   }
 }
 
+.ec-cv-auto {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 720px;
+}
+
+@media (max-width: 767px) {
+  .ec-banner,
+  .ec-glass-plate,
+  .ec-glass-card,
+  .ec-glass-sapphire {
+    backdrop-filter: blur(12px) saturate(1.45);
+    -webkit-backdrop-filter: blur(12px) saturate(1.45);
+  }
+}
+
 .ec-banner {
   --ec-x: 45%;
   --ec-y: 20%;

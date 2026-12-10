@@ -27,12 +27,9 @@ import { BRAND_PARTNERS, COMPANY_INFO } from '../data/siteContent.ts';
 import { PerformanceProfiler } from './PerformanceProfiler.tsx';
 import { ProductCardSkeleton } from './CatalogSkeletons.tsx';
 import { ProductCard } from './ProductCard.tsx';
-import { ExpandableDetailModal, type ExpandableDetailItem } from './ExpandableDetailModal.tsx';
+import type { ExpandableDetailItem } from './ExpandableDetailModal.tsx';
 import { SliderNumberField } from './SliderNumberField.tsx';
 import { SmartImage } from './SmartImage.tsx';
-import { HowItWorks } from './HowItWorks.tsx';
-import { OurTeamSection } from './OurTeamSection.tsx';
-import { FaqSection } from './FaqSection.tsx';
 import { VideoBackground } from './VideoBackground.tsx';
 import { getAttributionSummary, resolveAnalyticsMoney, track, trackEvent, type Property, type Scenario } from '../lib/analytics.ts';
 import { type ExchangeRateDisplayMeta } from '../lib/currency.ts';
@@ -57,6 +54,22 @@ import type { System3DConfig } from '../lib/system3dSimulation.ts';
 const System3DVisualizerModal = lazyWithRetry(
   () => import('./System3DVisualizerModal.tsx').then((m) => ({ default: m.System3DVisualizerModal })),
   { componentName: 'System3DVisualizerModal' },
+);
+const HowItWorks = lazyWithRetry(
+  () => import('./HowItWorks.tsx').then((m) => ({ default: m.HowItWorks })),
+  { componentName: 'HowItWorks' },
+);
+const OurTeamSection = lazyWithRetry(
+  () => import('./OurTeamSection.tsx').then((m) => ({ default: m.OurTeamSection })),
+  { componentName: 'OurTeamSection' },
+);
+const FaqSection = lazyWithRetry(
+  () => import('./FaqSection.tsx').then((m) => ({ default: m.FaqSection })),
+  { componentName: 'FaqSection' },
+);
+const ExpandableDetailModal = lazyWithRetry(
+  () => import('./ExpandableDetailModal.tsx').then((m) => ({ default: m.ExpandableDetailModal })),
+  { componentName: 'ExpandableDetailModal' },
 );
 
 interface HomeViewProps {
@@ -1184,7 +1197,11 @@ export function HomeView({
       </section>
 
       {/* Interactive 3D How It Works Section */}
-      <HowItWorks onOpenLeadModal={onOpenLeadModal} />
+      <div className="ec-cv-auto">
+        <Suspense fallback={null}>
+          <HowItWorks onOpenLeadModal={onOpenLeadModal} />
+        </Suspense>
+      </div>
 
       {/* Single-Tab Unified 3-Block Calculator + Matched Catalog Solutions */}
       {(() => {
@@ -2245,7 +2262,7 @@ export function HomeView({
       </section>
 
       {/* Realized Projects Collection */}
-      <section className="relative overflow-hidden isolate ec-section border-b border-sky-200/45">
+      <section className="relative overflow-hidden isolate ec-section ec-cv-auto border-b border-sky-200/45">
         <VideoBackground
           position="absolute"
           tone="light"
@@ -2351,7 +2368,7 @@ export function HomeView({
       </section>
 
       {/* Process & FAQ */}
-      <section className="relative overflow-hidden isolate ec-section">
+      <section className="relative overflow-hidden isolate ec-section ec-cv-auto">
         <VideoBackground
           position="absolute"
           tone="light"
@@ -2472,16 +2489,24 @@ export function HomeView({
       </section>
 
       {/* Engineering Team & Certifications */}
-      <OurTeamSection
-        onOpenLeadModal={onOpenLeadModal}
-        onNavigateProjects={onNavigateProjects}
-      />
+      <div className="ec-cv-auto">
+        <Suspense fallback={null}>
+          <OurTeamSection
+            onOpenLeadModal={onOpenLeadModal}
+            onNavigateProjects={onNavigateProjects}
+          />
+        </Suspense>
+      </div>
 
       {/* Dedicated FAQ Accordion Section */}
-      <FaqSection onOpenLeadModal={onOpenLeadModal} />
+      <div className="ec-cv-auto">
+        <Suspense fallback={null}>
+          <FaqSection onOpenLeadModal={onOpenLeadModal} />
+        </Suspense>
+      </div>
 
       {/* Engineering Brief -> Direct CRM & Telegram */}
-      <section id="home-request" className="relative overflow-hidden isolate border-t border-sky-200/45 ec-section">
+      <section id="home-request" className="relative overflow-hidden isolate border-t border-sky-200/45 ec-section ec-cv-auto">
         <VideoBackground
           position="absolute"
           tone="light"
@@ -2676,7 +2701,11 @@ export function HomeView({
         </div>
       </section>
 
-      <ExpandableDetailModal item={expandedDetail} onClose={() => setExpandedDetail(null)} />
+      {expandedDetail && (
+        <Suspense fallback={null}>
+          <ExpandableDetailModal item={expandedDetail} onClose={() => setExpandedDetail(null)} />
+        </Suspense>
+      )}
     </div>
   );
 }

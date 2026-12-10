@@ -310,24 +310,54 @@ export function VideoBackground({
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    const saveDataEnabled =
-      typeof navigator !== 'undefined' &&
-      Boolean((navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData);
+    const netConn = (
+      navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }
+    )?.connection;
+    const saveDataEnabled = Boolean(netConn?.saveData);
+    const isVerySlowConnection = netConn?.effectiveType === 'slow-2g' || netConn?.effectiveType === '2g';
 
-    if (prefersReducedMotion || saveDataEnabled || !allowYouTubeIframe) {
+    if (prefersReducedMotion || saveDataEnabled || isVerySlowConnection || !allowYouTubeIframe) {
       setShouldRenderMedia(false);
       return;
     }
 
     if (!lazy) {
       let rafId = 0;
-      const timerId = window.setTimeout(() => {
+      let timerId = 0;
+      let idleId: number | null = null;
+      let cancelled = false;
+
+      const triggerMount = () => {
+        if (cancelled) return;
         rafId = window.requestAnimationFrame(() => {
-          setShouldRenderMedia(true);
+          if (!cancelled) {
+            setShouldRenderMedia(true);
+          }
         });
-      }, 250);
+      };
+
+      const scheduleAfterLoad = () => {
+        if (cancelled) return;
+        if (typeof window.requestIdleCallback === 'function') {
+          idleId = window.requestIdleCallback(triggerMount, { timeout: 1800 });
+        } else {
+          timerId = window.setTimeout(triggerMount, 1400);
+        }
+      };
+
+      if (document.readyState === 'complete') {
+        timerId = window.setTimeout(scheduleAfterLoad, 900);
+      } else {
+        window.addEventListener('load', scheduleAfterLoad, { once: true });
+      }
+
       return () => {
-        window.clearTimeout(timerId);
+        cancelled = true;
+        window.removeEventListener('load', scheduleAfterLoad);
+        if (timerId) window.clearTimeout(timerId);
+        if (idleId !== null && typeof window.cancelIdleCallback === 'function') {
+          window.cancelIdleCallback(idleId);
+        }
         if (rafId) {
           window.cancelAnimationFrame(rafId);
         }

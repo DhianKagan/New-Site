@@ -48,7 +48,6 @@ import {
 } from './lib/analytics.ts';
 import { reportClientError, type ClientErrorReportPayload } from './lib/errorReporting.ts';
 import { isDynamicImportError, lazyWithRetry } from './lib/lazyWithRetry.ts';
-import { HomeView } from './components/HomeView.tsx';
 import type { CabinetTab } from './components/ClientCabinetView.tsx';
 import { SmartImage } from './components/SmartImage.tsx';
 import { SocialIcons } from './components/SocialIcons.tsx';
@@ -60,7 +59,6 @@ import {
   isValidProductCategory,
   type BreadcrumbItem,
 } from './lib/breadcrumbs.ts';
-import { buildPageJsonLdDocument, updateSiteMetaTags } from './lib/seoSchema.ts';
 import type { ExchangeRateDisplayMeta } from './lib/currency.ts';
 import { getSavedLocale, setActiveLocale, tr, type Locale } from './lib/i18n.ts';
 import {
@@ -76,7 +74,6 @@ import {
   toggleCompareId,
   writeCompareToStorage,
 } from './lib/compare.ts';
-import { CompareBar } from './components/CompareBar.tsx';
 import { HeaderScrollProgress } from './components/HeaderScrollProgress.tsx';
 import { ScrollToTopButton } from './components/ScrollToTopButton.tsx';
 import { VerifiedWarrantyBadge } from './components/VerifiedWarrantyBadge.tsx';
@@ -92,6 +89,14 @@ import {
   type CatalogEnvironmentMeta,
 } from './lib/catalogCache.ts';
 
+const HomeView = lazyWithRetry(
+  () => import('./components/HomeView.tsx').then((m) => ({ default: m.HomeView })),
+  { componentName: 'HomeView' },
+);
+const CompareBar = lazyWithRetry(
+  () => import('./components/CompareBar.tsx').then((m) => ({ default: m.CompareBar })),
+  { componentName: 'CompareBar' },
+);
 const ShopView = lazyWithRetry(
   () => import('./components/ShopView.tsx').then((m) => ({ default: m.ShopView })),
   { componentName: 'ShopView' },
@@ -1174,6 +1179,7 @@ function AppContent() {
 
   // Dynamic Client-side SEO (<title>, meta description, keywords, geo, robots, og:*, twitter:*, canonical, JSON-LD)
   useEffect(() => {
+    let active = true;
     const isPrivateView = view === 'crm' || view === 'login' || view === 'account';
     const categoryProducts =
       view === 'shop' && !selectedProduct
@@ -1189,65 +1195,77 @@ function AppContent() {
           : '/shop'
         : buildPathForRoute(view, shopInitialCat);
 
-    const { title, description, canonicalUrl, ogImage } = updateSiteMetaTags({
-      view,
-      baseUrl: window.location.origin,
-      canonicalPath,
-      shopCat: shopInitialCat,
-      searchQuery: shopInitialQuery,
-      selectedProduct,
-      selectedCase,
-      categoryProducts,
-      catalogCount: products.length,
-      usdUahRate,
-      isRussian: locale === 'ru',
-    });
+    void import('./lib/seoSchema.ts')
+      .then(({ buildPageJsonLdDocument, updateSiteMetaTags }) => {
+        if (!active) return;
 
-    const existingJsonLdEl = document.getElementById('ec-jsonld');
-    if (isPrivateView) {
-      existingJsonLdEl?.remove();
-    } else {
-      const jsonLdDoc = buildPageJsonLdDocument({
-        view,
-        baseUrl: window.location.origin,
-        canonicalUrl,
-        title,
-        description,
-        shopCat: shopInitialCat,
-        searchQuery: shopInitialQuery,
-        selectedProduct,
-        selectedCase,
-        categoryProducts,
-        productImage: ogImage,
-        usdUahRate,
-        socialLinks,
-        isRussian: locale === 'ru',
-        breadcrumbItems,
-      });
-      if (jsonLdDoc) {
-        let jsonLdEl = existingJsonLdEl as HTMLScriptElement | null;
-        if (!jsonLdEl) {
-          jsonLdEl = document.createElement('script');
-          jsonLdEl.type = 'application/ld+json';
-          jsonLdEl.id = 'ec-jsonld';
-          document.head.appendChild(jsonLdEl);
-        }
-        jsonLdEl.textContent = JSON.stringify(jsonLdDoc);
-      }
-    }
-
-    if (analyticsReady && !isPrivateView) {
-      const pageKey = `${canonicalUrl}|${selectedProduct?.id ?? ''}`;
-      if (lastTrackedPageKeyRef.current !== pageKey) {
-        lastTrackedPageKeyRef.current = pageKey;
-        trackEvent('page_view', {
-          page_path: `${window.location.pathname}${window.location.search}`,
-          page_location: window.location.href,
-          page_title: title,
-          locale,
+        const { title, description, canonicalUrl, ogImage } = updateSiteMetaTags({
+          view,
+          baseUrl: window.location.origin,
+          canonicalPath,
+          shopCat: shopInitialCat,
+          searchQuery: shopInitialQuery,
+          selectedProduct,
+          selectedCase,
+          categoryProducts,
+          catalogCount: products.length,
+          usdUahRate,
+          isRussian: locale === 'ru',
         });
-      }
-    }
+
+        const existingJsonLdEl = document.getElementById('ec-jsonld');
+        if (isPrivateView) {
+          existingJsonLdEl?.remove();
+        } else {
+          const jsonLdDoc = buildPageJsonLdDocument({
+            view,
+            baseUrl: window.location.origin,
+            canonicalUrl,
+            title,
+            description,
+            shopCat: shopInitialCat,
+            searchQuery: shopInitialQuery,
+            selectedProduct,
+            selectedCase,
+            categoryProducts,
+            productImage: ogImage,
+            usdUahRate,
+            socialLinks,
+            isRussian: locale === 'ru',
+            breadcrumbItems,
+          });
+          if (jsonLdDoc) {
+            let jsonLdEl = existingJsonLdEl as HTMLScriptElement | null;
+            if (!jsonLdEl) {
+              jsonLdEl = document.createElement('script');
+              jsonLdEl.type = 'application/ld+json';
+              jsonLdEl.id = 'ec-jsonld';
+              document.head.appendChild(jsonLdEl);
+            }
+            jsonLdEl.textContent = JSON.stringify(jsonLdDoc);
+          }
+        }
+
+        if (analyticsReady && !isPrivateView) {
+          const pageKey = `${canonicalUrl}|${selectedProduct?.id ?? ''}`;
+          if (lastTrackedPageKeyRef.current !== pageKey) {
+            lastTrackedPageKeyRef.current = pageKey;
+            trackEvent('page_view', {
+              page_path: `${window.location.pathname}${window.location.search}`,
+              page_location: window.location.href,
+              page_title: title,
+              locale,
+            });
+          }
+        }
+      })
+      .catch(() => {
+        // Ignore transient dynamic import failures for non-blocking client SEO sync
+      });
+
+    return () => {
+      active = false;
+    };
   }, [view, shopInitialCat, shopInitialQuery, selectedProduct, selectedCase, breadcrumbItems, products, projects.length, usdUahRate, locale, socialLinks, analyticsReady]);
 
   useEffect(() => {
@@ -2150,36 +2168,36 @@ function AppContent() {
           <ViewRouteSkeleton view={view} />
         ) : (
           <div className="ec-main-radial-bg break-words hyphens-none">
-            {view === 'home' && (
-              <PerformanceProfiler id="HomeView" itemCount={products.length}>
-                <HomeView
-                  usdUahRate={effectiveUsdUahRate}
-                  rateMeta={rateDisplayMeta}
-                  products={products}
-                  projects={projects}
-                  telegramUrl={socialLinks.telegram}
-                  isStaff={Boolean(adminToken)}
-                  wishlistIds={wishlistIds}
-                  compareIds={compareIds}
-                  onNavigateShop={(cat) => navigateTo('shop', cat)}
-                  onNavigateServices={() => navigateTo('services')}
-                  onNavigateProjects={() => navigateTo('projects')}
-                  onNavigateCreditTerms={() => navigateTo('credit-terms')}
-                  onOpenLeadModal={openLeadModal}
-                  onSelectProduct={handleSelectProduct}
-                  onQuickViewProduct={handleQuickViewProduct}
-                  onToggleWishlist={handleToggleWishlist}
-                  onToggleCompare={handleToggleCompare}
-                  onAddToCart={handleAddToCart}
-                  onCalculatePayback={setPaybackProduct}
-                  onSelectCase={setSelectedCase}
-                  onLeadCreated={() => void fetchDeals()}
-                  onOpenCrm={() => navigateTo('crm')}
-                />
-              </PerformanceProfiler>
-            )}
-
             <Suspense fallback={<ViewRouteSkeleton view={view} />}>
+              {view === 'home' && (
+                <PerformanceProfiler id="HomeView" trackLoad itemCount={products.length}>
+                  <HomeView
+                    usdUahRate={effectiveUsdUahRate}
+                    rateMeta={rateDisplayMeta}
+                    products={products}
+                    projects={projects}
+                    telegramUrl={socialLinks.telegram}
+                    isStaff={Boolean(adminToken)}
+                    wishlistIds={wishlistIds}
+                    compareIds={compareIds}
+                    onNavigateShop={(cat) => navigateTo('shop', cat)}
+                    onNavigateServices={() => navigateTo('services')}
+                    onNavigateProjects={() => navigateTo('projects')}
+                    onNavigateCreditTerms={() => navigateTo('credit-terms')}
+                    onOpenLeadModal={openLeadModal}
+                    onSelectProduct={handleSelectProduct}
+                    onQuickViewProduct={handleQuickViewProduct}
+                    onToggleWishlist={handleToggleWishlist}
+                    onToggleCompare={handleToggleCompare}
+                    onAddToCart={handleAddToCart}
+                    onCalculatePayback={setPaybackProduct}
+                    onSelectCase={setSelectedCase}
+                    onLeadCreated={() => void fetchDeals()}
+                    onOpenCrm={() => navigateTo('crm')}
+                  />
+                </PerformanceProfiler>
+              )}
+
               {view === 'shop' && (
                 <PerformanceProfiler id="ShopView" trackLoad itemCount={products.length}>
                   <ShopView
@@ -2545,6 +2563,7 @@ function AppContent() {
 
       {/* Floating Product Comparison Dock */}
       {view !== 'crm' &&
+        compareProducts.length > 0 &&
         !cartOpen &&
         !leadModalOpen &&
         !selectedProduct &&
@@ -2553,14 +2572,16 @@ function AppContent() {
         !selectedCase &&
         !compareModalOpen &&
         !compareDetailsModalOpen && (
-          <CompareBar
-            products={compareProducts}
-            limitNotice={compareLimitNotice}
-            onRemove={handleRemoveCompare}
-            onClear={handleClearCompare}
-            onOpenModal={() => setCompareModalOpen(true)}
-            onOpenDetailsModal={() => setCompareDetailsModalOpen(true)}
-          />
+          <Suspense fallback={null}>
+            <CompareBar
+              products={compareProducts}
+              limitNotice={compareLimitNotice}
+              onRemove={handleRemoveCompare}
+              onClear={handleClearCompare}
+              onOpenModal={() => setCompareModalOpen(true)}
+              onOpenDetailsModal={() => setCompareDetailsModalOpen(true)}
+            />
+          </Suspense>
         )}
 
       {/* Slim Mobile Thumb CTA Bar (<= 44px height) */}

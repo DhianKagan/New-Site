@@ -5,6 +5,7 @@ import net from 'node:net';
 import path from 'node:path';
 import express from 'express';
 import compression from 'compression';
+import type { Product, ProjectCase, SocialLinksConfig } from './src/types.ts';
 import {
   checkDatabaseHealth,
   claimMasterAdminAccount,
@@ -326,16 +327,96 @@ async function getEmailAllowlists(): Promise<{ envEmails: string[]; dbEmails: st
   return { envEmails, dbEmails, effective };
 }
 
-async function buildRouteSeoHtml(template: string, req: express.Request): Promise<string> {
-  const baseUrl = getBaseUrl(req);
-  const rawPath = (req.path || '/').replace(/\/+$/, '') || '/';
-  const queryCat = typeof req.query.cat === 'string' ? req.query.cat.trim() : '';
-  const querySearch = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+const PUBLIC_CACHE_TTL_MS = 30_000;
+const SEO_CACHE_TTL_MS = 15_000;
+const MAX_KEYED_CACHE_ENTRIES = 60;
 
-  let product = null;
-  let categoryProducts = undefined;
-  let projectCases = undefined;
-  let socialLinks = {
+interface CachedHttpEntry {
+  expiresAt: number;
+  etag: string;
+  body: string;
+  contentType: string;
+}
+
+interface CachedSsrSnapshot {
+  expiresAt: number;
+  products: Product[];
+  projects: ProjectCase[];
+  socialLinks: SocialLinksConfig;
+  usdUahRate: number | null;
+}
+
+const catalogHttpCache = new Map<string, CachedHttpEntry>();
+const seoFeedHttpCache = new Map<string, CachedHttpEntry>();
+const ssrHtmlCache = new Map<string, { expiresAt: number; html: string }>();
+let projectsHttpCache: CachedHttpEntry | null = null;
+let publicConfigHttpCache: CachedHttpEntry | null = null;
+let ssrSnapshotCache: CachedSsrSnapshot | null = null;
+
+function setBoundedCache<T>(map: Map<string, T>, key: string, value: T, maxEntries = MAX_KEYED_CACHE_ENTRIES): void {
+  if (map.has(key)) {
+    map.delete(key);
+  } else if (map.size >= maxEntries) {
+    const oldestKey = map.keys().next().value;
+    if (oldestKey !== undefined) map.delete(oldestKey);
+  }
+  map.set(key, value);
+}
+
+function makeWeakEtag(payload: string): string {
+  const hash = crypto.createHash('sha1').update(payload).digest('base64url').slice(0, 16);
+  return `W/"${hash}"`;
+}
+
+function isIfNoneMatchHit(req: express.Request, etag: string): boolean {
+  const header = req.headers['if-none-match'];
+  if (!header) return false;
+  const raw = Array.isArray(header) ? header.join(',') : header;
+  return raw
+    .split(',')
+    .map((part) => part.trim())
+    .some((candidate) => candidate === '*' || candidate === etag);
+}
+
+export function invalidatePublicResponseCaches(): void {
+  catalogHttpCache.clear();
+  seoFeedHttpCache.clear();
+  ssrHtmlCache.clear();
+  projectsHttpCache = null;
+  publicConfigHttpCache = null;
+  ssrSnapshotCache = null;
+}
+
+function buildWebpAssetIndex(publicRootDir: string): Map<string, string> {
+  const index = new Map<string, string>();
+  const assetsRoot = path.join(publicRootDir, 'assets');
+  if (!fs.existsSync(assetsRoot)) return index;
+
+  const walk = (dir: string) => {
+    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (entry.name === 'aistudio') continue;
+        walk(fullPath);
+      } else if (/\.(png|jpe?g)\.webp$/i.test(entry.name)) {
+        const originalRel = `/${path.relative(publicRootDir, fullPath.slice(0, -'.webp'.length)).replace(/\\/g, '/')}`;
+        index.set(originalRel, fullPath);
+      }
+    }
+  };
+  walk(assetsRoot);
+  return index;
+}
+
+async function getCachedSsrSnapshot(): Promise<CachedSsrSnapshot> {
+  const now = Date.now();
+  if (ssrSnapshotCache && ssrSnapshotCache.expiresAt > now) {
+    return ssrSnapshotCache;
+  }
+
+  let products: Product[] = [];
+  let projects: ProjectCase[] = [];
+  let socialLinks: SocialLinksConfig = {
     telegram: 'https://t.me/+380507777172',
     instagram: '',
     facebook: 'https://www.facebook.com/energocomfort.shop',
@@ -346,35 +427,79 @@ async function buildRouteSeoHtml(template: string, req: express.Request): Promis
   let usdUahRate = getCachedActiveRateSync();
 
   try {
-    if (rawPath.startsWith('/shop/') && !rawPath.startsWith('/shop/category/')) {
-      const prodId = decodeURIComponent(rawPath.slice('/shop/'.length).split('/')[0] || '');
-      product = prodId ? await getProductById(prodId) : null;
-    }
-
-    if (!product && (rawPath === '/shop' || rawPath.startsWith('/shop/'))) {
-      const effectiveCat = isValidProductCategory(queryCat)
-        ? queryCat
-        : extractCategorySlugFromShopPath(rawPath);
-      categoryProducts = await listProducts({
-        ...(effectiveCat ? { cat: effectiveCat } : {}),
-        ...(querySearch ? { q: querySearch } : {}),
-      });
-    } else if (rawPath === '/') {
-      categoryProducts = (await listProducts()).slice(0, 8);
-    } else if (rawPath === '/projects') {
-      projectCases = await listProjectCases();
-    }
-
-    socialLinks = await getSocialLinks();
-    if (usdUahRate === null) {
-      const rateInfo = await getActiveStorefrontRate().catch(() => null);
-      if (rateInfo?.rate) usdUahRate = rateInfo.rate;
+    const [loadedProducts, loadedProjects, loadedSocial, loadedRate] = await Promise.all([
+      listProducts().catch(() => []),
+      listProjectCases().catch(() => []),
+      getSocialLinks().catch(() => socialLinks),
+      usdUahRate === null ? getActiveStorefrontRate().catch(() => null) : Promise.resolve(null),
+    ]);
+    products = loadedProducts;
+    projects = loadedProjects;
+    socialLinks = loadedSocial;
+    if (loadedRate?.rate) {
+      usdUahRate = loadedRate.rate;
     }
   } catch {
-    // Fall back to static template SEO metadata when DB/rate is temporarily unavailable
+    // Keep defaults if DB temporarily unavailable
   }
 
-  return renderRouteSeoHtml({
+  ssrSnapshotCache = {
+    expiresAt: now + SEO_CACHE_TTL_MS,
+    products,
+    projects,
+    socialLinks,
+    usdUahRate,
+  };
+  return ssrSnapshotCache;
+}
+
+async function buildRouteSeoHtml(template: string, req: express.Request, useHtmlCache = false): Promise<string> {
+  const baseUrl = getBaseUrl(req);
+  const rawPath = (req.path || '/').replace(/\/+$/, '') || '/';
+  const queryCat = typeof req.query.cat === 'string' ? req.query.cat.trim() : '';
+  const querySearch = typeof req.query.q === 'string' ? req.query.q.trim() : '';
+
+  const htmlCacheKey = useHtmlCache ? `${baseUrl}|${rawPath}|${queryCat}|${querySearch}` : '';
+  if (useHtmlCache) {
+    const cachedHtml = ssrHtmlCache.get(htmlCacheKey);
+    if (cachedHtml && cachedHtml.expiresAt > Date.now()) {
+      return cachedHtml.html;
+    }
+  }
+
+  const snapshot = await getCachedSsrSnapshot();
+  let product = null;
+  let categoryProducts = undefined;
+  let projectCases = undefined;
+
+  if (rawPath.startsWith('/shop/') && !rawPath.startsWith('/shop/category/')) {
+    const prodId = decodeURIComponent(rawPath.slice('/shop/'.length).split('/')[0] || '');
+    if (prodId) {
+      product = snapshot.products.find((item) => item.id === prodId) ?? (await getProductById(prodId).catch(() => null));
+    }
+  }
+
+  if (!product && (rawPath === '/shop' || rawPath.startsWith('/shop/'))) {
+    const effectiveCat = isValidProductCategory(queryCat)
+      ? queryCat
+      : extractCategorySlugFromShopPath(rawPath);
+    if (querySearch) {
+      categoryProducts = await listProducts({
+        ...(effectiveCat ? { cat: effectiveCat } : {}),
+        q: querySearch,
+      }).catch(() => []);
+    } else {
+      categoryProducts = effectiveCat
+        ? snapshot.products.filter((item) => item.cat === effectiveCat)
+        : snapshot.products;
+    }
+  } else if (rawPath === '/') {
+    categoryProducts = snapshot.products.slice(0, 8);
+  } else if (rawPath === '/projects') {
+    projectCases = snapshot.projects;
+  }
+
+  const rendered = renderRouteSeoHtml({
     template,
     baseUrl,
     rawPath,
@@ -383,9 +508,18 @@ async function buildRouteSeoHtml(template: string, req: express.Request): Promis
     product,
     categoryProducts,
     projectCases,
-    usdUahRate,
-    socialLinks,
+    usdUahRate: snapshot.usdUahRate,
+    socialLinks: snapshot.socialLinks,
   });
+
+  if (useHtmlCache && !querySearch) {
+    setBoundedCache(ssrHtmlCache, htmlCacheKey, {
+      expiresAt: Date.now() + SEO_CACHE_TTL_MS,
+      html: rendered,
+    });
+  }
+
+  return rendered;
 }
 
 function asyncHandler(
@@ -437,8 +571,33 @@ async function startServer() {
     }
     next();
   });
-  app.use(compression({ threshold: 1024 }));
+  app.use(compression({ threshold: 512, level: 6 }));
   app.use(express.json({ limit: '1mb' }));
+
+  const webpAssetIndex = buildWebpAssetIndex(path.resolve(process.cwd(), 'public'));
+  if (webpAssetIndex.size > 0) {
+    app.use('/assets', (req, res, next) => {
+      if (req.method !== 'GET' && req.method !== 'HEAD') {
+        next();
+        return;
+      }
+      const accept = String(req.headers.accept || '');
+      if (!accept.includes('image/webp')) {
+        next();
+        return;
+      }
+      const webpFilePath = webpAssetIndex.get(`/assets${req.path}`);
+      if (!webpFilePath) {
+        next();
+        return;
+      }
+      res.setHeader('Vary', 'Accept');
+      res.setHeader('Content-Type', 'image/webp');
+      res.setHeader('Cache-Control', IS_PROD ? 'public, max-age=604800, stale-while-revalidate=86400' : 'public, max-age=300');
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.sendFile(webpFilePath);
+    });
+  }
   app.use(
     '/uploads',
     express.static(getUploadsDir(), {
@@ -638,6 +797,19 @@ async function startServer() {
 
   app.get('/llms.txt', asyncHandler(async (req, res) => {
     const baseUrl = getBaseUrl(req);
+    const cacheKey = `llms|${baseUrl}`;
+    const cached = seoFeedHttpCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+      res.setHeader('ETag', cached.etag);
+      if (isIfNoneMatchHit(req, cached.etag)) {
+        res.status(304).end();
+        return;
+      }
+      res.type(cached.contentType).send(cached.body);
+      return;
+    }
+
     const [products, projectCases, rateInfo] = await Promise.all([
       listProducts().catch(() => []),
       listProjectCases().catch(() => []),
@@ -649,12 +821,33 @@ async function startServer() {
       projectCases,
       usdUahRate: rateInfo?.rate ?? getCachedActiveRateSync(),
     });
+    const etag = makeWeakEtag(txt);
+    setBoundedCache(seoFeedHttpCache, cacheKey, {
+      expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS,
+      etag,
+      contentType: 'text/plain; charset=utf-8',
+      body: txt,
+    });
     res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.setHeader('ETag', etag);
     res.type('text/plain; charset=utf-8').send(txt);
   }));
 
   app.get('/llms-full.txt', asyncHandler(async (req, res) => {
     const baseUrl = getBaseUrl(req);
+    const cacheKey = `llms-full|${baseUrl}`;
+    const cached = seoFeedHttpCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+      res.setHeader('ETag', cached.etag);
+      if (isIfNoneMatchHit(req, cached.etag)) {
+        res.status(304).end();
+        return;
+      }
+      res.type(cached.contentType).send(cached.body);
+      return;
+    }
+
     const [products, projectCases, rateInfo] = await Promise.all([
       listProducts().catch(() => []),
       listProjectCases().catch(() => []),
@@ -666,12 +859,33 @@ async function startServer() {
       projectCases,
       usdUahRate: rateInfo?.rate ?? getCachedActiveRateSync(),
     });
+    const etag = makeWeakEtag(txt);
+    setBoundedCache(seoFeedHttpCache, cacheKey, {
+      expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS,
+      etag,
+      contentType: 'text/plain; charset=utf-8',
+      body: txt,
+    });
     res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.setHeader('ETag', etag);
     res.type('text/plain; charset=utf-8').send(txt);
   }));
 
   app.get('/sitemap.xml', asyncHandler(async (req, res) => {
     const baseUrl = getBaseUrl(req);
+    const cacheKey = `sitemap|${baseUrl}`;
+    const cached = seoFeedHttpCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+      res.setHeader('ETag', cached.etag);
+      if (isIfNoneMatchHit(req, cached.etag)) {
+        res.status(304).end();
+        return;
+      }
+      res.type(cached.contentType).send(cached.body);
+      return;
+    }
+
     const [categories, products, infoLastMod] = await Promise.all([
       listSitemapCategoryEntries(),
       listSitemapProductEntries(),
@@ -683,13 +897,34 @@ async function startServer() {
       products,
       infoLastMod,
     });
+    const etag = makeWeakEtag(xml);
+    setBoundedCache(seoFeedHttpCache, cacheKey, {
+      expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS,
+      etag,
+      contentType: 'application/xml; charset=utf-8',
+      body: xml,
+    });
 
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.setHeader('ETag', etag);
     res.type('application/xml; charset=utf-8').send(xml);
   }));
 
   const handleMerchantFeed = asyncHandler(async (req, res) => {
     const baseUrl = getBaseUrl(req);
+    const cacheKey = `feed|${baseUrl}`;
+    const cached = seoFeedHttpCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+      res.setHeader('ETag', cached.etag);
+      if (isIfNoneMatchHit(req, cached.etag)) {
+        res.status(304).end();
+        return;
+      }
+      res.type(cached.contentType).send(cached.body);
+      return;
+    }
+
     let commercialRate: number | null = null;
     try {
       const rateInfo = await getActiveStorefrontRate();
@@ -748,8 +983,16 @@ async function startServer() {
       '  </channel>',
       '</rss>',
     ].join('\n');
+    const etag = makeWeakEtag(xml);
+    setBoundedCache(seoFeedHttpCache, cacheKey, {
+      expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS,
+      etag,
+      contentType: 'application/xml; charset=utf-8',
+      body: xml,
+    });
 
-    res.setHeader('Cache-Control', 'public, max-age=300');
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.setHeader('ETag', etag);
     res.type('application/xml; charset=utf-8').send(xml);
   });
 
@@ -800,21 +1043,63 @@ async function startServer() {
     }
   });
 
-  app.get('/api/public/config', asyncHandler(async (_req, res) => {
+  app.get('/api/public/config', asyncHandler(async (req, res) => {
+    const now = Date.now();
+    if (publicConfigHttpCache && publicConfigHttpCache.expiresAt > now) {
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      res.setHeader('ETag', publicConfigHttpCache.etag);
+      if (isIfNoneMatchHit(req, publicConfigHttpCache.etag)) {
+        res.status(304).end();
+        return;
+      }
+      res.type(publicConfigHttpCache.contentType).send(publicConfigHttpCache.body);
+      return;
+    }
+
     const [analytics, socialLinks] = await Promise.all([
       getPublicAnalyticsConfig(),
       getSocialLinks(),
     ]);
-    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-    res.json({
+    const body = JSON.stringify({
       ...analytics,
       socialLinks,
     });
+    const etag = makeWeakEtag(body);
+    publicConfigHttpCache = {
+      expiresAt: now + PUBLIC_CACHE_TTL_MS,
+      etag,
+      contentType: 'application/json; charset=utf-8',
+      body,
+    };
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+    res.setHeader('ETag', etag);
+    res.type('application/json; charset=utf-8').send(body);
   }));
 
-  app.get('/api/projects', asyncHandler(async (_req, res) => {
+  app.get('/api/projects', asyncHandler(async (req, res) => {
+    const now = Date.now();
+    if (projectsHttpCache && projectsHttpCache.expiresAt > now) {
+      res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
+      res.setHeader('ETag', projectsHttpCache.etag);
+      if (isIfNoneMatchHit(req, projectsHttpCache.etag)) {
+        res.status(304).end();
+        return;
+      }
+      res.type(projectsHttpCache.contentType).send(projectsHttpCache.body);
+      return;
+    }
+
+    const body = JSON.stringify({ projects: await listProjectCases() });
+    const etag = makeWeakEtag(body);
+    projectsHttpCache = {
+      expiresAt: now + PUBLIC_CACHE_TTL_MS,
+      etag,
+      contentType: 'application/json; charset=utf-8',
+      body,
+    };
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-    res.json({ projects: await listProjectCases() });
+    res.setHeader('ETag', etag);
+    res.type('application/json; charset=utf-8').send(body);
   }));
 
   app.get('/api/catalog', asyncHandler(async (req, res) => {
@@ -825,13 +1110,28 @@ async function startServer() {
     const stock =
       req.query.stock === 'in_stock' || req.query.stock === 'on_order' ? req.query.stock : undefined;
     const sort = typeof req.query.sort === 'string' ? req.query.sort : undefined;
+
+    const cacheKey = `${cat ?? ''}|${brand ?? ''}|${q ?? ''}|${inStockOnly ? '1' : '0'}|${stock ?? ''}|${sort ?? ''}`;
+    const now = Date.now();
+    const cached = catalogHttpCache.get(cacheKey);
+    if (cached && cached.expiresAt > now) {
+      res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+      res.setHeader('ETag', cached.etag);
+      if (isIfNoneMatchHit(req, cached.etag)) {
+        res.status(304).end();
+        return;
+      }
+      res.type(cached.contentType).send(cached.body);
+      return;
+    }
+
     const [items, facets, latestUpdatedAt] = await Promise.all([
       listProducts({ cat, brand, q, inStockOnly, stock, sort }),
       getCatalogFacets(),
       getLatestCatalogOrProjectUpdatedAt(),
     ]);
 
-    res.json({
+    const body = JSON.stringify({
       items,
       facets,
       meta: {
@@ -844,6 +1144,17 @@ async function startServer() {
         latestUpdatedAt,
       },
     });
+    const etag = makeWeakEtag(body);
+    setBoundedCache(catalogHttpCache, cacheKey, {
+      expiresAt: now + PUBLIC_CACHE_TTL_MS,
+      etag,
+      contentType: 'application/json; charset=utf-8',
+      body,
+    });
+
+    res.setHeader('Cache-Control', 'public, max-age=15, stale-while-revalidate=60');
+    res.setHeader('ETag', etag);
+    res.type('application/json; charset=utf-8').send(body);
   }));
 
   app.get('/api/catalog/:id', asyncHandler(async (req, res) => {
@@ -2147,6 +2458,7 @@ async function startServer() {
     const crmUser = getCrmUser(req);
     const actor = crmUser?.assigneeLabel || crmUser?.name || 'CRM';
     const commercial = await saveCommercialRate(parsed.data.rate, actor);
+    invalidatePublicResponseCaches();
     const market7km = await getMarket7kmRate(false);
     res.json({
       commercial,
@@ -2174,6 +2486,7 @@ async function startServer() {
       return;
     }
     await saveAnalyticsSettings(parsed.data);
+    invalidatePublicResponseCaches();
     res.json(parsed.data);
   }));
 
@@ -2198,6 +2511,7 @@ async function startServer() {
       return;
     }
     await saveSocialLinks(parsed.data);
+    invalidatePublicResponseCaches();
     res.setHeader('Cache-Control', 'no-store');
     res.json({ socialLinks: await getSocialLinks() });
   }));
@@ -2303,6 +2617,7 @@ async function startServer() {
     }
     try {
       const row = await insertAdminDbRow(table, parsed.data.values);
+      invalidatePublicResponseCaches();
       res.status(201).json({ row });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Не вдалося додати рядок' });
@@ -2326,6 +2641,7 @@ async function startServer() {
         res.status(404).json({ error: 'Рядок не знайдено' });
         return;
       }
+      invalidatePublicResponseCaches();
       res.json({ row });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Не вдалося оновити рядок' });
@@ -2345,6 +2661,7 @@ async function startServer() {
     }
     try {
       const result = await deleteAdminDbRows(table, parsed.data.pks);
+      invalidatePublicResponseCaches();
       res.json(result);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Не вдалося видалити рядки' });
@@ -2359,6 +2676,9 @@ async function startServer() {
     }
     try {
       const result = await executeAdminSqlQuery(parsed.data.sql, { allowWrite: parsed.data.allowWrite });
+      if (parsed.data.allowWrite) {
+        invalidatePublicResponseCaches();
+      }
       res.json(result);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Помилка виконання SQL-запиту' });
@@ -2548,6 +2868,7 @@ async function startServer() {
       specs: sanitizeProductSpecs(body.specs),
       description: body.description,
     });
+    invalidatePublicResponseCaches();
     res.status(201).json({ product: created });
   }));
 
@@ -2576,6 +2897,7 @@ async function startServer() {
       res.status(404).json({ error: 'Товар не знайдено' });
       return;
     }
+    invalidatePublicResponseCaches();
     res.json({ product: updated });
   }));
 
@@ -2585,6 +2907,7 @@ async function startServer() {
       res.status(404).json({ error: 'Товар не знайдено' });
       return;
     }
+    invalidatePublicResponseCaches();
     res.json({ ok: true });
   }));
 
@@ -2610,6 +2933,7 @@ async function startServer() {
       return;
     }
     const created = await createProjectCase(parsed.data);
+    invalidatePublicResponseCaches();
     res.status(201).json({ project: created });
   }));
 
@@ -2624,6 +2948,7 @@ async function startServer() {
       res.status(404).json({ error: 'Об’єкт не знайдено' });
       return;
     }
+    invalidatePublicResponseCaches();
     res.json({ project: updated });
   }));
 
@@ -2633,6 +2958,7 @@ async function startServer() {
       res.status(404).json({ error: 'Об’єкт не знайдено' });
       return;
     }
+    invalidatePublicResponseCaches();
     res.json({ ok: true });
   }));
 
@@ -2900,7 +3226,7 @@ async function startServer() {
     app.get('*', asyncHandler(async (req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
       if (distHtmlTemplate) {
-        res.type('text/html; charset=utf-8').send(await buildRouteSeoHtml(distHtmlTemplate, req));
+        res.type('text/html; charset=utf-8').send(await buildRouteSeoHtml(distHtmlTemplate, req, true));
         return;
       }
       res.sendFile(distHtmlPath);
