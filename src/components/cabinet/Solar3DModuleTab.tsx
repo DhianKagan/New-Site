@@ -234,13 +234,16 @@ export function Solar3DModuleTab({
     if (!container) return;
 
     const isSoftwareGl = detectSoftwareGl();
+    const isCoarseMobile =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768);
     const width = Math.max(container.clientWidth, 320);
     const height = Math.max(container.clientHeight, 360);
 
     let renderer: THREE.WebGLRenderer;
     try {
       renderer = new THREE.WebGLRenderer({
-        antialias: !isSoftwareGl,
+        antialias: !isSoftwareGl && !isCoarseMobile,
         powerPreference: isSoftwareGl ? 'low-power' : 'high-performance',
         alpha: false,
       });
@@ -250,10 +253,14 @@ export function Solar3DModuleTab({
     }
 
     renderer.setSize(width, height);
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(
+      isSoftwareGl
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, isCoarseMobile ? 1.25 : 2),
+    );
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.04;
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.enabled = !isSoftwareGl && !isCoarseMobile;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -299,7 +306,7 @@ export function Solar3DModuleTab({
 
     const sunLight = new THREE.DirectionalLight(0xfff1d6, 2.35);
     sunLight.position.set(6, 10, 7);
-    if (!isSoftwareGl) {
+    if (!isSoftwareGl && !isCoarseMobile) {
       sunLight.castShadow = true;
       sunLight.shadow.mapSize.set(1024, 1024);
       sunLight.shadow.camera.near = 1;
@@ -318,8 +325,10 @@ export function Solar3DModuleTab({
 
     const maxAnisotropy = isSoftwareGl
       ? 1
-      : Math.min(8, renderer.capabilities.getMaxAnisotropy());
-    const sceneController = buildSolar3DScene(scene, maxAnisotropy, !isSoftwareGl);
+      : isCoarseMobile
+        ? Math.min(2, renderer.capabilities.getMaxAnisotropy())
+        : Math.min(8, renderer.capabilities.getMaxAnisotropy());
+    const sceneController = buildSolar3DScene(scene, maxAnisotropy, !isSoftwareGl && !isCoarseMobile);
     sceneControllerRef.current = sceneController;
     sceneController.applyConfig(
       simRef.current.tierKw,
@@ -395,13 +404,17 @@ export function Solar3DModuleTab({
     renderer.domElement.addEventListener('webglcontextlost', onContextLost);
     renderer.domElement.addEventListener('webglcontextrestored', onContextRestored);
 
-    // Animation loop with software-GL fence sync throttle
+    // Animation loop with software-GL fence sync throttle + visibility pause
     let rafId = 0;
     let swTimerId: number | null = null;
     let disposed = false;
     let lastTime = performance.now();
+    let isViewportVisible = true;
+    let isTabVisible = typeof document === 'undefined' ? true : !document.hidden;
+    let loopPaused = !isTabVisible;
 
     const afterDraw = (frameCallback: FrameRequestCallback) => {
+      if (disposed || loopPaused) return;
       if (!isSoftwareGl) {
         rafId = requestAnimationFrame(frameCallback);
         return;
@@ -412,7 +425,7 @@ export function Solar3DModuleTab({
         const fence = gl2.fenceSync(gl2.SYNC_GPU_COMMANDS_COMPLETE, 0);
         gl2.flush();
         const check = () => {
-          if (disposed) {
+          if (disposed || loopPaused) {
             gl2.deleteSync(fence!);
             return;
           }
@@ -421,20 +434,24 @@ export function Solar3DModuleTab({
           } else {
             gl2.deleteSync(fence!);
             swTimerId = window.setTimeout(() => {
-              rafId = requestAnimationFrame(frameCallback);
+              if (!disposed && !loopPaused) {
+                rafId = requestAnimationFrame(frameCallback);
+              }
             }, 80);
           }
         };
         swTimerId = window.setTimeout(check, 50);
       } else {
         swTimerId = window.setTimeout(() => {
-          rafId = requestAnimationFrame(frameCallback);
+          if (!disposed && !loopPaused) {
+            rafId = requestAnimationFrame(frameCallback);
+          }
         }, 120);
       }
     };
 
     const tick = (now: number) => {
-      if (disposed) return;
+      if (disposed || loopPaused) return;
       const dt = Math.min((now - lastTime) / 1000, 0.1);
       lastTime = now;
 
@@ -511,12 +528,51 @@ export function Solar3DModuleTab({
       afterDraw(tick);
     };
 
-    rafId = requestAnimationFrame(tick);
+    const syncPlaybackState = () => {
+      const shouldPause = !isViewportVisible || !isTabVisible;
+      if (shouldPause === loopPaused) return;
+      loopPaused = shouldPause;
+      if (loopPaused) {
+        cancelAnimationFrame(rafId);
+        if (swTimerId !== null) {
+          window.clearTimeout(swTimerId);
+          swTimerId = null;
+        }
+      } else if (!disposed) {
+        lastTime = performance.now();
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+
+    const visibilityObserver =
+      typeof IntersectionObserver !== 'undefined'
+        ? new IntersectionObserver(
+            (entries) => {
+              const entry = entries[0];
+              isViewportVisible = !entry || entry.isIntersecting || entry.intersectionRatio > 0;
+              syncPlaybackState();
+            },
+            { threshold: 0.01 },
+          )
+        : null;
+    visibilityObserver?.observe(container);
+
+    const onVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      syncPlaybackState();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    if (!loopPaused) {
+      rafId = requestAnimationFrame(tick);
+    }
 
     return () => {
       disposed = true;
       cancelAnimationFrame(rafId);
       if (swTimerId !== null) window.clearTimeout(swTimerId);
+      visibilityObserver?.disconnect();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       resizeObserver.disconnect();
       controls.removeEventListener('start', onControlsStart);
       controls.dispose();
@@ -677,7 +733,7 @@ export function Solar3DModuleTab({
               {(tr('uk', 'ru') === 'uk' ? componentMeta.specsUk : componentMeta.specsRu).map((spec) => (
                 <li key={spec} className="flex items-center gap-1.5">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-                  <span className="truncate">{spec}</span>
+                  <span className="leading-snug break-words">{spec}</span>
                 </li>
               ))}
             </ul>
@@ -693,7 +749,7 @@ export function Solar3DModuleTab({
                     />
                   )}
                   <div className="min-w-0">
-                    <div className="text-[11px] font-bold text-white line-clamp-2 leading-tight">
+                    <div className="text-[11px] font-bold text-white leading-snug break-words">
                       {matchedProductForSelection.title}
                     </div>
                     <div className="text-xs font-extrabold font-mono text-[#f59e0b] tabular-nums mt-0.5">
@@ -883,7 +939,7 @@ export function Solar3DModuleTab({
                         key={key}
                         type="button"
                         onClick={() => handleSelectCameraPreset(key)}
-                        className={`px-2 py-1 rounded text-[10px] font-bold truncate cursor-pointer transition-colors ${
+                        className={`px-2 py-1 rounded text-[10px] font-bold leading-tight break-words cursor-pointer transition-colors ${
                           cameraPreset === key
                             ? 'bg-sky-400 text-[#0d1f33]'
                             : 'bg-white/10 text-slate-200 hover:bg-white/20'
@@ -978,7 +1034,7 @@ export function Solar3DModuleTab({
           {matchedProductForSelection && (
             <div className="pt-2 border-t border-slate-100 flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-xs font-bold text-[#0d1f33] truncate">
+                <div className="text-xs font-bold text-[#0d1f33] leading-snug break-words">
                   {matchedProductForSelection.title}
                 </div>
                 <div className="text-xs font-mono font-extrabold text-[#1769aa]">

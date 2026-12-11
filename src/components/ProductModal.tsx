@@ -231,7 +231,7 @@ export function ProductModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="ec-modal-header sticky top-0 z-20 flex items-center justify-between px-6 py-4 border-b">
-          <div className="text-xs text-slate-500 font-medium flex items-center gap-2 truncate">
+          <div className="text-xs text-slate-500 font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5 leading-snug">
             <span>{tr(CAT_LABELS[product.cat] || product.cat)}</span>
             <span aria-hidden="true">·</span>
             <span className="font-semibold text-[#0d1f33]">{product.brand}</span>

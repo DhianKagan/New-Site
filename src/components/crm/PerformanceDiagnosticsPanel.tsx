@@ -263,7 +263,7 @@ export function PerformanceDiagnosticsPanel() {
                 key={`${sample.id}-${sample.commitTime}-${idx}`}
                 className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg border border-amber-200 bg-amber-50/50 font-mono"
               >
-                <span className="truncate font-bold text-[#0d1f33]">
+                <span className="break-all font-bold text-[#0d1f33]">
                   {sample.id} ({sample.phase}
                   {sample.itemCount !== null ? `, ${sample.itemCount} items` : ''})
                 </span>

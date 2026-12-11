@@ -1676,14 +1676,14 @@ function CrmWorkspace({
                     title={tr('Перейти до користувачів і профілю', 'Перейти к пользователям и профилю')}
                     className="ml-0.5 inline-flex items-center gap-1.5 rounded-lg bg-slate-100 hover:bg-slate-200/80 border border-slate-200 px-2.5 py-1 text-xs sm:text-sm font-bold text-[#0d1f33] cursor-pointer transition-colors max-w-full"
                   >
-                    <span className="truncate">
+                    <span className="leading-snug break-words">
                       {currentUser.name} ({currentUser.email || `@${currentUser.login}`})
                     </span>
                     <span className="text-[#1769aa] shrink-0">· {tr('Адміністратор', 'Администратор')}</span>
                   </button>
                 ) : (
                   <span className="ml-0.5 inline-flex items-center gap-1.5 rounded-lg bg-slate-100 border border-slate-200 px-2.5 py-1 text-xs sm:text-sm font-bold text-[#0d1f33] max-w-full">
-                    <span className="truncate">
+                    <span className="leading-snug break-words">
                       {currentUser.name} ({currentUser.email || `@${currentUser.login}`})
                     </span>
                     <span className="text-[#1769aa] shrink-0">
@@ -2006,8 +2006,8 @@ function CrmWorkspace({
                                     {d.type === 'order' ? tr('Кошик') : tr('Лід')}
                                   </span>
                                 </div>
-                                <div className="text-sm font-bold text-[#0d1f33] line-clamp-2 leading-snug">{d.topic}</div>
-                                <div className="text-xs sm:text-sm text-slate-600 truncate">
+                                <div className="text-sm font-bold text-[#0d1f33] leading-snug break-words">{d.topic}</div>
+                                <div className="text-xs sm:text-sm text-slate-600 leading-snug break-words">
                                   {d.customerName} · <span className="font-mono">{d.phone}</span>
                                 </div>
                                 {(d.assignee || (d.items && d.items.length > 0)) && (
@@ -2015,7 +2015,7 @@ function CrmWorkspace({
                                     {d.assignee ? (
                                       <span className="inline-flex items-center gap-1 font-medium min-w-0">
                                         <UserCheck className="w-3.5 h-3.5 text-[#1769aa] shrink-0" />
-                                        <span className="truncate">{d.assignee}</span>
+                                        <span className="leading-snug break-words">{d.assignee}</span>
                                       </span>
                                     ) : (
                                       <span />
@@ -2028,7 +2028,7 @@ function CrmWorkspace({
                                   </div>
                                 )}
                                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-slate-200/70 text-xs sm:text-sm">
-                                  <span className="text-slate-500 truncate">{d.city || '—'}</span>
+                                  <span className="text-slate-500 leading-snug break-words">{d.city || '—'}</span>
                                   <span className="font-mono text-sm font-bold text-[#0d1f33] tabular-nums shrink-0">
                                     {d.totalUsd > 0 ? `$${d.totalUsd.toLocaleString('uk-UA')}` : '—'}
                                   </span>
@@ -2456,7 +2456,7 @@ function CrmWorkspace({
                           <div className="relative h-44 bg-[#0d1f33]">
                             <SmartImage src={proj.img} alt={proj.title} className="w-full h-full object-cover" />
                             <div className="absolute inset-x-0 bottom-0 p-3 bg-gradient-to-t from-black/85 to-transparent text-xs sm:text-sm font-bold text-white flex items-center justify-between gap-2">
-                              <span className="truncate">{proj.tag}</span>
+                              <span className="leading-snug break-words">{proj.tag}</span>
                               <span className="uppercase px-2 py-0.5 rounded bg-white/15 text-xs shrink-0">{proj.seg}</span>
                             </div>
                           </div>
@@ -2464,7 +2464,7 @@ function CrmWorkspace({
                             <div>
                               <h3 className="text-base sm:text-lg font-extrabold text-[#0d1f33] mb-1.5 leading-snug">{proj.title}</h3>
                               <div className="font-mono text-xs sm:text-sm font-semibold text-[#1769aa] mb-2">{proj.specs}</div>
-                              <p className="text-sm text-slate-600 line-clamp-2">{proj.task}</p>
+                              <p className="text-sm text-slate-600 leading-snug break-words">{proj.task}</p>
                             </div>
                             <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-slate-100">
                               <button
@@ -2656,7 +2656,7 @@ function CrmWorkspace({
                                 <div className="sm:hidden text-[11px] font-normal text-slate-500 mt-0.5">{ev.metaEvent} / {ev.ga4Event}</div>
                               </td>
                               <td className="py-2.5 px-3 font-mono text-xs sm:text-sm text-slate-600 hidden sm:table-cell">{ev.metaEvent} / {ev.ga4Event}</td>
-                              <td className="py-2.5 px-3 font-mono text-xs text-slate-500 max-w-xs truncate hidden lg:table-cell">
+                              <td className="py-2.5 px-3 font-mono text-xs text-slate-500 max-w-sm break-all hidden lg:table-cell">
                                 {JSON.stringify(ev.payload)}
                               </td>
                               <td className="py-2.5 px-3 font-mono text-xs sm:text-sm text-slate-500 whitespace-nowrap tabular-nums">
@@ -2929,7 +2929,7 @@ function CrmWorkspace({
                     ].map((item) => (
                       <div key={item.path} className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5 min-w-0">
                         <div className="font-bold text-[#0d1f33]">{item.title}</div>
-                        <div className="font-mono text-xs sm:text-sm text-[#1769aa] truncate">{item.path}</div>
+                        <div className="font-mono text-xs sm:text-sm text-[#1769aa] break-all">{item.path}</div>
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"

@@ -228,6 +228,9 @@ export function HowItWorks3DCanvas({
     const prefersReducedMotion =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const isCoarseMobile =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768);
 
     let frameId = 0;
     let disposed = false;
@@ -238,9 +241,13 @@ export function HowItWorks3DCanvas({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.03;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(
+      isSoftwareGl
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, isCoarseMobile ? 1.25 : 2),
+    );
     renderer.setSize(width, height);
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.enabled = !isSoftwareGl && !isCoarseMobile;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -1737,7 +1744,7 @@ export function HowItWorks3DCanvas({
               09:20
             </span>
             <span className="hidden sm:inline text-slate-400" aria-hidden="true">·</span>
-            <span className="hidden sm:inline text-sky-100 truncate max-w-[160px] md:max-w-none">
+            <span className="hidden sm:inline text-sky-100">
               {tr(activeModeObj.labelUk, activeModeObj.labelRu)}
             </span>
           </div>

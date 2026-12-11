@@ -44,7 +44,6 @@ import {
   calculateUnifiedSystemEstimate,
   DEFAULT_BUSINESS_TARIFF_UAH,
   DEFAULT_RESIDENTIAL_TARIFF_UAH,
-  ODESA_ANNUAL_YIELD_PER_KW,
 } from '../lib/calculators.ts';
 import { getActiveLocale, tr } from '../lib/i18n.ts';
 import { formatUaPhone, isValidUaPhone } from '../lib/leadForm.ts';
@@ -346,12 +345,6 @@ export function HomeView({
     recommendedPanelsKw,
     panelsCount,
     totalCostUah,
-    estimatedAnnualGenKwh,
-    annualSavingsUah,
-    monthlySavingsUah,
-    coveragePct,
-    directSelfPct,
-    paybackMonths,
     matchedProducts: matchedCalculatorProducts,
   } = unified;
 
@@ -627,7 +620,7 @@ export function HomeView({
                     onClick={preset.action}
                     className="rounded-xl border border-sky-200/85 bg-white/85 hover:bg-white hover:border-[#0b66b2] px-3 py-2 text-left transition-colors cursor-pointer shadow-2xs"
                   >
-                    <div className="text-[11px] font-bold text-[#133659] truncate">{preset.title}</div>
+                    <div className="text-[11px] font-bold text-[#133659] leading-snug">{preset.title}</div>
                     <div className="font-mono text-sm sm:text-[15px] font-extrabold text-[#0b66b2] tabular-nums mt-0.5">
                       {tr('Від', 'От')} {preset.monthly.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
                     </div>
@@ -729,10 +722,10 @@ export function HomeView({
 
                       <div className="flex items-end justify-between gap-3">
                         <div className="min-w-0">
-                          <div className="text-[11px] font-semibold text-sky-200 mb-0.5 line-clamp-1">
+                          <div className="text-[11px] font-semibold text-sky-200 mb-0.5 leading-snug">
                             {isRussian ? activeHeroCase.titleRu ?? activeHeroCase.title : activeHeroCase.title}
                           </div>
-                          <div className="text-[13.5px] sm:text-[15px] font-bold leading-snug line-clamp-2">
+                          <div className="text-[13.5px] sm:text-[15px] font-bold leading-snug">
                             {(isRussian ? activeHeroCase.specsRu ?? activeHeroCase.specs : activeHeroCase.specs) || activeHeroCase.solution}
                           </div>
                         </div>
@@ -1197,11 +1190,17 @@ export function HomeView({
             includeBattery ? `${tr('АКБ', 'АКБ')}: ${recommendedBatteryKwh} ${tr('кВт·год', 'кВт·ч')} (${unified.batteryCostUah.toLocaleString('uk-UA')} ₴)` : '',
             includePanels ? `${tr('Сонячні батареї', 'Солнечные батареи')}: ${recommendedPanelsKw} кВт / ${panelsCount} шт. (${unified.panelsCostUah.toLocaleString('uk-UA')} ₴)` : '',
           ].filter(Boolean);
+          const paymentNote =
+            calcTariffType === 'business' && businessPlan.eligible
+              ? `${tr('Кредит 5–7–9%', 'Кредит 5–7–9%')}: ~${formatPlainUah(businessPlan.monthlyPaymentUah)}/${tr('міс', 'мес')} (${businessPlan.termMonths} ${tr('міс', 'мес')})`
+              : creditPlan.eligible
+                ? `${tr('Розстрочка 0%', 'Рассрочка 0%')}: 1-й р. ${formatPlainUah(creditPlan.year1MonthlyUah)}/${tr('міс', 'мес')} (${creditTermMonths} ${tr('міс', 'мес')})`
+                : '';
           const summaryNote = [
             `${tr('Обрані блоки', 'Выбранные блоки')}: ${activeParts.join('; ')}`,
             `${tr('Орієнтовна сума', 'Ориентировочная сумма')}: ~${totalCostUah.toLocaleString('uk-UA')} ₴`,
             `${tr('Споживання', 'Потребление')}: ${safeMonthlyKwh} ${tr('кВт·год/міс', 'кВт·ч/мес')} · ${tr('Резерв', 'Резерв')}: ${safeOutageHours} ${tr('год', 'ч')} (${unified.safeCriticalSharePct}%)`,
-            includePanels ? `${tr('Економія', 'Экономия')}: ~${annualSavingsUah.toLocaleString('uk-UA')} ₴/${tr('рік', 'год')}` : '',
+            paymentNote,
           ]
             .filter(Boolean)
             .join('\n');
@@ -1216,22 +1215,13 @@ export function HomeView({
           );
         };
 
-        const handleTariffInputChange = (nextTariff: number) => {
-          setTariffUah(nextTariff);
-          const nextType = nextTariff >= 7 ? 'business' : 'home';
-          setCalcTariffType(nextType);
-          if (nextType === 'business' && creditTermMonths > 60) {
-            setCreditTermMonths(60);
-          }
-        };
-
         const renderComponentBlocks = (inModal: boolean) => (
           <>
             <div
               id={inModal ? 'calc-modal-component-toggles' : 'calc-component-toggles'}
               role="group"
               aria-label={tr('Компоненти системи для розрахунку', 'Компоненты системы для расчёта')}
-              className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+              className="grid grid-cols-1 md:grid-cols-3 gap-2.5"
             >
               {[
                 {
@@ -1241,17 +1231,12 @@ export function HomeView({
                   title: tr('1. Інвертор', '1. Инвертор'),
                   subtitle: includeInverter
                     ? `${recommendedInverterKw} кВт · ${unified.phases}Ф`
-                    : tr('Вимкнено з розрахунку', 'Отключён из расчёта'),
+                    : tr('Вимкнено', 'Выключен'),
                   costUah: unified.inverterCostUah,
                   imageSrc:
                     unified.matchedInverter?.img ||
                     '/assets/products/dyness-d5-0k-ls-5kw-48v-hybrid-inverter.png',
                   imageAlt: tr('Гібридний інвертор', 'Гибридный инвертор'),
-                  matchedTitle: unified.matchedInverter
-                    ? isRussian
-                      ? unified.matchedInverter.titleRu ?? unified.matchedInverter.title
-                      : unified.matchedInverter.title
-                    : '',
                   placeholderTone: 'inverters' as const,
                   Icon: Cpu,
                 },
@@ -1262,17 +1247,12 @@ export function HomeView({
                   title: tr('2. АКБ LiFePO4', '2. АКБ LiFePO4'),
                   subtitle: includeBattery
                     ? `${recommendedBatteryKwh} ${tr('кВт·год', 'кВт·ч')} · ${safeOutageHours} ${tr('год', 'ч')}`
-                    : tr('Вимкнено з розрахунку', 'Отключён из расчёта'),
+                    : tr('Вимкнено', 'Выключен'),
                   costUah: unified.batteryCostUah,
                   imageSrc:
                     unified.matchedBattery?.img ||
                     '/assets/products/felicity-fla48200-eu-10kwh-48v-lifepo4.png',
                   imageAlt: tr('Акумуляторна батарея LiFePO4', 'Аккумуляторная батарея LiFePO4'),
-                  matchedTitle: unified.matchedBattery
-                    ? isRussian
-                      ? unified.matchedBattery.titleRu ?? unified.matchedBattery.title
-                      : unified.matchedBattery.title
-                    : '',
                   placeholderTone: 'batteries' as const,
                   Icon: BatteryCharging,
                 },
@@ -1283,75 +1263,58 @@ export function HomeView({
                   title: tr('3. Сонячні батареї', '3. Солнечные батареи'),
                   subtitle: includePanels
                     ? `${recommendedPanelsKw} кВт · ~${panelsCount} ${tr('шт.', 'шт.')}`
-                    : tr('Вимкнено з розрахунку', 'Отключены из расчёта'),
+                    : tr('Вимкнено', 'Выключены'),
                   costUah: unified.panelsCostUah,
                   imageSrc:
                     unified.matchedPanel?.img ||
                     '/assets/products/hanersun-hitouch-6n-hn21rn-54ht-500w-bifacial-n-type.png',
                   imageAlt: tr('Сонячні фотомодулі', 'Солнечные фотомодули'),
-                  matchedTitle: unified.matchedPanel
-                    ? isRussian
-                      ? unified.matchedPanel.titleRu ?? unified.matchedPanel.title
-                      : unified.matchedPanel.title
-                    : '',
                   placeholderTone: 'panels' as const,
                   Icon: Sun,
                 },
-              ].map(({ key, id, active, title, subtitle, costUah, imageSrc, imageAlt, matchedTitle, placeholderTone, Icon }) => (
+              ].map(({ key, id, active, title, subtitle, costUah, imageSrc, imageAlt, placeholderTone, Icon }) => (
                 <button
                   key={id}
                   id={id}
                   type="button"
                   aria-pressed={active}
                   onClick={() => toggleComponentBlock(key)}
-                  className={`rounded-2xl border-2 p-3.5 sm:p-4 text-left transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+                  className={`rounded-xl border-2 px-3 py-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
                     active
-                      ? 'border-[#0b66b2] bg-white shadow-sm'
-                      : 'border-sky-200/70 bg-white/55 opacity-75 hover:opacity-100 hover:border-sky-300'
+                      ? 'border-[#0b66b2] bg-white shadow-xs'
+                      : 'border-sky-200/70 bg-white/60 opacity-75 hover:opacity-100 hover:border-sky-300'
                   }`}
                 >
-                  <div className="flex items-center justify-between gap-2 w-full">
-                    <div className="flex items-center gap-2 min-w-0">
+                  <div className="w-11 h-11 rounded-lg border border-sky-200/80 bg-white p-0.5 shrink-0 overflow-hidden">
+                    <SmartImage
+                      src={imageSrc}
+                      alt={imageAlt}
+                      loading="lazy"
+                      progressive
+                      placeholderTone={placeholderTone}
+                      wrapperClassName="w-full h-full"
+                      className="w-full h-full object-contain"
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <span className="inline-flex items-center gap-1.5 text-xs sm:text-[13px] font-extrabold text-[#07213e] leading-tight">
+                        <Icon className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[#0b66b2]' : 'text-slate-500'}`} />
+                        <span>{title}</span>
+                      </span>
                       <span
-                        className={`w-7 h-7 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                          active ? 'bg-[#0b66b2] text-white' : 'bg-slate-200 text-slate-600'
+                        className={`shrink-0 rounded-md px-2 py-0.5 text-[10.5px] font-extrabold ${
+                          active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
                         }`}
                       >
-                        <Icon className="w-3.5 h-3.5" />
+                        {active ? tr('Увімкн.', 'Вкл.') : tr('Вимкн.', 'Выкл.')}
                       </span>
-                      <span className="text-sm font-extrabold text-[#07213e] leading-tight truncate">{title}</span>
                     </div>
-                    <span
-                      className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-extrabold ${
-                        active ? 'bg-emerald-100 text-emerald-800' : 'bg-slate-200 text-slate-600'
-                      }`}
-                    >
-                      {active ? tr('Увімкн.', 'Вкл.') : tr('Вимкн.', 'Выкл.')}
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-3 min-w-0 w-full">
-                    <div className="w-16 h-16 sm:w-[72px] sm:h-[72px] rounded-xl border border-sky-200/80 bg-white p-1 shrink-0 overflow-hidden shadow-2xs">
-                      <SmartImage
-                        src={imageSrc}
-                        alt={imageAlt}
-                        loading="lazy"
-                        progressive
-                        placeholderTone={placeholderTone}
-                        wrapperClassName="w-full h-full"
-                        className="w-full h-full object-contain"
-                      />
-                    </div>
-                    <div className="min-w-0 flex-1 space-y-0.5">
-                      <div className="text-xs font-bold text-[#1c3d5e]">{subtitle}</div>
-                      <div className="font-mono text-sm font-extrabold text-[#0b66b2] tabular-nums">
+                    <div className="mt-1 flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs">
+                      <span className="font-semibold text-[#1c3d5e]">{subtitle}</span>
+                      <span className="font-mono font-extrabold text-[#0b66b2] tabular-nums">
                         {active ? `~${costUah.toLocaleString('uk-UA')} ₴` : '0 ₴'}
-                      </div>
-                      {matchedTitle && active && (
-                        <div className="text-[10.5px] font-medium text-[#1c3d5e]/80 truncate">
-                          {matchedTitle}
-                        </div>
-                      )}
+                      </span>
                     </div>
                   </div>
                 </button>
@@ -1366,16 +1329,76 @@ export function HomeView({
           </>
         );
 
+        const backupScopeOptions = [
+          {
+            pct: 25,
+            title: tr('Базове (25%)', 'Базовое (25%)'),
+            desc: tr('Світло, Wi-Fi, котел, холодильник', 'Свет, Wi-Fi, котёл, холодильник'),
+          },
+          {
+            pct: 65,
+            title: tr('Комфорт (65%)', 'Комфорт (65%)'),
+            desc: tr('+ ТВ, розетки, ПК, насос', '+ ТВ, розетки, ПК, насос'),
+          },
+          {
+            pct: 100,
+            title: tr('Весь дім (100%)', 'Весь дом (100%)'),
+            desc: tr('+ бойлер, плита, кондиціонер', '+ бойлер, плита, кондиционер'),
+          },
+        ] as const;
+
         const renderCalculatorPanels = (inModal: boolean) => {
           const prefix = inModal ? 'calc-modal' : 'calc';
+          const netAfterCompUah = Math.max(0, totalCostUah - creditPlan.stateCompensationAmountUah);
+
           return (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-              {/* Left Controls: Sliders + Value Input Fields */}
-              <div className="lg:col-span-5 ec-glass-card rounded-2xl p-6 sm:p-7 flex flex-col justify-between gap-5">
-                <div className="space-y-5">
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+              {/* Left Controls: 2 clear sliders + 1 object type toggle + plain-language backup presets */}
+              <div className="lg:col-span-5 ec-glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-4">
+                  {/* Object & financing mode switch */}
+                  <div>
+                    <div className="text-xs font-extrabold text-[#07213e] mb-1.5">
+                      {tr('Тип обʼєкта та умови оплати', 'Тип объекта и условия оплаты')}
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 rounded-xl bg-sky-100/80 p-1 border border-sky-200/70">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCalcTariffType('home');
+                          setTariffUah(DEFAULT_RESIDENTIAL_TARIFF_UAH);
+                        }}
+                        className={`rounded-lg px-2.5 py-2 text-xs font-extrabold transition-colors cursor-pointer ${
+                          calcTariffType === 'home'
+                            ? 'bg-[#0b66b2] text-white shadow-xs'
+                            : 'text-[#1c3d5e] hover:bg-white/70'
+                        }`}
+                      >
+                        {tr('Дім 220 В · 0%', 'Дом 220 В · 0%')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setCalcTariffType('business');
+                          setTariffUah(DEFAULT_BUSINESS_TARIFF_UAH);
+                          if (creditTermMonths > 60) {
+                            setCreditTermMonths(60);
+                          }
+                        }}
+                        className={`rounded-lg px-2.5 py-2 text-xs font-extrabold transition-colors cursor-pointer ${
+                          calcTariffType === 'business'
+                            ? 'bg-[#0b66b2] text-white shadow-xs'
+                            : 'text-[#1c3d5e] hover:bg-white/70'
+                        }`}
+                      >
+                        {tr('Бізнес 380 В · 5–7–9%', 'Бизнес 380 В · 5–7–9%')}
+                      </button>
+                    </div>
+                  </div>
+
                   <SliderNumberField
                     id={`${prefix}-monthly-kwh`}
-                    label={tr('Середньомісячне споживання', 'Среднемесячное потребление')}
+                    label={tr('Скільки світла витрачаєте на місяць', 'Сколько света тратите в месяц')}
                     unit={tr('кВт·год', 'кВт·ч')}
                     min={50}
                     max={50000}
@@ -1389,91 +1412,78 @@ export function HomeView({
                     maxLabel={calcTariffType === 'business' ? '20 000' : '6 000'}
                   />
 
-                  <div className="pt-3 border-t border-sky-200/70 space-y-2.5">
-                    <SliderNumberField
-                      id={`${prefix}-tariff`}
-                      label={tr('Тариф на електроенергію', 'Тариф на электроэнергию')}
-                      unit="₴"
-                      min={1}
-                      max={30}
-                      sliderMin={1.5}
-                      sliderMax={15}
-                      step={0.1}
-                      value={safeTariffUah}
-                      onChange={handleTariffInputChange}
-                      minLabel="1.5 ₴"
-                      midLabel={`4.32 ${tr('дім', 'дом')} · 9.60 ${tr('бізнес', 'бизнес')}`}
-                      maxLabel="15.0 ₴"
-                    />
-                    <label className="inline-flex items-center gap-2 text-xs font-bold text-[#1c3d5e] cursor-pointer select-none">
-                      <input
-                        type="checkbox"
-                        checked={calcTariffType === 'business'}
-                        onChange={(e) => {
-                          const isBiz = e.target.checked;
-                          setCalcTariffType(isBiz ? 'business' : 'home');
-                          setTariffUah(isBiz ? DEFAULT_BUSINESS_TARIFF_UAH : DEFAULT_RESIDENTIAL_TARIFF_UAH);
-                          if (isBiz && creditTermMonths > 60) {
-                            setCreditTermMonths(60);
-                          }
-                        }}
-                        className="w-4 h-4 rounded accent-[#0b66b2] cursor-pointer"
-                      />
-                      <span>{tr('Бізнес-обʼєкт 380 В (програма 5–7–9%)', 'Бизнес-объект 380 В (программа 5–7–9%)')}</span>
-                    </label>
-                  </div>
-
                   {(includeBattery || includeInverter) && (
-                    <div className="space-y-4 pt-3 border-t border-sky-200/70">
-                      <SliderNumberField
-                        id={`${prefix}-outage-hours`}
-                        label={tr('Тривалість автономної роботи', 'Время автономной работы')}
-                        unit={tr('год', 'ч')}
-                        min={1}
-                        max={48}
-                        sliderMin={1}
-                        sliderMax={36}
-                        step={1}
-                        value={safeOutageHours}
-                        onChange={(nextVal) => setOutageHours(nextVal)}
-                        minLabel={`1 ${tr('год', 'ч')}`}
-                        midLabel={`12 ${tr('год', 'ч')}`}
-                        maxLabel={`36 ${tr('год', 'ч')}`}
-                      />
+                    <>
+                      <div className="pt-3 border-t border-sky-200/70">
+                        <SliderNumberField
+                          id={`${prefix}-outage-hours`}
+                          label={tr('Скільки годин потрібно тримати без світла', 'Сколько часов нужно держать без света')}
+                          unit={tr('год', 'ч')}
+                          min={1}
+                          max={48}
+                          sliderMin={1}
+                          sliderMax={36}
+                          step={1}
+                          value={safeOutageHours}
+                          onChange={(nextVal) => setOutageHours(nextVal)}
+                          minLabel={`1 ${tr('год', 'ч')}`}
+                          midLabel={`12 ${tr('год', 'ч')}`}
+                          maxLabel={`36 ${tr('год', 'ч')}`}
+                        />
+                      </div>
 
-                      <SliderNumberField
-                        id={`${prefix}-critical-share`}
-                        label={tr('Частка резервування в щиті', 'Доля резервирования в щите')}
-                        unit="%"
-                        min={25}
-                        max={100}
-                        sliderMin={25}
-                        sliderMax={100}
-                        step={5}
-                        value={unified.safeCriticalSharePct}
-                        onChange={(nextVal) => setCriticalSharePct(nextVal)}
-                        minLabel={`25% (${tr('критичні', 'критичные')})`}
-                        midLabel="65%"
-                        maxLabel={`100% (${tr('весь обʼєкт', 'весь объект')})`}
-                      />
-                    </div>
+                      <div className="pt-3 border-t border-sky-200/70 space-y-2">
+                        <div>
+                          <div className="text-xs sm:text-[13px] font-extrabold text-[#07213e]">
+                            {tr('Що має працювати при відключенні?', 'Что должно работать при отключении?')}
+                          </div>
+                          <p className="text-[11px] text-[#1c3d5e] leading-snug mt-0.5">
+                            {tr(
+                              'Оберіть потрібні прилади — так система не буде занадто дорогою з зайвим запасом.',
+                              'Выберите нужные приборы — так система не будет лишне дорогой с избыточным запасом.',
+                            )}
+                          </p>
+                        </div>
+
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {backupScopeOptions.map((opt) => {
+                            const selected = Math.abs(unified.safeCriticalSharePct - opt.pct) <= 10;
+                            return (
+                              <button
+                                key={opt.pct}
+                                type="button"
+                                aria-pressed={selected}
+                                onClick={() => setCriticalSharePct(opt.pct)}
+                                className={`rounded-xl border p-2 text-left transition-all cursor-pointer ${
+                                  selected
+                                    ? 'border-[#0b66b2] bg-[#e6f2fc] text-[#07213e] shadow-2xs ring-1 ring-[#0b66b2]/30'
+                                    : 'border-sky-200/80 bg-white/80 text-[#1c3d5e] hover:border-sky-300'
+                                }`}
+                              >
+                                <div className="text-[11.5px] font-extrabold leading-tight text-[#07213e]">
+                                  {opt.title}
+                                </div>
+                                <div className="text-[10.5px] leading-snug mt-0.5 text-[#1c3d5e]">
+                                  {opt.desc}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    </>
                   )}
                 </div>
 
-                <div className="pt-3 border-t border-sky-200/75 text-[11px] text-[#1c3d5e] font-medium leading-relaxed">
-                  {includePanels
-                    ? tr(
-                        `Розрахунок за PVGIS для Одеси (~${ODESA_ANNUAL_YIELD_PER_KW.toLocaleString('uk-UA')} кВт·год/рік з 1 кВт панелей), пряме споживання ${directSelfPct}% та залік надлишків. Усі суми вказані у гривнях (₴).`,
-                        `Расчёт по PVGIS для Одессы (~${ODESA_ANNUAL_YIELD_PER_KW.toLocaleString('uk-UA')} кВт·ч/год с 1 кВт панелей), прямое потребление ${directSelfPct}% и зачёт излишков. Все суммы указаны в гривнах (₴).`,
-                      )
-                    : tr(
-                        'Інженерний розрахунок резервування LiFePO4 (90% DoD, ККД 94%) та потужності інвертора у гривнях (₴).',
-                        'Инженерный расчёт резервирования LiFePO4 (90% DoD, КПД 94%) и мощности инвертора в гривнах (₴).',
-                      )}
+                <div className="pt-2.5 border-t border-sky-200/75 text-[11px] text-[#1c3d5e] font-medium leading-snug">
+                  {tr(
+                    'Усі суми вказані у гривнях (₴). Потужність підбирається під реальне обладнання зі складу.',
+                    'Все суммы указаны в гривнах (₴). Мощность подбирается под реальное оборудование со склада.',
+                  )}
                 </div>
               </div>
 
-              {/* Right Results Card (strictly UAH, interactive click opens modal when inline) */}
+              {/* Right Payment & System Summary Card */}
               <div
                 onClick={
                   !inModal
@@ -1485,13 +1495,13 @@ export function HomeView({
                     : undefined
                 }
                 title={!inModal ? tr('Натисніть, щоб відкрити розрахунок у розгорнутому вікні', 'Нажмите, чтобы открыть расчёт в развёрнутом окне') : undefined}
-                className={`lg:col-span-7 ec-glass-sapphire text-white rounded-2xl p-6 sm:p-7 flex flex-col justify-between gap-5 ${
+                className={`lg:col-span-7 ec-glass-sapphire text-white rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 ${
                   !inModal ? 'cursor-pointer hover:ring-2 hover:ring-sky-300/60 transition-all' : ''
                 }`}
               >
-                <div>
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-                    <span className="text-xs font-bold text-[#fbbf24] uppercase tracking-wider">
+                <div className="space-y-3.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-xs font-extrabold text-[#fbbf24] uppercase tracking-wider">
                       {[
                         includeInverter && tr('Інвертор', 'Инвертор'),
                         includeBattery && tr('АКБ', 'АКБ'),
@@ -1500,9 +1510,9 @@ export function HomeView({
                         .filter(Boolean)
                         .join(' + ')}
                     </span>
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2.5">
                       <div className="text-right">
-                        <span className="text-[11px] text-sky-200 mr-2">{tr('Орієнтовна сума:', 'Ориентировочная сумма:')}</span>
+                        <span className="text-[11px] text-sky-200 mr-1.5">{tr('Загальна вартість:', 'Общая стоимость:')}</span>
                         <span
                           id={inModal ? 'calc-modal-total-uah' : 'calc-total-uah'}
                           className="font-mono text-lg sm:text-xl font-extrabold text-white tabular-nums"
@@ -1515,7 +1525,7 @@ export function HomeView({
                           type="button"
                           onClick={() => setCalcModalOpen(true)}
                           aria-label={tr('Відкрити калькулятор у розгорнутому вікні', 'Открыть калькулятор в развёрнутом окне')}
-                          className="inline-flex items-center gap-1 rounded-lg border border-sky-200/30 bg-white/10 hover:bg-white/20 px-2.5 py-1.5 text-[11px] font-bold text-sky-100 transition-colors cursor-pointer whitespace-nowrap"
+                          className="inline-flex items-center gap-1 rounded-lg border border-sky-200/35 bg-white/12 hover:bg-white/22 px-2.5 py-1 text-[11px] font-bold text-sky-100 transition-colors cursor-pointer whitespace-nowrap"
                         >
                           <Maximize2 className="w-3.5 h-3.5" />
                           <span className="hidden sm:inline">{tr('У вікні', 'В окне')}</span>
@@ -1524,224 +1534,191 @@ export function HomeView({
                     </div>
                   </div>
 
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3.5 mt-3">
-                    <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
-                      <div className="text-[11px] text-sky-100/85 mb-1">
-                        {calcTariffType === 'business'
-                          ? tr(`Кредит 5–7–9% (${businessPlan.termMonths} м.)`, `Кредит 5–7–9% (${businessPlan.termMonths} м.)`)
-                          : tr(`Платіж (${creditTermMonths} міс.)`, `Платёж (${creditTermMonths} мес.)`)}
-                      </div>
-                      <div className="font-mono text-xl font-extrabold text-[#fbbf24] tabular-nums">
-                        {calcTariffType === 'business'
-                          ? businessPlan.eligible
-                            ? `~${formatPlainUah(businessPlan.monthlyPaymentUah)}`
-                            : '—'
-                          : creditPlan.eligible
-                            ? `${formatPlainUah(creditPlan.year1MonthlyUah)}`
-                            : '—'}
-                      </div>
-                      <div className="text-[10px] text-sky-200/85 mt-0.5">
-                        {calcTariffType === 'business' ? tr('~7% річних', '~7% годовых') : tr('0% у 1-й рік', '0% в 1-й год')}
-                      </div>
-                    </div>
+                  {/* Crystal-Clear Monthly Payment Spotlight */}
+                  {calcTariffType === 'home' && creditPlan.eligible ? (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="rounded-xl bg-amber-400/18 border border-amber-300/45 p-3">
+                          <div className="text-[11px] font-bold text-amber-200">
+                            {tr(`1-й рік · 0% (${creditTermMonths} міс.)`, `1-й год · 0% (${creditTermMonths} мес.)`)}
+                          </div>
+                          <div className="font-mono text-xl sm:text-2xl font-extrabold text-[#fbbf24] tabular-nums mt-0.5">
+                            {formatPlainUah(creditPlan.year1MonthlyUah)}
+                            <span className="text-xs font-bold text-amber-100">/{tr('міс', 'мес')}</span>
+                          </div>
+                          <div className="text-[11px] text-sky-100/90 mt-0.5">
+                            {tr('Без переплати по відсотках', 'Без переплаты по процентам')}
+                          </div>
+                        </div>
 
-                    {includePanels ? (
-                      <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
-                        <div className="text-[11px] text-sky-100/85 mb-1">{tr('Економія / місяць', 'Экономия / месяц')}</div>
-                        <div className="font-mono text-xl font-extrabold text-emerald-300 tabular-nums">
-                          ~{monthlySavingsUah.toLocaleString('uk-UA')} ₴
+                        <div className="rounded-xl bg-white/10 border border-sky-200/25 p-3">
+                          <div className="text-[11px] font-semibold text-sky-200">
+                            {tr('2-й рік · ставка 5%', '2-й год · ставка 5%')}
+                          </div>
+                          <div className="font-mono text-lg sm:text-xl font-extrabold text-white tabular-nums mt-0.5">
+                            {creditPlan.year2MonthlyUah > 0 ? (
+                              <>
+                                {formatPlainUah(creditPlan.year2MonthlyUah)}
+                                <span className="text-xs font-semibold text-sky-200">/{tr('міс', 'мес')}</span>
+                              </>
+                            ) : (
+                              tr('Сплачено', 'Выплачено')
+                            )}
+                          </div>
+                          <div className="text-[11px] text-sky-200/85 mt-0.5">
+                            {tr('На залишок боргу', 'На остаток долга')}
+                          </div>
                         </div>
-                        <div className="text-[10px] text-sky-200/85 mt-0.5">
-                          ~{annualSavingsUah.toLocaleString('uk-UA')} ₴/{tr('рік', 'год')}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
-                        <div className="text-[11px] text-sky-100/85 mb-1">{tr('Загальна сума', 'Итоговая сумма')}</div>
-                        <div className="font-mono text-xl font-extrabold text-emerald-300 tabular-nums">
-                          ~{totalCostUah.toLocaleString('uk-UA')} ₴
-                        </div>
-                        <div className="text-[10px] text-sky-200/85 mt-0.5">
-                          {tr('обладнання у гривнях', 'оборудование в гривнах')}
-                        </div>
-                      </div>
-                    )}
 
-                    <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
-                      <div className="text-[11px] text-sky-100/85 mb-1">
-                        {includeInverter
-                          ? tr('Інвертор', 'Инвертор')
-                          : includeBattery
-                            ? tr('Ємність АКБ', 'Ёмкость АКБ')
-                            : tr('Сонячне поле', 'Солнечное поле')}
+                        <div className="rounded-xl bg-white/10 border border-sky-200/25 p-3">
+                          <div className="text-[11px] font-semibold text-sky-200">
+                            {tr('3-й рік · ставка 7%', '3-й год · ставка 7%')}
+                          </div>
+                          <div className="font-mono text-lg sm:text-xl font-extrabold text-white tabular-nums mt-0.5">
+                            {creditPlan.year3MonthlyUah > 0 ? (
+                              <>
+                                {formatPlainUah(creditPlan.year3MonthlyUah)}
+                                <span className="text-xs font-semibold text-sky-200">/{tr('міс', 'мес')}</span>
+                              </>
+                            ) : (
+                              tr('Сплачено', 'Выплачено')
+                            )}
+                          </div>
+                          <div className="text-[11px] text-sky-200/85 mt-0.5">
+                            {tr('Достроково без комісій', 'Досрочно без комиссий')}
+                          </div>
+                        </div>
                       </div>
-                      <div className="font-mono text-xl font-extrabold text-white tabular-nums">
-                        {includeInverter
-                          ? `${recommendedInverterKw} кВт`
-                          : includeBattery
-                            ? `${recommendedBatteryKwh} ${tr('кВт·год', 'кВт·ч')}`
-                            : `${recommendedPanelsKw} кВт`}
-                      </div>
-                      <div className="text-[10px] text-sky-200/85 mt-0.5 tabular-nums">
-                        {includeInverter
-                          ? `${unified.phases}Ф · ~${unified.inverterCostUah.toLocaleString('uk-UA')} ₴`
-                          : includeBattery
-                            ? `${usableBatteryKwh} ${tr('кВт·год корисно', 'кВт·ч полезно')}`
-                            : `${panelsCount} × ${unified.panelWatts} Вт (~${unified.roofAreaM2} м²)`}
-                      </div>
-                    </div>
 
-                    {includePanels ? (
-                      <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
-                        <div className="text-[11px] text-sky-100/85 mb-1">{tr('Окупність (орієнт.)', 'Окупаемость (ориент.)')}</div>
-                        <div className="font-mono text-xl font-extrabold text-sky-200 tabular-nums">
-                          {paybackMonths ? `~${paybackMonths} ${tr('міс.', 'мес.')}` : '—'}
+                      <div className="rounded-xl bg-white/10 border border-sky-200/25 p-3.5 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                          <SliderNumberField
+                            id={`${prefix}-credit-term`}
+                            label={tr('Строк розстрочки 0%', 'Срок рассрочки 0%')}
+                            unit={tr('міс', 'мес')}
+                            min={12}
+                            max={120}
+                            step={6}
+                            value={creditTermMonths}
+                            onChange={(nextVal) => setCreditTermMonths(nextVal)}
+                            variant="dark"
+                            minLabel={`12 ${tr('міс', 'мес')}`}
+                            maxLabel={`120 ${tr('міс', 'мес')}`}
+                          />
+                          <SliderNumberField
+                            id={`${prefix}-state-comp`}
+                            label={tr('Держпідтримка (знижка держави)', 'Господдержка (скидка государства)')}
+                            unit="%"
+                            min={0}
+                            max={50}
+                            step={5}
+                            value={stateCompensationPct}
+                            onChange={(nextVal) => setStateCompensationPct(nextVal)}
+                            variant="dark"
+                            minLabel="0%"
+                            maxLabel="50%"
+                          />
                         </div>
-                        <div className="text-[10px] text-sky-200/85 mt-0.5">
-                          {coveragePct}% {tr('покриття', 'покрытия')}
-                        </div>
-                      </div>
-                    ) : (
-                      <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3.5">
-                        <div className="text-[11px] text-sky-100/85 mb-1">{tr('Автономність', 'Автономность')}</div>
-                        <div className="font-mono text-xl font-extrabold text-sky-200 tabular-nums">
-                          {includeBattery ? `${recommendedBatteryKwh} ${tr('кВт·год', 'кВт·ч')}` : `${recommendedInverterKw} кВт`}
-                        </div>
-                        <div className="text-[10px] text-sky-200/85 mt-0.5">
-                          {includeBattery ? `${safeOutageHours} ${tr('год резерву', 'ч резерва')}` : `${unified.phases}Ф навантаження`}
-                        </div>
-                      </div>
-                    )}
-                  </div>
 
-                  {includePanels && (
-                    <div className="mt-3.5 grid grid-cols-3 gap-2.5">
-                      <div className="rounded-xl bg-amber-400/12 border border-amber-300/25 px-3 py-2">
-                        <div className="text-[10.5px] font-bold text-amber-200">{tr('Літо (черв–серп)', 'Лето (июн–авг)')}</div>
-                        <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
-                          ~{unified.seasonalBreakdown.summer.monthlySavingsUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
-                        </div>
-                        <div className="font-mono text-[10px] text-amber-100/80">
-                          {unified.seasonalBreakdown.summer.monthlyGenKwh} {tr('кВт·год', 'кВт·ч')} · {unified.seasonalBreakdown.summer.coveragePct}%
-                        </div>
-                      </div>
-                      <div className="rounded-xl bg-sky-400/12 border border-sky-300/25 px-3 py-2">
-                        <div className="text-[10.5px] font-bold text-sky-200">{tr('Весна / Осінь', 'Весна / Осень')}</div>
-                        <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
-                          ~{unified.seasonalBreakdown.springAutumn.monthlySavingsUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
-                        </div>
-                        <div className="font-mono text-[10px] text-sky-100/80">
-                          {unified.seasonalBreakdown.springAutumn.monthlyGenKwh} {tr('кВт·год', 'кВт·ч')} · {unified.seasonalBreakdown.springAutumn.coveragePct}%
-                        </div>
-                      </div>
-                      <div className="rounded-xl bg-white/8 border border-white/15 px-3 py-2">
-                        <div className="text-[10.5px] font-bold text-sky-100/85">{tr('Зима (груд–лют)', 'Зима (дек–фев)')}</div>
-                        <div className="font-mono text-sm font-extrabold text-white tabular-nums mt-0.5">
-                          ~{unified.seasonalBreakdown.winter.monthlySavingsUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
-                        </div>
-                        <div className="font-mono text-[10px] text-sky-100/75">
-                          {unified.seasonalBreakdown.winter.monthlyGenKwh} {tr('кВт·год', 'кВт·ч')} · {unified.seasonalBreakdown.winter.coveragePct}%
+                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] font-mono text-sky-100 pt-2 border-t border-white/15">
+                          <span>
+                            {tr('До сплати з урахуванням підтримки:', 'К оплате с учётом поддержки:')}{' '}
+                            <strong className="text-emerald-300">{formatPlainUah(netAfterCompUah)}</strong>
+                          </span>
+                          {creditPlan.stateCompensationAmountUah > 0 && (
+                            <span>
+                              {tr('Держава гасить:', 'Государство гасит:')}{' '}
+                              <strong className="text-[#fbbf24]">−{formatPlainUah(creditPlan.stateCompensationAmountUah)}</strong>
+                            </span>
+                          )}
+                          <span>
+                            {tr('Разова комісія 1.5%:', 'Разовая комиссия 1.5%:')}{' '}
+                            <strong className="text-white">{formatPlainUah(creditPlan.oneTimeCommissionUah)}</strong>
+                          </span>
+                          {creditPlan.overMaxLimit && (
+                            <span className="text-[#fbbf24]">
+                              {tr('Аванс понад ліміт 480 тис. ₴:', 'Аванс свыше лимита 480 тыс. ₴:')}{' '}
+                              <strong>{formatPlainUah(creditPlan.overLimitDownPaymentUah)}</strong>
+                            </span>
+                          )}
                         </div>
                       </div>
-                    </div>
-                  )}
+                    </>
+                  ) : calcTariffType === 'business' && businessPlan.eligible ? (
+                    <>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                        <div className="rounded-xl bg-amber-400/18 border border-amber-300/45 p-3">
+                          <div className="text-[11px] font-bold text-amber-200">
+                            {tr(`Платіж по 5–7–9% (${businessPlan.termMonths} міс.)`, `Платёж по 5–7–9% (${businessPlan.termMonths} мес.)`)}
+                          </div>
+                          <div className="font-mono text-xl sm:text-2xl font-extrabold text-[#fbbf24] tabular-nums mt-0.5">
+                            ~{formatPlainUah(businessPlan.monthlyPaymentUah)}
+                            <span className="text-xs font-bold text-amber-100">/{tr('міс', 'мес')}</span>
+                          </div>
+                          <div className="text-[11px] text-sky-100/90 mt-0.5">
+                            {tr('Перший внесок: 0 ₴', 'Первый взнос: 0 ₴')}
+                          </div>
+                        </div>
 
-                  {calcTariffType === 'home' && creditPlan.eligible && (
-                    <div className="mt-4 rounded-xl bg-white/10 border border-sky-200/20 p-4 space-y-3">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div className="rounded-xl bg-white/10 border border-sky-200/25 p-3">
+                          <div className="text-[11px] font-semibold text-sky-200">{tr('Тіло кредиту', 'Тело кредита')}</div>
+                          <div className="font-mono text-lg sm:text-xl font-extrabold text-white tabular-nums mt-0.5">
+                            {formatPlainUah(businessPlan.creditPrincipalUah)}
+                          </div>
+                          <div className="text-[11px] text-sky-200/85 mt-0.5">{tr('Без ліміту 480 тис.', 'Без лимита 480 тыс.')}</div>
+                        </div>
+
+                        <div className="rounded-xl bg-white/10 border border-sky-200/25 p-3">
+                          <div className="text-[11px] font-semibold text-sky-200">{tr('Ставка для бізнесу', 'Ставка для бизнеса')}</div>
+                          <div className="font-mono text-lg sm:text-xl font-extrabold text-emerald-300 tabular-nums mt-0.5">
+                            ~7% {tr('річних', 'годовых')}
+                          </div>
+                          <div className="text-[11px] text-sky-200/85 mt-0.5">{tr('До 60 місяців', 'До 60 месяцев')}</div>
+                        </div>
+                      </div>
+
+                      <div className="rounded-xl bg-white/10 border border-sky-200/25 p-3.5 space-y-2.5">
                         <SliderNumberField
-                          id={`${prefix}-credit-term`}
-                          label={tr('Строк розстрочки 0%', 'Срок рассрочки 0%')}
+                          id={`${prefix}-business-term`}
+                          label={tr('Строк фінансування бізнесу', 'Срок финансирования бизнеса')}
                           unit={tr('міс', 'мес')}
                           min={12}
-                          max={120}
+                          max={60}
                           step={6}
-                          value={creditTermMonths}
+                          value={Math.min(60, creditTermMonths)}
                           onChange={(nextVal) => setCreditTermMonths(nextVal)}
                           variant="dark"
                           minLabel={`12 ${tr('міс', 'мес')}`}
-                          maxLabel={`120 ${tr('міс', 'мес')}`}
-                        />
-                        <SliderNumberField
-                          id={`${prefix}-state-comp`}
-                          label={tr('Держкомпенсація тіла', 'Госкомпенсация тела')}
-                          unit="%"
-                          min={0}
-                          max={50}
-                          step={5}
-                          value={stateCompensationPct}
-                          onChange={(nextVal) => setStateCompensationPct(nextVal)}
-                          variant="dark"
-                          minLabel="0%"
-                          maxLabel="50%"
+                          maxLabel={`60 ${tr('міс', 'мес')}`}
                         />
                       </div>
-
-                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] font-mono text-sky-100 pt-1 border-t border-white/10">
-                        <span>1-й р. (0%): <strong className="text-emerald-300">{formatPlainUah(creditPlan.year1MonthlyUah)}</strong></span>
-                        {creditPlan.year2MonthlyUah > 0 && (
-                          <span>2-й р. (5%): <strong className="text-white">{formatPlainUah(creditPlan.year2MonthlyUah)}</strong></span>
-                        )}
-                        {creditPlan.year3MonthlyUah > 0 && (
-                          <span>3-й р. (7%): <strong className="text-white">{formatPlainUah(creditPlan.year3MonthlyUah)}</strong></span>
-                        )}
-                        <span>{tr('Комісія 1.5%:', 'Комиссия 1.5%:')} <strong className="text-white">{formatPlainUah(creditPlan.oneTimeCommissionUah)}</strong></span>
-                        {creditPlan.overMaxLimit && (
-                          <span className="text-[#fbbf24]">
-                            {tr('Власний внесок понад 480к:', 'Собственный взнос свыше 480к:')} <strong>{formatPlainUah(creditPlan.overLimitDownPaymentUah)}</strong>
-                          </span>
-                        )}
-                      </div>
+                    </>
+                  ) : (
+                    <div className="rounded-xl bg-white/10 border border-sky-200/25 p-3.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+                      <span>{tr('Для суми від 10 000 ₴ діє державна розстрочка 0% до 120 місяців.', 'Для суммы от 10 000 ₴ действует государственная рассрочка 0% до 120 месяцев.')}</span>
+                      <strong className="font-mono text-base text-[#fbbf24]">~{totalCostUah.toLocaleString('uk-UA')} ₴</strong>
                     </div>
                   )}
 
-                  {calcTariffType === 'business' && businessPlan.eligible && (
-                    <div className="mt-4 rounded-xl bg-white/10 border border-sky-200/20 p-4 space-y-3">
-                      <div className="text-[11px] font-bold text-[#fbbf24]">
-                        {tr('Держпрограма для бізнесу «5–7–9%»', 'Госпрограмма для бизнеса «5–7–9%»')}
-                      </div>
-                      <SliderNumberField
-                        id={`${prefix}-business-term`}
-                        label={tr('Строк фінансування бізнесу', 'Срок финансирования бизнеса')}
-                        unit={tr('міс', 'мес')}
-                        min={12}
-                        max={60}
-                        step={6}
-                        value={Math.min(60, creditTermMonths)}
-                        onChange={(nextVal) => setCreditTermMonths(nextVal)}
-                        variant="dark"
-                        minLabel={`12 ${tr('міс', 'мес')}`}
-                        maxLabel={`60 ${tr('міс', 'мес')}`}
-                      />
-                      <div className="flex flex-wrap items-center gap-x-5 gap-y-1 text-[11px] font-mono text-sky-100">
-                        <span>{tr('Тіло кредиту:', 'Тело кредита:')} <strong className="text-white">{formatPlainUah(businessPlan.creditPrincipalUah)}</strong></span>
-                        <span>{tr('Ставка:', 'Ставка:')} <strong className="text-emerald-300">~7% / рік</strong></span>
-                        <span>{tr('Аванс:', 'Аванс:')} <strong className="text-white">0 ₴</strong></span>
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-sky-100 font-mono tabular-nums">
+                  {/* Concise Equipment Breakdown Strip */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-sky-100 font-mono tabular-nums">
                     {includeInverter && (
-                      <span>{tr('Інвертор', 'Инвертор')}: <strong className="text-white">{recommendedInverterKw} кВт (~{unified.inverterCostUah.toLocaleString('uk-UA')} ₴)</strong></span>
+                      <span>{tr('Інвертор', 'Инвертор')}: <strong className="text-white">{recommendedInverterKw} кВт ({unified.phases}Ф) · ~{unified.inverterCostUah.toLocaleString('uk-UA')} ₴</strong></span>
                     )}
                     {includeBattery && (
-                      <span>{tr('АКБ', 'АКБ')}: <strong className="text-white">{recommendedBatteryKwh} {tr('кВт·год', 'кВт·ч')} (~{unified.batteryCostUah.toLocaleString('uk-UA')} ₴)</strong></span>
+                      <span>{tr('АКБ', 'АКБ')}: <strong className="text-white">{recommendedBatteryKwh} {tr('кВт·год', 'кВт·ч')} ({usableBatteryKwh} {tr('корисно', 'полезн.')}) · ~{unified.batteryCostUah.toLocaleString('uk-UA')} ₴</strong></span>
                     )}
                     {includePanels && (
-                      <span>{tr('Панелі', 'Панели')}: <strong className="text-white">{panelsCount} × {unified.panelWatts} Вт (~{unified.panelsCostUah.toLocaleString('uk-UA')} ₴)</strong></span>
-                    )}
-                    {includePanels && (
-                      <span>{tr('Генерація:', 'Генерация:')} <strong className="text-emerald-300">~{estimatedAnnualGenKwh.toLocaleString('uk-UA')} {tr('кВт·год/р.', 'кВт·ч/г.')}</strong></span>
+                      <span>{tr('Панелі', 'Панели')}: <strong className="text-white">{panelsCount} × {unified.panelWatts} Вт ({recommendedPanelsKw} кВт) · ~{unified.panelsCostUah.toLocaleString('uk-UA')} ₴</strong></span>
                     )}
                   </div>
                 </div>
 
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-sky-200/15">
-                  <span className="text-xs text-sky-100/85 max-w-md">
+                <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-sky-200/15">
+                  <span className="text-[11.5px] text-sky-100/90">
                     {tr(
-                      'Інженер перевірить ваш щит, сумісність компонентів та підготує детальний кошторис або рахунок-фактуру.',
-                      'Инженер проверит ваш щит, совместимость компонентов и подготовит детальную смету или счёт-фактуру.',
+                      'Рахунок-фактура для банку та перевірка сумісності — за 1 день.',
+                      'Счёт-фактура для банка и проверка совместимости — за 1 день.',
                     )}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1752,7 +1729,7 @@ export function HomeView({
                         setCalcModalOpen(false);
                         setShow3DModal(true);
                       }}
-                      className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl border border-sky-300/45 bg-sky-400/18 hover:bg-sky-400/30 text-[#eef8ff] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-sky-300/45 bg-sky-400/18 hover:bg-sky-400/30 text-[#eef8ff] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
                     >
                       <Box className="w-3.5 h-3.5" />
                       {tr('3D-модель та схема', '3D-модель и схема')}
@@ -1761,16 +1738,16 @@ export function HomeView({
                       <button
                         type="button"
                         onClick={() => setCalcModalOpen(true)}
-                        className="inline-flex items-center gap-1.5 px-4 py-3 rounded-xl border border-sky-200/35 bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-sky-200/35 bg-white/10 hover:bg-white/20 text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Maximize2 className="w-3.5 h-3.5" />
-                        {tr('Розгорнути у вікні', 'Развернуть в окне')}
+                        {tr('У вікні', 'В окне')}
                       </button>
                     )}
                     <button
                       type="button"
                       onClick={handleOpenLeadFromCalculator}
-                      className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#f59e0b] hover:bg-[#fbbf24] text-[#07213e] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#fbbf24] text-[#07213e] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
                     >
                       {tr('Оформити заявку / кошторис', 'Оформить заявку / смету')}
                       <ArrowRight className="w-4 h-4" />
@@ -1913,9 +1890,9 @@ export function HomeView({
                   >
                 <div
                   onClick={(e) => e.stopPropagation()}
-                  className="ec-modal-surface w-full max-w-6xl max-h-[calc(100dvh-1.5rem)] overflow-y-auto rounded-3xl border shadow-[0_28px_80px_rgba(4,18,36,0.55)] text-[#07213e] ec-modal-panel-in"
+                  className="ec-modal-surface w-full max-w-6xl max-h-[calc(100dvh-1.25rem)] overflow-y-auto rounded-3xl border shadow-[0_28px_80px_rgba(4,18,36,0.55)] text-[#07213e] ec-modal-panel-in"
                 >
-                  <div className="ec-modal-header sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-7 py-4 border-b">
+                  <div className="ec-modal-header sticky top-0 z-20 flex items-center justify-between gap-3 px-4 sm:px-6 py-3 border-b">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#0b66b2]">
@@ -1928,7 +1905,7 @@ export function HomeView({
                       </div>
                       <h2
                         id="unified-calculator-modal-title"
-                        className="text-base sm:text-xl font-extrabold text-[#07213e] leading-snug truncate"
+                        className="text-base sm:text-lg font-extrabold text-[#07213e] leading-snug break-words"
                       >
                         {tr('Конфігуратор системи, вартості та розстрочки 0%', 'Конфигуратор системы, стоимости и рассрочки 0%')}
                       </h2>
@@ -1937,14 +1914,14 @@ export function HomeView({
                       type="button"
                       onClick={() => setCalcModalOpen(false)}
                       aria-label={tr('Закрити вікно калькулятора', 'Закрыть окно калькулятора')}
-                      className="w-10 h-10 rounded-xl border border-sky-200/80 bg-white/85 flex items-center justify-center text-[#07213e] hover:bg-white cursor-pointer shrink-0 transition-colors"
+                      className="w-9 h-9 rounded-xl border border-sky-200/80 bg-white/85 flex items-center justify-center text-[#07213e] hover:bg-white cursor-pointer shrink-0 transition-colors"
                     >
-                      <X className="w-5 h-5" />
+                      <X className="w-4 h-4" />
                     </button>
                   </div>
 
-                  <div className="p-4 sm:p-6 lg:p-7 space-y-6">
-                    <div className="rounded-2xl bg-white/65 border border-sky-200/80 p-4 space-y-3">
+                  <div className="p-3.5 sm:p-5 space-y-3.5">
+                    <div className="rounded-2xl bg-white/65 border border-sky-200/80 p-3 space-y-2">
                       {renderComponentBlocks(true)}
                     </div>
 
@@ -1993,7 +1970,7 @@ export function HomeView({
                                 className={`w-full h-full ${prod.isKit ? 'object-cover' : 'object-contain p-1'}`}
                               />
                               <div className="min-w-0 flex-1">
-                                <div className="text-xs font-bold text-[#07213e] line-clamp-2 leading-snug">
+                                <div className="text-xs font-bold text-[#07213e] leading-snug break-words">
                                   {isRussian ? prod.titleRu ?? prod.title : prod.title}
                                 </div>
                                 <div className="mt-1 font-mono text-xs font-extrabold text-[#0b66b2] tabular-nums">
@@ -2328,15 +2305,15 @@ export function HomeView({
                   </div>
                   <div className="p-5 flex-1 flex flex-col justify-between gap-3 min-w-0">
                     <div className="min-w-0">
-                      <h3 className="text-[15px] font-bold text-[#061c36] mb-1.5 leading-snug line-clamp-2 overflow-hidden text-ellipsis">
+                      <h3 className="text-[15px] font-bold text-[#061c36] mb-1.5 leading-snug break-words">
                         {caseTitle}
                       </h3>
-                      <p className="text-xs sm:text-[13px] text-[#133659] font-medium line-clamp-2 leading-[1.55]">
+                      <p className="text-xs sm:text-[13px] text-[#133659] font-medium leading-[1.55] break-words">
                         {isRussian ? c.taskRu ?? c.task : c.task}
                       </p>
                     </div>
-                    <div className="pt-3 border-t border-sky-200/75 flex items-center justify-between gap-2 text-[11px] font-bold">
-                      <span className="font-mono text-[#061c36] truncate">{isRussian ? c.specsRu ?? c.specs : c.specs}</span>
+                    <div className="pt-3 border-t border-sky-200/75 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+                      <span className="font-mono text-[#061c36] leading-snug break-words">{isRussian ? c.specsRu ?? c.specs : c.specs}</span>
                       <button
                         type="button"
                         onClick={() => onSelectCase(c)}
@@ -2597,7 +2574,7 @@ export function HomeView({
                         onChange={() => toggleLoad(item)}
                         className="accent-[#f59e0b]"
                       />
-                      <span className="truncate">{tr(item)}</span>
+                      <span className="leading-snug break-words">{tr(item)}</span>
                     </label>
                   );
                 })}

@@ -652,7 +652,7 @@ export function SqlDatabaseClient({ authFetch, onDataMutated }: SqlDatabaseClien
                           selectTable(t.name);
                         }
                       }}
-                      className="flex-1 text-left font-mono font-bold truncate cursor-pointer"
+                      className="flex-1 text-left font-mono font-bold break-all leading-snug cursor-pointer"
                       title={t.name}
                     >
                       {t.name}
@@ -680,10 +680,10 @@ export function SqlDatabaseClient({ authFetch, onDataMutated }: SqlDatabaseClien
                           className="w-full flex items-center justify-between gap-2 px-2 py-1 rounded hover:bg-slate-50 text-xs text-left cursor-pointer"
                           title={`${c.name} (${c.dataType})${c.foreignKey ? ` → ${c.foreignKey.table}.${c.foreignKey.column}` : ''}`}
                         >
-                          <span className="inline-flex items-center gap-1 min-w-0 truncate font-mono text-slate-700">
+                          <span className="inline-flex items-center gap-1 min-w-0 font-mono text-slate-700">
                             {c.isPrimaryKey && <KeyRound className="w-3 h-3 text-amber-500 shrink-0" />}
                             {c.foreignKey && <Link2 className="w-3 h-3 text-[#1769aa] shrink-0" />}
-                            <span className="truncate">{c.name}</span>
+                            <span className="break-all leading-snug">{c.name}</span>
                           </span>
                           <span className="font-mono text-[11px] text-slate-400 shrink-0">{c.udtName}</span>
                         </button>
@@ -963,13 +963,13 @@ export function SqlDatabaseClient({ authFetch, onDataMutated }: SqlDatabaseClien
                                 return (
                                   <TableCell
                                     key={col.name}
-                                    className="max-w-[260px] truncate font-mono text-sm"
+                                    className="max-w-[260px] break-all whitespace-normal font-mono text-sm"
                                     title={text}
                                   >
                                     {isNull ? (
                                       <span className="italic text-slate-400">NULL</span>
                                     ) : isJsonLikeColumn(col) ? (
-                                      <span className="inline-block max-w-[240px] truncate rounded bg-slate-100 px-2.5 py-1 text-xs text-slate-700">
+                                      <span className="inline-block max-w-full break-all rounded bg-slate-100 px-2.5 py-1 text-xs text-slate-700">
                                         {text}
                                       </span>
                                     ) : (
@@ -1201,7 +1201,7 @@ export function SqlDatabaseClient({ authFetch, onDataMutated }: SqlDatabaseClien
                                   return (
                                     <TableCell
                                       key={c}
-                                      className="max-w-[260px] truncate font-mono text-sm"
+                                      className="max-w-[260px] break-all whitespace-normal font-mono text-sm"
                                       title={preview}
                                     >
                                       {r[c] === null ? (
@@ -1235,15 +1235,15 @@ export function SqlDatabaseClient({ authFetch, onDataMutated }: SqlDatabaseClien
                         key={h.id}
                         type="button"
                         onClick={() => setSqlText(h.sql)}
-                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono cursor-pointer max-w-[300px] ${
+                        className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border text-xs font-mono cursor-pointer max-w-full text-left ${
                           h.ok
                             ? 'border-slate-200 bg-slate-50 hover:bg-slate-100 text-[#0d1f33]'
                             : 'border-red-200 bg-red-50 text-red-700'
                         }`}
                         title={h.sql}
                       >
-                        <span className="font-bold">{h.command}</span>
-                        <span className="truncate">{h.sql.replace(/\s+/g, ' ')}</span>
+                        <span className="font-bold shrink-0">{h.command}</span>
+                        <span className="break-all leading-snug">{h.sql.replace(/\s+/g, ' ')}</span>
                         {h.ok && <span className="text-slate-400 shrink-0 tabular-nums">{h.durationMs}ms</span>}
                       </button>
                     ))}

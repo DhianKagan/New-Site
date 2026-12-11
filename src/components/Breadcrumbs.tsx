@@ -18,7 +18,7 @@ export function Breadcrumbs({ items, onNavigate }: BreadcrumbsProps) {
   }
 
   return (
-    <div className="relative z-10 bg-gradient-to-r from-[#062347]/88 via-[#0c3f7a]/82 to-[#062347]/88 backdrop-blur-xl border-b border-sky-300/20">
+    <div className="relative z-10 bg-gradient-to-r from-[#062347]/95 via-[#0c3f7a]/92 to-[#062347]/95 backdrop-blur-xl ec-mobile-no-blur border-b border-sky-300/20">
       <nav
         aria-label={tr('Хлібні крихти', 'Навигационная цепочка')}
         className="ec-container py-2.5"
@@ -52,10 +52,10 @@ export function Breadcrumbs({ items, onNavigate }: BreadcrumbsProps) {
                     aria-current="page"
                     itemProp="name"
                     title={item.label}
-                    className="inline-flex items-center gap-1.5 font-bold text-white truncate max-w-[260px] sm:max-w-[460px]"
+                    className="inline-flex items-center gap-1.5 font-bold text-white leading-snug break-words"
                   >
                     {isHome && <Home className="w-3.5 h-3.5 text-sky-300 shrink-0" aria-hidden="true" />}
-                    <span className="truncate">{item.label}</span>
+                    <span className="break-words">{item.label}</span>
                   </span>
                 ) : (
                   <a
@@ -65,7 +65,7 @@ export function Breadcrumbs({ items, onNavigate }: BreadcrumbsProps) {
                     className="inline-flex items-center gap-1.5 font-semibold text-sky-200 hover:text-white hover:underline rounded-sm py-0.5 transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#7dd3fc]"
                   >
                     {isHome && <Home className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />}
-                    <span itemProp="name" className="truncate max-w-[200px] sm:max-w-[300px]">
+                    <span itemProp="name" className="leading-snug break-words">
                       {item.label}
                     </span>
                   </a>

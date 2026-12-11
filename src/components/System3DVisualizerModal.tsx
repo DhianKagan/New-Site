@@ -233,7 +233,7 @@ export function System3DVisualizerModal({
           <div className="min-w-0">
             <h2
               id="system-3d-modal-title"
-              className="text-sm sm:text-base font-extrabold text-white truncate"
+              className="text-sm sm:text-base font-extrabold text-white leading-snug break-words"
             >
               {tr('3D-модель обраної системи, електричної схеми та споживачів', '3D-модель выбранной системы, электрической схемы и потребителей')}
             </h2>
@@ -480,11 +480,11 @@ export function System3DVisualizerModal({
                     ) : (
                       <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" />
                     )}
-                    <span className="truncate">
+                    <span className="leading-snug break-words">
                       {tr(recommendation.headlineUk, recommendation.headlineRu)}
                     </span>
                   </div>
-                  <div className="text-[10.5px] font-mono text-slate-700 truncate mt-0.5 tabular-nums">
+                  <div className="text-[10.5px] font-mono text-slate-700 leading-snug break-words mt-0.5 tabular-nums">
                     {tr('Підбір:', 'Подбор:')} {recommendation.recommendedInverterKw} кВт ({recommendation.recommendedPhases}Ф) · АКБ {recommendation.recommendedBatteryKwh} {tr('кВт·год', 'кВт·ч')} · PV {recommendation.recommendedPanelsKw} кВт (~{recommendation.estimatedTotalUah.toLocaleString('uk-UA')} ₴)
                   </div>
                 </div>
@@ -515,12 +515,12 @@ export function System3DVisualizerModal({
                       key={t.id}
                       type="button"
                       onClick={() => setActiveTab(t.id)}
-                      className={`inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md text-[11.5px] font-bold transition-colors cursor-pointer whitespace-nowrap ${
+                      className={`inline-flex items-center justify-center gap-1.5 px-2 py-1.5 rounded-md text-[11px] sm:text-[11.5px] font-bold leading-tight text-center transition-colors cursor-pointer ${
                         active ? 'bg-white text-[#07213e] shadow-xs' : 'text-slate-600 hover:text-[#07213e]'
                       }`}
                     >
                       <Icon className="w-3.5 h-3.5 shrink-0" />
-                      <span className="truncate">{tr(t.labelUk, t.labelRu)}</span>
+                      <span>{tr(t.labelUk, t.labelRu)}</span>
                     </button>
                   );
                 })}
@@ -853,7 +853,7 @@ export function System3DVisualizerModal({
                                     }`}
                                   >
                                     <div className="min-w-0">
-                                      <div className="text-[11.5px] font-bold text-[#07213e] truncate">
+                                      <div className="text-[11.5px] font-bold text-[#07213e] leading-snug break-words">
                                         {formatProductTitle(opt.product, opt.product.title)}
                                       </div>
                                       <div className="text-[10px] font-mono text-slate-500">
@@ -988,7 +988,7 @@ export function System3DVisualizerModal({
                                     }`}
                                   >
                                     <div className="min-w-0">
-                                      <div className="text-[11.5px] font-bold text-[#07213e] truncate">
+                                      <div className="text-[11.5px] font-bold text-[#07213e] leading-snug break-words">
                                         {formatProductTitle(opt.product, opt.product.title)}
                                       </div>
                                       <div className="text-[10px] font-mono text-slate-500">
@@ -1123,7 +1123,7 @@ export function System3DVisualizerModal({
                                     }`}
                                   >
                                     <div className="min-w-0">
-                                      <div className="text-[11.5px] font-bold text-[#07213e] truncate">
+                                      <div className="text-[11.5px] font-bold text-[#07213e] leading-snug break-words">
                                         {formatProductTitle(opt.product, opt.product.title)}
                                       </div>
                                       <div className="text-[10px] font-mono text-slate-500">

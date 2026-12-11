@@ -794,7 +794,7 @@ export function ProductReviews({
                       {initial}
                     </div>
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-[#0d1f33] truncate">
+                      <div className="text-xs font-bold text-[#0d1f33] break-words">
                         {review.authorName}
                       </div>
                       <div className="text-[11px] text-slate-400">

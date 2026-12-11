@@ -78,15 +78,15 @@ export function ProjectsView({ projects, onSelectCase }: ProjectsViewProps) {
                   </div>
                   <div className="p-5 flex-1 flex flex-col justify-between gap-3 min-w-0">
                     <div className="min-w-0">
-                      <h3 className="text-[15px] font-bold text-[#061c36] mb-1.5 leading-snug line-clamp-2 overflow-hidden text-ellipsis">
+                      <h3 className="text-[15px] font-bold text-[#061c36] mb-1.5 leading-snug break-words">
                         {caseTitle}
                       </h3>
-                      <p className="text-xs sm:text-[13px] text-[#133659] font-medium leading-[1.55] line-clamp-3 overflow-hidden text-ellipsis">
+                      <p className="text-xs sm:text-[13px] text-[#133659] font-medium leading-[1.55] break-words">
                         {isRussian ? c.taskRu ?? c.task : c.task}
                       </p>
                     </div>
-                    <div className="pt-3 border-t border-sky-200/75 flex items-center justify-between gap-2 text-[11px] font-bold">
-                      <span className="font-mono text-[#061c36] truncate">{isRussian ? c.specsRu ?? c.specs : c.specs}</span>
+                    <div className="pt-3 border-t border-sky-200/75 flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold">
+                      <span className="font-mono text-[#061c36] leading-snug break-words">{isRussian ? c.specsRu ?? c.specs : c.specs}</span>
                       <button
                         type="button"
                         onClick={() => onSelectCase(c)}

@@ -164,7 +164,7 @@ export function CatalogDataTable({
                 <button
                   type="button"
                   onClick={() => onOpenEditModal(p)}
-                  className="font-semibold text-sm text-[#0d1f33] hover:text-[#1769aa] text-left line-clamp-2 cursor-pointer leading-snug"
+                  className="font-semibold text-sm text-[#0d1f33] hover:text-[#1769aa] text-left break-words cursor-pointer leading-snug"
                 >
                   {p.title}
                 </button>

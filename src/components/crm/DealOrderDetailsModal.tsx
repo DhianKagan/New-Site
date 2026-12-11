@@ -708,7 +708,7 @@ export function DealOrderDetailsModal({
                           className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-sky-50/70 cursor-pointer"
                         >
                           <div className="min-w-0">
-                            <div className="font-semibold text-[#0d1f33] truncate">{localizeCatalogText(p.title)}</div>
+                            <div className="font-semibold text-[#0d1f33] leading-snug break-words">{localizeCatalogText(p.title)}</div>
                             <div className="text-sm text-slate-500">
                               SKU {p.sku} · {p.brand}
                             </div>

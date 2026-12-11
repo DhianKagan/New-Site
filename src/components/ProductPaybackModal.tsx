@@ -159,11 +159,11 @@ export function ProductPaybackModal({
             <div className="min-w-0">
               <h2
                 id="product-payback-modal-title"
-                className="text-sm sm:text-base font-extrabold text-[#0d1f33] truncate"
+                className="text-sm sm:text-base font-extrabold text-[#0d1f33] leading-snug break-words"
               >
                 {tr('Розрахунок окупності системи', 'Расчёт окупаемости системы')}
               </h2>
-              <div className="text-[11px] text-slate-500 truncate">
+              <div className="text-[11px] text-slate-500 break-words">
                 {product.brand} · SKU {product.sku}
               </div>
             </div>
@@ -190,7 +190,7 @@ export function ProductPaybackModal({
               }`}
             />
             <div className="min-w-0 flex-1">
-              <div className="text-xs sm:text-sm font-bold text-[#0d1f33] line-clamp-2">{title}</div>
+              <div className="text-xs sm:text-sm font-bold text-[#0d1f33] leading-snug break-words">{title}</div>
               <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
                 <span>
                   {tr('Потужність розрахунку:', 'Расчётная мощность:')}{' '}

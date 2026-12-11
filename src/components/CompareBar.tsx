@@ -65,7 +65,7 @@ export function CompareBar({
                 return (
                   <div
                     key={product.id}
-                    className="inline-flex items-center gap-2 pl-1.5 pr-1 py-1 rounded-xl bg-slate-50 border border-slate-200/90 max-w-[190px] sm:max-w-[220px] shrink-0"
+                    className="inline-flex items-center gap-2 pl-1.5 pr-1 py-1 rounded-xl bg-slate-50 border border-slate-200/90 max-w-[260px] sm:max-w-[300px] shrink-0"
                   >
                     <div className="w-7 h-7 rounded-lg bg-white border border-slate-200 overflow-hidden shrink-0">
                       <SmartImage
@@ -74,7 +74,7 @@ export function CompareBar({
                         className={`w-full h-full ${product.isKit ? 'object-cover' : 'object-contain p-0.5'}`}
                       />
                     </div>
-                    <span className="text-[11px] font-bold text-[#07213e] truncate">{title}</span>
+                    <span className="text-[11px] font-bold text-[#07213e] leading-tight break-words">{title}</span>
                     <button
                       type="button"
                       onClick={() => onRemove(product.id)}

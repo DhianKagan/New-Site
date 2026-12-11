@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type CSSProperties } from 'react';
 
 interface SliderNumberFieldProps {
   id: string;
@@ -44,21 +44,32 @@ export function SliderNumberField({
   const effectiveSliderMin = sliderMin ?? min;
   const effectiveSliderMax = sliderMax ?? max;
   const clampedForSlider = Math.min(effectiveSliderMax, Math.max(effectiveSliderMin, value));
+  const span = Math.max(0.0001, effectiveSliderMax - effectiveSliderMin);
+  const progressPct = Math.min(100, Math.max(0, ((clampedForSlider - effectiveSliderMin) / span) * 100));
 
   const isDark = variant === 'dark';
+  const sliderStyle = {
+    '--ec-range-pct': `${progressPct.toFixed(1)}%`,
+  } as CSSProperties;
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between gap-3">
+      <div className="flex items-center justify-between gap-2.5">
         <label
           htmlFor={id}
-          className={`text-xs font-extrabold leading-snug ${
+          className={`text-xs sm:text-[13px] font-extrabold leading-snug ${
             isDark ? 'text-sky-100' : 'text-[#07213e]'
           }`}
         >
           {label}
         </label>
-        <div className="relative shrink-0">
+        <div
+          className={`shrink-0 inline-flex items-center rounded-xl border transition-colors ${
+            isDark
+              ? 'border-sky-300/45 bg-[#041731] focus-within:border-[#fbbf24]'
+              : 'border-sky-200 bg-white focus-within:border-[#0b66b2]'
+          }`}
+        >
           <input
             id={id}
             type="number"
@@ -82,18 +93,14 @@ export function SliderNumberField({
               onChange(clamped);
               setDraft(String(clamped));
             }}
-            className={`w-28 rounded-xl border py-1.5 pl-2.5 text-right font-mono text-sm font-extrabold tabular-nums focus:outline-none ${
-              unit ? 'pr-9' : 'pr-2.5'
-            } ${
-              isDark
-                ? 'border-sky-300/35 bg-[#041731] text-white focus:border-[#fbbf24]'
-                : 'border-sky-200 bg-white/95 text-[#07213e] focus:border-[#0b66b2]'
-            }`}
+            className={`w-[4.5rem] sm:w-20 bg-transparent py-1 pl-2.5 text-right font-mono text-sm font-extrabold tabular-nums focus:outline-none ${
+              unit ? 'pr-1' : 'pr-2.5'
+            } ${isDark ? 'text-white' : 'text-[#07213e]'}`}
           />
           {unit && (
             <span
-              className={`pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[11px] font-bold ${
-                isDark ? 'text-sky-200/80' : 'text-[#1c3d5e]/70'
+              className={`pr-2.5 pl-0.5 text-[11px] font-bold whitespace-nowrap select-none ${
+                isDark ? 'text-sky-200/90' : 'text-[#1c3d5e]/80'
               }`}
             >
               {unit}
@@ -110,18 +117,19 @@ export function SliderNumberField({
         max={effectiveSliderMax}
         step={step}
         value={clampedForSlider}
+        style={sliderStyle}
         onChange={(e) => {
           const next = Number(e.target.value);
           setDraft(String(next));
           onChange(next);
         }}
-        className={`w-full cursor-pointer ${isDark ? 'accent-[#f59e0b]' : 'accent-[#0b66b2]'}`}
+        className={`w-full cursor-pointer ${isDark ? 'ec-range-dark' : 'ec-range-light'}`}
       />
 
       {(minLabel || midLabel || maxLabel) && (
         <div
-          className={`flex justify-between font-mono text-[10.5px] tabular-nums ${
-            isDark ? 'text-sky-200/75' : 'text-[#1c3d5e]/75'
+          className={`flex justify-between gap-2 font-mono text-[10.5px] tabular-nums ${
+            isDark ? 'text-sky-200/85' : 'text-[#1c3d5e]/80'
           }`}
         >
           <span>{minLabel ?? ''}</span>

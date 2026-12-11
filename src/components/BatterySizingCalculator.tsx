@@ -713,7 +713,7 @@ export function BatterySizingCalculator({
                     {sizing.recommendedCapacityKwh} {tr('кВт·год', 'кВт·ч')}
                   </div>
                   {sizing.primaryBattery && (
-                    <div className="text-[10px] text-sky-200/85 mt-0.5 truncate">{sizing.primaryBattery.brand}</div>
+                    <div className="text-[10px] text-sky-200/85 mt-0.5 break-words">{sizing.primaryBattery.brand}</div>
                   )}
                 </div>
 
@@ -969,7 +969,7 @@ export function BatterySizingCalculator({
             {matchedCards.map(({ label, product, badgeText }) => (
               <div key={`calc-card-${product.id}`} className="flex flex-col gap-2">
                 <div className="ec-glass-plate rounded-xl px-3.5 py-2 flex items-center justify-between gap-2 text-xs">
-                  <span className="font-bold text-[#07213e] truncate">{label}</span>
+                  <span className="font-bold text-[#07213e] leading-snug break-words">{label}</span>
                   <span className="text-[#0b66b2] font-mono font-extrabold shrink-0">{badgeText}</span>
                 </div>
                 <ProductCard

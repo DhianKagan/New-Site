@@ -173,7 +173,7 @@ export const ProductCard = memo(function ProductCard({
 
       <div className="p-4 sm:p-5 flex-1 flex flex-col justify-between gap-3.5 min-w-0">
         <div className="min-w-0">
-          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-[#133659] mb-1.5 overflow-hidden text-ellipsis whitespace-nowrap">
+          <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold text-[#133659] mb-1.5">
             <span>{tr(CAT_LABELS[product.cat] || product.cat)}</span>
             <span aria-hidden="true">·</span>
             <span className="text-[#061c36] font-bold">{product.brand}</span>
@@ -199,9 +199,9 @@ export const ProductCard = memo(function ProductCard({
           {specs.length > 0 && (
             <div className="mt-3 pt-2.5 border-t border-sky-200/75 space-y-1.5 min-h-[4.6rem]">
               {specs.slice(0, 3).map(([k, v]) => (
-                <div key={k} className="flex items-center justify-between gap-2 text-xs min-w-0">
+                <div key={k} className="flex items-start justify-between gap-2 text-xs min-w-0">
                   <span className="text-[#133659] font-medium shrink-0">{k}</span>
-                  <span className="font-semibold text-[#061c36] text-right overflow-hidden text-ellipsis whitespace-nowrap">{v}</span>
+                  <span className="font-semibold text-[#061c36] text-right break-words">{v}</span>
                 </div>
               ))}
             </div>
@@ -213,7 +213,7 @@ export const ProductCard = memo(function ProductCard({
             <div className="min-w-0 flex-1">
               <div className="h-4 flex items-center">
                 {product.price > 0 && product.oldPrice > product.price && (
-                  <span className="font-mono text-[11px] leading-none text-sky-900/45 line-through tabular-nums truncate">
+                  <span className="font-mono text-[11px] leading-none text-sky-900/45 line-through tabular-nums whitespace-nowrap">
                     {formatUahFromUsd(product.oldPrice, usdUahRate)}
                   </span>
                 )}
@@ -288,7 +288,7 @@ export const ProductCard = memo(function ProductCard({
                 </div>
               )}
               <div
-                className={`text-[11px] leading-snug font-semibold mt-0.5 truncate ${
+                className={`text-[11px] leading-snug font-semibold mt-0.5 break-words ${
                   product.inStock ? 'text-[#096951]' : 'text-amber-700'
                 }`}
               >

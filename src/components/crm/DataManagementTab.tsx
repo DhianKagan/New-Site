@@ -209,7 +209,7 @@ export function DataManagementTab({
                         key={`${ch.kind}-${ch.id}`}
                         className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg bg-slate-50 border border-slate-200"
                       >
-                        <span className="truncate font-semibold text-[#0d1f33]">
+                        <span className="leading-snug break-words font-semibold text-[#0d1f33]">
                           {ch.kind === 'product' ? 'Товар: ' : 'Проєкт: '}
                           {ch.title}
                         </span>
@@ -286,7 +286,7 @@ export function DataManagementTab({
                   <div className="max-h-44 overflow-y-auto space-y-1.5 font-mono text-sm">
                     {integrity.brokenLocalImages.map((b) => (
                       <div key={`${b.kind}-${b.id}`} className="flex items-center justify-between gap-2 text-slate-700">
-                        <span className="truncate">
+                        <span className="leading-snug break-words">
                           [{b.kind}] {b.title}
                         </span>
                         <span className="text-red-700 shrink-0">{b.img}</span>

@@ -225,7 +225,7 @@ export function ExchangeRateTab({
                   {[100, 1000, 5000].map((usd) => (
                     <div key={usd} className="bg-white rounded-lg border border-slate-200/80 p-2.5 sm:p-3 min-w-0">
                       <div className="text-xs text-slate-400">${usd.toLocaleString('uk-UA')}</div>
-                      <div className="font-bold text-sm sm:text-base text-[#0d1f33] tabular-nums mt-0.5 truncate">
+                      <div className="font-bold text-sm sm:text-base text-[#0d1f33] tabular-nums mt-0.5 break-words">
                         {Math.round(usd * numericPreview).toLocaleString('uk-UA')} ₴
                       </div>
                     </div>

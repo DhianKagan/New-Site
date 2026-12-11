@@ -27,6 +27,7 @@ test('vite.config.ts configures VitePWA manifest, critical precaching, and runti
   assert.ok(viteConfig.includes("VitePWA("));
   assert.ok(viteConfig.includes("registerType: 'autoUpdate'"));
   assert.ok(viteConfig.includes("short_name: 'EnergoShop'"));
+  assert.ok(viteConfig.includes("lang: 'uk'"));
   assert.ok(viteConfig.includes("display: 'standalone'"));
   assert.ok(viteConfig.includes("purpose: 'maskable'"));
   assert.ok(viteConfig.includes("type: 'image/svg+xml'"));

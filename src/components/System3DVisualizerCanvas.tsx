@@ -155,6 +155,9 @@ export function System3DVisualizerCanvas({
     }
 
     const isSoftwareGl = isRendererSoftwareWebGL(renderer.getContext());
+    const isCoarseMobile =
+      typeof window !== 'undefined' &&
+      (window.matchMedia?.('(pointer: coarse)').matches || window.innerWidth < 768);
     let frameId = 0;
     let disposed = false;
 
@@ -164,9 +167,13 @@ export function System3DVisualizerCanvas({
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.03;
-    renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setPixelRatio(
+      isSoftwareGl
+        ? 1
+        : Math.min(window.devicePixelRatio || 1, isCoarseMobile ? 1.25 : 2),
+    );
     renderer.setSize(width, height);
-    renderer.shadowMap.enabled = !isSoftwareGl;
+    renderer.shadowMap.enabled = !isSoftwareGl && !isCoarseMobile;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
@@ -216,7 +223,7 @@ export function System3DVisualizerCanvas({
 
     const keyLight = new THREE.DirectionalLight(0xfff4d6, 2.25);
     keyLight.position.set(7, 11, 7);
-    keyLight.castShadow = !isSoftwareGl;
+    keyLight.castShadow = !isSoftwareGl && !isCoarseMobile;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 1;
     keyLight.shadow.camera.far = 42;
@@ -1226,15 +1233,31 @@ export function System3DVisualizerCanvas({
       }
     }
 
+    let isTabVisible = typeof document === 'undefined' ? true : !document.hidden;
+    const onVisibilityChange = () => {
+      isTabVisible = !document.hidden;
+      if (!isTabVisible) {
+        cancelAnimationFrame(frameId);
+        clearTimeout(frameId);
+      } else if (!disposed) {
+        clock.getDelta();
+        tick();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
     if (!isSoftwareGl) {
       renderer.compile(scene, camera);
     }
-    tick();
+    if (isTabVisible) {
+      tick();
+    }
 
     return () => {
       disposed = true;
       cancelAnimationFrame(frameId);
       clearTimeout(frameId);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
       ro.disconnect();
       renderer.domElement.removeEventListener('pointerdown', onPointerDown);
       renderer.domElement.removeEventListener('pointerup', onPointerUp);

@@ -129,7 +129,7 @@ export function DealsDataTable({
         columnHelper.accessor('topic', {
           header: () => <span>{tr('Задача або позиції')}</span>,
           cell: (info) => (
-            <div className="text-slate-700 text-sm min-w-[140px] max-w-[300px] whitespace-normal line-clamp-2" title={info.getValue()}>
+            <div className="text-slate-700 text-sm min-w-[140px] max-w-[300px] whitespace-normal leading-snug break-words" title={info.getValue()}>
               {info.getValue()}
             </div>
           ),
@@ -146,7 +146,7 @@ export function DealsDataTable({
                 </Badge>
                 <div className="flex items-center gap-1 text-xs font-medium text-slate-500">
                   <UserCheck className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span className="truncate max-w-[140px]">{row.assignee || '—'}</span>
+                  <span className="leading-snug break-words">{row.assignee || '—'}</span>
                 </div>
               </div>
             );

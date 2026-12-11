@@ -381,6 +381,10 @@ test('HomeView uses single-tab unified 3-block calculator with expandable modal,
   assert.match(homeSource, /id="open-calculator-modal-btn"/);
   assert.match(homeSource, /SliderNumberField/);
   assert.match(homeSource, /calculateUnifiedSystemEstimate/);
+  assert.match(homeSource, /Що має працювати при відключенні\?/);
+  assert.doesNotMatch(homeSource, /Економія \/ місяць/);
+  assert.doesNotMatch(homeSource, /Окупність \(орієнт\.\)/);
+  assert.doesNotMatch(homeSource, /Тариф на електроенергію/);
   assert.match(creditTermsSource, /SliderNumberField/);
   assert.doesNotMatch(creditTermsSource, /AMOUNT_PRESETS_UAH/);
 

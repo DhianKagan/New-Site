@@ -535,7 +535,7 @@ export function SolarSavingsCalculator({
                           />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="text-xs font-bold text-white group-hover:text-[#fbbf24] line-clamp-2 leading-snug transition-colors">
+                          <div className="text-xs font-bold text-white group-hover:text-[#fbbf24] break-words leading-snug transition-colors">
                             {itemTitle}
                           </div>
                           <div className="mt-1 flex items-center gap-2 text-[11px] text-sky-100/90 font-mono tabular-nums">

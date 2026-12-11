@@ -1693,9 +1693,9 @@ function AppContent() {
 
       {/* Slim Utility Strip (Odessa Office + Store/CRM Workspace Switcher) */}
       {view !== 'crm' && (
-        <div className="bg-gradient-to-r from-[#07264d]/92 via-[#0a366c]/90 to-[#07264d]/92 backdrop-blur-md text-sky-100/90 text-xs py-1.5 border-b border-sky-200/20">
+        <div className="bg-gradient-to-r from-[#07264d]/92 via-[#0a366c]/90 to-[#07264d]/92 backdrop-blur-md ec-mobile-no-blur text-sky-100/90 text-xs py-1.5 border-b border-sky-200/20">
         <div className="ec-container flex items-center justify-between gap-2 sm:gap-4">
-          <div className="truncate min-w-0">
+          <div className="min-w-0 flex flex-wrap items-center gap-x-1.5">
             <span className="hidden md:inline">{COMPANY_INFO.address} · </span>
             <a
               href={COMPANY_INFO.phone1Href}
@@ -1747,7 +1747,7 @@ function AppContent() {
                   }`}
                 >
                   <User className="w-3.5 h-3.5 shrink-0 text-sky-200" />
-                  <span className="max-w-[110px] truncate">{clientCustomer?.name?.split(' ')[0] || tr('Кабінет', 'Кабинет')}</span>
+                  <span>{clientCustomer?.name?.split(' ')[0] || tr('Кабінет', 'Кабинет')}</span>
                 </button>
               ) : (
                 <button
@@ -1772,14 +1772,14 @@ function AppContent() {
 
       {/* Main Sticky Header: Responsive 3-Zone Top Bar */}
       {view !== 'crm' && (
-        <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip bg-gradient-to-r from-[#072750]/92 via-[#0d488a]/88 to-[#072750]/92 backdrop-blur-xl border-b border-sky-300/25 shadow-[0_8px_28px_rgba(4,18,40,0.28)]">
+        <header className="sticky top-0 z-40 w-full max-w-full overflow-x-clip bg-gradient-to-r from-[#072750]/92 via-[#0d488a]/88 to-[#072750]/92 backdrop-blur-xl ec-mobile-no-blur border-b border-sky-300/25 shadow-[0_8px_28px_rgba(4,18,40,0.28)]">
         <HeaderScrollProgress routeKey={`${view}|${shopInitialCat}|${selectedProduct?.id ?? ''}|${loadingCatalog}`} />
         <div className="ec-container h-14 sm:h-16 lg:h-[68px] grid grid-cols-[minmax(0,1fr)_auto] lg:flex items-center justify-between gap-1.5 sm:gap-4 min-w-0">
           {/* Zone 1: Crisp Solar Brand Emblem & Wordmark */}
           <a
             href="/"
             onClick={(e) => handleNavAnchor(e, 'home')}
-            className="flex items-center gap-2 sm:gap-3 min-w-0 max-w-full justify-self-start lg:shrink-0 text-left overflow-hidden group"
+            className="flex items-center gap-2 sm:gap-3 min-w-0 max-w-full justify-self-start lg:shrink-0 text-left group"
           >
             <SmartImage
               src="/assets/energocomfort/logo_mark.svg"
@@ -1788,24 +1788,24 @@ function AppContent() {
               className="h-9 w-9 sm:h-11 sm:w-11 lg:h-12 lg:w-12 rounded-xl shadow-[0_4px_14px_rgba(14,165,233,0.32)] shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
             />
             <span className="flex flex-col min-w-0 leading-none">
-              <span className="text-[13.5px] min-[390px]:text-[15px] sm:text-lg lg:text-[20px] font-extrabold tracking-tight text-white whitespace-nowrap truncate">
+              <span className="text-[13.5px] min-[390px]:text-[15px] sm:text-lg lg:text-[20px] font-extrabold tracking-tight text-white leading-tight">
                 Energo Comfort
               </span>
-              <span className="hidden min-[380px]:block sm:hidden mt-0.5 text-[9.5px] font-semibold tracking-wide text-sky-200/90 whitespace-nowrap truncate">
+              <span className="hidden min-[380px]:block sm:hidden mt-0.5 text-[9.5px] font-semibold tracking-wide text-sky-200/90 leading-tight">
                 {tr('СЕС · АКБ', 'СЭС · АКБ')}
               </span>
-              <span className="hidden sm:block mt-0.5 text-[10.5px] lg:text-[11px] font-semibold tracking-wide text-sky-200/90 whitespace-nowrap truncate">
+              <span className="hidden sm:block mt-0.5 text-[10.5px] lg:text-[11px] font-semibold tracking-wide text-sky-200/90 leading-tight">
                 {tr('СЕС та резервне живлення', 'СЭС и резервное питание')}
               </span>
             </span>
           </a>
 
-          {/* Zone 2: 5 concise single-line nav links (desktop lg+) */}
-          <nav aria-label={tr('Головна навігація')} className="hidden lg:flex items-center gap-3.5 xl:gap-5 text-[13px] xl:text-sm font-semibold text-sky-100/85 min-w-0 overflow-hidden">
+          {/* Zone 2: 6 concise single-line nav links (desktop lg+) */}
+          <nav aria-label={tr('Головна навігація')} className="hidden lg:flex items-center gap-3 xl:gap-5 text-[12.5px] xl:text-sm font-semibold text-sky-100/85">
             <a
               href="/"
               onClick={(e) => handleNavAnchor(e, 'home')}
-              className={`whitespace-nowrap overflow-hidden text-ellipsis max-w-full hover:text-white transition-colors ${
+              className={`whitespace-nowrap shrink-0 hover:text-white transition-colors ${
                 view === 'home' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
               }`}
             >
@@ -1814,7 +1814,7 @@ function AppContent() {
             <a
               href="/shop"
               onClick={(e) => handleNavAnchor(e, 'shop', 'all')}
-              className={`whitespace-nowrap overflow-hidden text-ellipsis max-w-full hover:text-white transition-colors ${
+              className={`whitespace-nowrap shrink-0 hover:text-white transition-colors ${
                 view === 'shop' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
               }`}
             >
@@ -1823,7 +1823,7 @@ function AppContent() {
             <a
               href="/services"
               onClick={(e) => handleNavAnchor(e, 'services')}
-              className={`whitespace-nowrap overflow-hidden text-ellipsis max-w-full hover:text-white transition-colors ${
+              className={`whitespace-nowrap shrink-0 hover:text-white transition-colors ${
                 view === 'services' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
               }`}
             >
@@ -1832,7 +1832,7 @@ function AppContent() {
             <a
               href="/projects"
               onClick={(e) => handleNavAnchor(e, 'projects')}
-              className={`whitespace-nowrap overflow-hidden text-ellipsis max-w-full hover:text-white transition-colors ${
+              className={`whitespace-nowrap shrink-0 hover:text-white transition-colors ${
                 view === 'projects' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
               }`}
             >
@@ -1841,7 +1841,7 @@ function AppContent() {
             <a
               href="/credit-terms"
               onClick={(e) => handleNavAnchor(e, 'credit-terms')}
-              className={`whitespace-nowrap overflow-hidden text-ellipsis max-w-full hover:text-white transition-colors ${
+              className={`whitespace-nowrap shrink-0 hover:text-white transition-colors ${
                 view === 'credit-terms' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
               }`}
             >
@@ -1850,7 +1850,7 @@ function AppContent() {
             <a
               href="/contacts"
               onClick={(e) => handleNavAnchor(e, 'contacts')}
-              className={`whitespace-nowrap overflow-hidden text-ellipsis max-w-full hover:text-white transition-colors ${
+              className={`whitespace-nowrap shrink-0 hover:text-white transition-colors ${
                 view === 'contacts' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
               }`}
             >
@@ -1912,7 +1912,7 @@ function AppContent() {
         {mobileMenuOpen && (
           <nav
             aria-label={tr('Мобільна навігація', 'Мобильная навигация')}
-            className="lg:hidden w-full max-w-full max-h-[calc(100dvh-3.75rem)] overflow-y-auto ec-dark-scroll overscroll-contain border-t border-sky-200/20 bg-gradient-to-b from-[#072750]/97 via-[#062145]/97 to-[#041731]/98 backdrop-blur-xl px-4 pt-3.5 pb-5 space-y-4"
+            className="lg:hidden w-full max-w-full max-h-[calc(100dvh-3.75rem)] overflow-y-auto ec-dark-scroll overscroll-contain border-t border-sky-200/20 bg-gradient-to-b from-[#072750]/97 via-[#062145]/97 to-[#041731]/98 backdrop-blur-xl ec-mobile-no-blur px-4 pt-3.5 pb-5 space-y-4"
           >
             {/* Quick Commerce Bar (mobile < sm) */}
             <div className="sm:hidden grid grid-cols-2 gap-2.5">
@@ -1926,7 +1926,7 @@ function AppContent() {
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <Heart className={`w-4 h-4 shrink-0 ${wishlistIds.length > 0 ? 'fill-rose-400 text-rose-400' : 'text-sky-200'}`} />
-                  <span className="truncate">{tr('Обране', 'Избранное')}</span>
+                  <span className="leading-snug">{tr('Обране', 'Избранное')}</span>
                 </span>
                 <span className="font-mono text-[11px] bg-white/15 px-1.5 py-0.5 rounded tabular-nums leading-none shrink-0">
                   {wishlistIds.length}
@@ -1942,7 +1942,7 @@ function AppContent() {
               >
                 <span className="flex items-center gap-2 min-w-0">
                   <ShoppingBag className="w-4 h-4 text-[#fbbf24] shrink-0" />
-                  <span className="truncate">{tr('Кошик', 'Корзина')}</span>
+                  <span className="leading-snug">{tr('Кошик', 'Корзина')}</span>
                 </span>
                 <span className="font-mono text-[11px] bg-white/15 px-1.5 py-0.5 rounded tabular-nums leading-none shrink-0">
                   {cartTotalCount}
@@ -2011,7 +2011,7 @@ function AppContent() {
                         >
                           <Icon className="w-4 h-4" aria-hidden="true" />
                         </span>
-                        <span className="truncate">{label}</span>
+                        <span className="leading-snug break-words">{label}</span>
                       </span>
                       <span className="flex items-center gap-2 shrink-0">
                         {count !== null && (
@@ -2122,7 +2122,7 @@ function AppContent() {
                         >
                           <Icon className="w-3.5 h-3.5" aria-hidden="true" />
                         </span>
-                        <span className="truncate">{label}</span>
+                        <span className="leading-snug break-words">{label}</span>
                       </span>
                       <ChevronRight
                         className={`w-4 h-4 shrink-0 ${isActive ? 'text-sky-200' : 'text-sky-200/40'}`}
@@ -2429,7 +2429,7 @@ function AppContent() {
                       key={c}
                       href={`/shop?cat=${c}`}
                       onClick={(e) => handleNavAnchor(e, 'shop', c)}
-                      className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors"
+                      className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors"
                     >
                       {tr(label)}
                     </a>
@@ -2443,44 +2443,44 @@ function AppContent() {
                   <a
                     href="/services"
                     onClick={(e) => handleNavAnchor(e, 'services')}
-                    className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors"
+                    className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors"
                   >
                     {tr('Послуги монтажу та інжинірингу')}
                   </a>
                   <a
                     href="/projects"
                     onClick={(e) => handleNavAnchor(e, 'projects')}
-                    className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors"
+                    className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors"
                   >
                     {tr('Реалізовані проєкти', 'Реализованные проекты')}
                   </a>
                   <a
                     href="/contacts"
                     onClick={(e) => handleNavAnchor(e, 'contacts')}
-                    className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors"
+                    className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors"
                   >
                     {tr('Контакти')}
                   </a>
-                  <a href="/credit-terms" onClick={(e) => handleNavAnchor(e, 'credit-terms')} className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors">
+                  <a href="/credit-terms" onClick={(e) => handleNavAnchor(e, 'credit-terms')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
                     {tr('Умови розстрочки та кредиту', 'Условия рассрочки и кредита')}
                   </a>
-                  <a href="/payment-delivery" onClick={(e) => handleNavAnchor(e, 'payment-delivery')} className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors">
+                  <a href="/payment-delivery" onClick={(e) => handleNavAnchor(e, 'payment-delivery')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
                     {tr('Оплата і доставка')}
                   </a>
-                  <a href="/public-offer" onClick={(e) => handleNavAnchor(e, 'offer')} className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors">
+                  <a href="/public-offer" onClick={(e) => handleNavAnchor(e, 'offer')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
                     {tr('Публічна оферта')}
                   </a>
-                  <a href="/privacy-policy" onClick={(e) => handleNavAnchor(e, 'privacy')} className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors">
+                  <a href="/privacy-policy" onClick={(e) => handleNavAnchor(e, 'privacy')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
                     {tr('Політика конфіденційності', 'Политика конфиденциальности')}
                   </a>
-                  <a href="/terms-of-service" onClick={(e) => handleNavAnchor(e, 'terms')} className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors">
+                  <a href="/terms-of-service" onClick={(e) => handleNavAnchor(e, 'terms')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
                     {tr('Умови використання', 'Условия использования')}
                   </a>
                   {adminToken ? (
                     <a
                       href="/crm"
                       onClick={(e) => handleNavAnchor(e, 'crm')}
-                      className="flex min-h-[26px] items-center py-0.5 truncate text-amber-300 hover:text-amber-200"
+                      className="flex min-h-[26px] items-center py-0.5 leading-snug break-words text-amber-300 hover:text-amber-200"
                     >
                       {crmButtonLabel}
                     </a>
@@ -2488,7 +2488,7 @@ function AppContent() {
                     <a
                       href="/account"
                       onClick={(e) => handleNavAnchor(e, 'account')}
-                      className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors"
+                      className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors"
                     >
                       {tr('Особистий кабінет', 'Личный кабинет')}
                     </a>
@@ -2496,7 +2496,7 @@ function AppContent() {
                     <a
                       href="/login"
                       onClick={(e) => handleNavAnchor(e, 'login')}
-                      className="flex min-h-[26px] items-center py-0.5 truncate text-amber-300 hover:text-amber-200"
+                      className="flex min-h-[26px] items-center py-0.5 leading-snug break-words text-amber-300 hover:text-amber-200"
                     >
                       {tr('Увійти / Реєстрація', 'Войти / Регистрация')}
                     </a>

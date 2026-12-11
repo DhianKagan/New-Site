@@ -1068,7 +1068,7 @@ export function ManagerCalculatorTab({
                             />
                           </div>
                           <div className="min-w-0">
-                            <div className="text-xs font-bold text-[#0d1f33] line-clamp-2 leading-snug" title={displayTitle}>
+                            <div className="text-xs font-bold text-[#0d1f33] break-words leading-snug" title={displayTitle}>
                               {displayTitle}
                             </div>
                             <div className="text-[11px] text-slate-500 mt-1 flex flex-wrap items-center gap-x-1.5">
@@ -1123,11 +1123,11 @@ export function ManagerCalculatorTab({
                         className="px-3 py-1.5 flex items-center justify-between gap-2.5 hover:bg-sky-50/55 transition-colors"
                       >
                         <div className="flex items-center gap-2 min-w-0 flex-1">
-                          <span className="font-mono text-[11px] font-bold text-[#1769aa] shrink-0 w-16 truncate">
+                          <span className="font-mono text-[11px] font-bold text-[#1769aa] shrink-0 min-w-[4rem] break-all">
                             {product.sku}
                           </span>
                           <span
-                            className="text-xs sm:text-sm font-semibold text-[#0d1f33] truncate flex-1"
+                            className="text-xs sm:text-sm font-semibold text-[#0d1f33] leading-snug break-words flex-1"
                             title={displayTitle}
                           >
                             {displayTitle}
@@ -1189,7 +1189,7 @@ export function ManagerCalculatorTab({
                             />
                           </div>
                           <div className="min-w-0 flex-1">
-                            <div className="text-xs sm:text-sm font-bold text-[#0d1f33] truncate" title={displayTitle}>
+                            <div className="text-xs sm:text-sm font-bold text-[#0d1f33] leading-snug break-words" title={displayTitle}>
                               {displayTitle}
                             </div>
                             <div className="text-[11px] sm:text-xs text-slate-500 flex flex-wrap items-center gap-x-1.5">

@@ -158,7 +158,7 @@ export function CompareDetailsModal({
             <div className="min-w-0">
               <h2
                 id="compare-details-modal-title"
-                className="text-base sm:text-lg font-extrabold text-[#07213e] leading-tight truncate"
+                className="text-base sm:text-lg font-extrabold text-[#07213e] leading-tight break-words"
               >
                 {tr('Детальна технічна таблиця порівняння', 'Детальная техническая таблица сравнения')}
               </h2>
@@ -492,14 +492,14 @@ export function CompareDetailsModal({
                                     onClose();
                                     onSelectProduct(product);
                                   }}
-                                  className="text-left block w-full min-w-0 overflow-hidden group cursor-pointer"
+                                  className="text-left block w-full min-w-0 group cursor-pointer"
                                 >
-                                  <div className="text-[13px] font-bold text-[#07213e] group-hover:text-[#0b66b2] leading-snug line-clamp-2 overflow-hidden text-ellipsis min-h-[2.3rem] transition-colors">
+                                  <div className="text-[13px] font-bold text-[#07213e] group-hover:text-[#0b66b2] leading-snug break-words min-h-[2.3rem] transition-colors">
                                     {title}
                                   </div>
                                 </button>
                               ) : (
-                                <div className="text-[13px] font-bold text-[#07213e] leading-snug line-clamp-2 overflow-hidden text-ellipsis min-h-[2.3rem]">
+                                <div className="text-[13px] font-bold text-[#07213e] leading-snug break-words min-h-[2.3rem]">
                                   {title}
                                 </div>
                               )}

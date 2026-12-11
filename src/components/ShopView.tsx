@@ -562,7 +562,7 @@ export function ShopView({
                 key={key}
                 type="button"
                 onClick={() => handleCategoryChange(key)}
-                className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-colors whitespace-nowrap max-w-full overflow-hidden text-ellipsis cursor-pointer ${
+                className={`px-3.5 py-2 text-xs font-bold rounded-xl transition-colors text-center leading-snug cursor-pointer ${
                   cat === key
                     ? 'bg-[#0b66b2] text-white shadow-sm'
                     : 'text-[#1c3d5e] hover:bg-white/65 hover:text-[#07213e]'
@@ -653,7 +653,7 @@ export function ShopView({
                   }
                 }}
                 placeholder={tr('Пошук за назвою або SKU (напр. Deye 8kW, 10018)...', 'Поиск по названию или SKU (напр. Deye 8kW, 10018)…')}
-                className="w-full pl-9 pr-9 py-2.5 rounded-xl border border-white/75 bg-white/85 backdrop-blur-md text-[#07213e] placeholder:text-[#1c3d5e]/60 text-xs sm:text-sm font-medium shadow-sm focus:outline-none focus:border-[#0b66b2]"
+                className="w-full pl-9 pr-9 py-2.5 rounded-xl border border-white/75 bg-white/92 backdrop-blur-md ec-mobile-no-blur text-[#07213e] placeholder:text-[#1c3d5e]/60 text-xs sm:text-sm font-medium shadow-sm focus:outline-none focus:border-[#0b66b2]"
               />
               {query && (
                 <button
@@ -677,7 +677,7 @@ export function ShopView({
                   id="shop-search-suggestions"
                   role="listbox"
                   aria-label={tr('Підказки пошуку товарів', 'Подсказки поиска товаров')}
-                  className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border border-sky-200/90 bg-white/95 backdrop-blur-xl shadow-[0_18px_42px_rgba(7,33,62,0.22)] overflow-hidden"
+                  className="absolute left-0 right-0 top-full mt-1.5 z-50 rounded-2xl border border-sky-200/90 bg-white/97 backdrop-blur-xl ec-mobile-no-blur shadow-[0_18px_42px_rgba(7,33,62,0.22)] overflow-hidden"
                 >
                   {suggestions.length > 0 ? (
                     <PerformanceProfiler id="ShopView.SearchSuggestions" itemCount={suggestions.length}>
@@ -718,7 +718,7 @@ export function ShopView({
                                 className="w-full h-full object-contain p-0.5"
                               />
                               <div className="min-w-0 flex-1">
-                                <div className="text-xs sm:text-[13px] font-bold text-[#07213e] truncate">
+                                <div className="text-xs sm:text-[13px] font-bold text-[#07213e] leading-snug break-words">
                                   {item.title}
                                 </div>
                                 <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-[#1c3d5e]">
@@ -779,7 +779,7 @@ export function ShopView({
                     </PerformanceProfiler>
                   ) : (
                     <div className="px-4 py-3 text-xs text-[#1c3d5e] flex items-center justify-between gap-2">
-                      <span className="truncate">
+                      <span className="break-words leading-snug">
                         {tr('Нічого не знайдено за запитом', 'Ничего не найдено по запросу')} «{query.trim()}»
                       </span>
                       <button
@@ -823,7 +823,7 @@ export function ShopView({
                   }
                 }}
                 placeholder={tr('SKU (напр. 10018)', 'SKU (напр. 10018)')}
-                className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-white/75 bg-white/85 backdrop-blur-md text-[#07213e] placeholder:text-[#1c3d5e]/60 font-mono text-xs sm:text-sm font-medium shadow-sm focus:outline-none focus:border-[#0b66b2]"
+                className="w-full pl-9 pr-8 py-2.5 rounded-xl border border-white/75 bg-white/92 backdrop-blur-md ec-mobile-no-blur text-[#07213e] placeholder:text-[#1c3d5e]/60 font-mono text-xs sm:text-sm font-medium shadow-sm focus:outline-none focus:border-[#0b66b2]"
               />
               {skuFilter && (
                 <button
@@ -845,7 +845,7 @@ export function ShopView({
                 aria-label={tr('Фільтр за брендом', 'Фильтр по бренду')}
                 value={selectedBrands.length > 0 ? 'all' : brand}
                 onChange={(e) => handleDropdownBrandChange(e.target.value)}
-                className="w-full px-3 py-2.5 rounded-xl border border-white/75 text-xs sm:text-sm font-medium text-[#07213e] bg-white/80 backdrop-blur-md shadow-sm focus:outline-none focus:border-[#0b66b2]"
+                className="w-full px-3 py-2.5 rounded-xl border border-white/75 text-xs sm:text-sm font-medium text-[#07213e] bg-white/90 backdrop-blur-md ec-mobile-no-blur shadow-sm focus:outline-none focus:border-[#0b66b2]"
               >
                 <option value="all">
                   {selectedBrands.length > 0
@@ -864,7 +864,7 @@ export function ShopView({
               <select
                 value={sort}
                 onChange={(e) => setSort(e.target.value as 'default' | 'asc' | 'desc')}
-                className="w-full px-3 py-2.5 rounded-xl border border-white/75 text-xs sm:text-sm font-medium text-[#07213e] bg-white/80 backdrop-blur-md shadow-sm focus:outline-none focus:border-[#0b66b2]"
+                className="w-full px-3 py-2.5 rounded-xl border border-white/75 text-xs sm:text-sm font-medium text-[#07213e] bg-white/90 backdrop-blur-md ec-mobile-no-blur shadow-sm focus:outline-none focus:border-[#0b66b2]"
               >
                 <option value="default">{tr('Рекомендовані', 'Рекомендуемые')}</option>
                 <option value="asc">{tr('Спочатку дешевші', 'Сначала дешевле')}</option>
@@ -872,7 +872,7 @@ export function ShopView({
               </select>
             </div>
 
-            <label className="lg:col-span-2 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-white/75 bg-white/80 backdrop-blur-md text-xs font-bold text-[#07213e] shadow-sm cursor-pointer whitespace-nowrap">
+            <label className="lg:col-span-2 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-white/75 bg-white/90 backdrop-blur-md ec-mobile-no-blur text-xs font-bold text-[#07213e] shadow-sm cursor-pointer whitespace-nowrap">
               <input
                 type="checkbox"
                 checked={inStockOnly}
@@ -935,7 +935,7 @@ export function ShopView({
                             onChange={() => handleToggleEquipmentTypeCheckbox(item.id)}
                             className="w-4 h-4 rounded accent-[#0b66b2] cursor-pointer shrink-0"
                           />
-                          <span className="truncate">{tr(item.labelUk, item.labelRu)}</span>
+                          <span className="leading-snug break-words">{tr(item.labelUk, item.labelRu)}</span>
                         </span>
                         <span
                           aria-label={`${count} ${tr('товарів', 'товаров')}`}
@@ -1137,7 +1137,7 @@ export function ShopView({
                           onChange={() => handleToggleBrandCheckbox(item.id)}
                           className="w-4 h-4 rounded accent-[#0b66b2] cursor-pointer shrink-0"
                         />
-                        <span className="truncate">{item.label}</span>
+                        <span className="leading-snug break-words">{item.label}</span>
                       </span>
                       <span
                         aria-label={`${count} ${tr('товарів', 'товаров')}`}

@@ -24,6 +24,7 @@ export default defineConfig(() => {
         ],
         manifest: {
           id: '/',
+          lang: 'uk',
           name: 'Energo Comfort — СЕС та резервне живлення',
           short_name: 'EnergoShop',
           description:

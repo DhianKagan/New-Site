@@ -545,7 +545,7 @@ export function VideoBackground({
       {/* Fade-in visual stage ensures smooth transition from blank state to video content */}
       <div
         className="absolute inset-0 video-bg-fade-in"
-        style={{ containerType: 'size' }}
+        style={allowYouTubeIframe ? { containerType: 'size' } : undefined}
       >
         {/* Poster fallback layer ensures instant visual coverage while video initializes */}
         {allowYouTubeIframe && (
@@ -636,7 +636,11 @@ export function VideoBackground({
         {/* Light-tinted frosted backdrop-filter overlay across the container */}
         <div
           aria-hidden="true"
-          className="absolute inset-0"
+          className={
+            allowYouTubeIframe
+              ? 'absolute inset-0 video-bg-tint-overlay'
+              : 'absolute inset-0 video-bg-tint-overlay video-bg-tint-overlay-section'
+          }
           style={{
             backdropFilter: isLightTone
               ? `brightness(${clampedBrightness}) saturate(1.1) contrast(1.02)`

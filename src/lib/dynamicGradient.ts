@@ -48,6 +48,11 @@ export function initDynamicBlockGradients(): () => void {
   }
 
   const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const coarsePointerQuery = window.matchMedia?.('(hover: none) and (pointer: coarse)');
+  if (coarsePointerQuery?.matches) {
+    return () => {};
+  }
+
   const lastCoords = new WeakMap<HTMLElement, { xPct: string; yPct: string }>();
   let cachedElements: HTMLElement[] = [];
   let elementsDirty = true;
@@ -66,7 +71,7 @@ export function initDynamicBlockGradients(): () => void {
     scheduled = false;
     rafId = 0;
 
-    if (reducedMotionQuery?.matches) {
+    if (reducedMotionQuery?.matches || coarsePointerQuery?.matches) {
       return;
     }
 

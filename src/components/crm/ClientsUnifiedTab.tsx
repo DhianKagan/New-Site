@@ -1392,7 +1392,7 @@ export function ClientsUnifiedTab({
                         >
                           <div className="min-w-0">
                             <span className="font-mono font-bold text-[#0d1f33] mr-2">{d.dealNumber}</span>
-                            <span className="text-slate-700 truncate">{d.topic}</span>
+                            <span className="text-slate-700 leading-snug break-words">{d.topic}</span>
                           </div>
                           <span className="font-mono font-bold text-[#1769aa] shrink-0 tabular-nums">
                             {d.totalUsd > 0 ? `$${d.totalUsd.toLocaleString('uk-UA')}` : d.stage}

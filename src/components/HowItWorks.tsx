@@ -283,10 +283,10 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
                     aria-hidden="true"
                   />
                 </div>
-                <div className="text-xs sm:text-sm font-extrabold text-[#07213e] truncate">
+                <div className="text-xs sm:text-sm font-extrabold text-[#07213e] leading-snug break-words">
                   {tr(node.titleUk, node.titleRu)}
                 </div>
-                <div className="text-[11px] text-[#1c3d5e]/85 font-medium truncate mt-0.5">
+                <div className="text-[11px] text-[#1c3d5e]/85 font-medium leading-snug mt-0.5 break-words">
                   {tr(node.shortUk, node.shortRu)}
                 </div>
               </button>

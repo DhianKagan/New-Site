@@ -237,7 +237,7 @@ export function CartDrawer({
                       <SmartImage src={item.img} alt={item.title} className="w-full h-full object-contain p-1" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-xs font-bold text-[#0d1f33] line-clamp-2">{item.title}</div>
+                      <div className="text-xs font-bold text-[#0d1f33] leading-snug break-words">{item.title}</div>
                       <div className="font-mono text-[11px] text-slate-500 mt-0.5 tabular-nums">
                         {formatUahFromUsd(item.price, usdUahRate)} × {item.qty} ={' '}
                         <strong className="text-[#0d1f33]">

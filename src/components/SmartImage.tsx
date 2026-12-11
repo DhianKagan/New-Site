@@ -111,7 +111,7 @@ export function SmartImage({
         aria-label={alt}
       >
         <Sun className="w-8 h-8 mb-1.5 text-slate-400" strokeWidth={1.5} />
-        <span className="text-[11px] font-medium text-slate-500 line-clamp-2 max-w-[180px]">{alt}</span>
+        <span className="text-[11px] font-medium text-slate-500 leading-snug break-words">{alt}</span>
       </div>
     );
   }

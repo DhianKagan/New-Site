@@ -529,7 +529,7 @@ export function SolarConstructorTab({
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="text-xs font-bold text-[#0d1f33] truncate">
+                      <span className="text-xs font-bold text-[#0d1f33] leading-snug break-words">
                         {tr(item.nameUk, item.nameRu)}
                       </span>
                       {item.critical && (
@@ -897,7 +897,7 @@ export function SolarConstructorTab({
                           <div className="text-[10px] font-bold text-[#1769aa] uppercase">
                             {role} <span className="font-mono text-slate-500">{qtyLabel}</span>
                           </div>
-                          <div className="font-bold text-[#0d1f33] truncate">{product.title}</div>
+                          <div className="font-bold text-[#0d1f33] leading-snug break-words">{product.title}</div>
                           <div className="text-[11px] font-mono text-slate-600 tabular-nums">
                             {monthlyAnchor.eligibleForInstallment && monthlyAnchor.monthlyUah ? (
                               <>

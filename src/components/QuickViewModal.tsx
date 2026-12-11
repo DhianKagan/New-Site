@@ -74,7 +74,7 @@ export function QuickViewModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="ec-modal-header sticky top-0 z-20 flex items-center justify-between px-5 sm:px-6 py-4 border-b gap-3">
-          <div className="text-xs text-slate-500 font-medium flex items-center gap-2 min-w-0 truncate">
+          <div className="text-xs text-slate-500 font-medium flex flex-wrap items-center gap-x-2 gap-y-0.5 min-w-0 leading-snug">
             <span>{tr(CAT_LABELS[product.cat] || product.cat)}</span>
             <span aria-hidden="true">·</span>
             <span className="font-semibold text-[#0d1f33]">{product.brand}</span>
@@ -256,7 +256,7 @@ export function QuickViewModal({
               )}
 
               {description && (
-                <p className="text-xs text-slate-600 leading-relaxed line-clamp-3">
+                <p className="text-xs text-slate-600 leading-relaxed">
                   {description}
                 </p>
               )}

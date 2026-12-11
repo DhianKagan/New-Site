@@ -231,7 +231,7 @@ export function ClientCabinetView({
               <ArrowLeft className="w-3.5 h-3.5" />
               {tr('Повернутися до магазину', 'Вернуться в магазин')}
             </button>
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-normal truncate">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-normal leading-snug break-words">
               {tr('Особистий кабінет', 'Личный кабинет')} · {customer?.name || tr('Клієнт', 'Клиент')}
             </h1>
             {customer?.email && (
@@ -594,7 +594,7 @@ export function ClientCabinetView({
               <Heart className={`w-5 h-5 ${wishlistProducts.length > 0 ? 'fill-rose-500 text-rose-500' : ''}`} />
             </div>
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-500 truncate">{tr('Список бажань', 'Список желаний')}</div>
+              <div className="text-xs font-semibold text-slate-500 leading-snug">{tr('Список бажань', 'Список желаний')}</div>
               <div className="text-xl font-extrabold text-[#0d1f33] tabular-nums">{wishlistProducts.length}</div>
             </div>
           </button>
@@ -694,7 +694,7 @@ export function ClientCabinetView({
                                       className="w-8 h-8 rounded-md object-cover border border-slate-200 bg-white shrink-0"
                                     />
                                   )}
-                                  <span className="text-[#0d1f33] font-medium truncate">
+                                  <span className="text-[#0d1f33] font-medium leading-snug break-words">
                                     {item.title} <span className="text-slate-400">× {item.qty}</span>
                                   </span>
                                 </div>

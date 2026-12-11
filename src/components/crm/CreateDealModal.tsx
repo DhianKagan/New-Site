@@ -782,7 +782,7 @@ export function CreateDealModal({
                         className="w-full px-4 py-2.5 flex items-center justify-between gap-2 text-left hover:bg-sky-50/70 transition-colors cursor-pointer"
                       >
                         <div className="min-w-0">
-                          <div className="font-semibold text-[#0d1f33] truncate">
+                          <div className="font-semibold text-[#0d1f33] leading-snug break-words">
                             {localizeCatalogText(p.title)}
                           </div>
                           <div className="text-sm text-slate-500">
@@ -812,7 +812,7 @@ export function CreateDealModal({
                   {orderItems.map(({ product, qty }) => (
                     <div key={product.id} className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2">
                       <div className="min-w-0 flex-1">
-                        <div className="font-semibold text-[#0d1f33] truncate">
+                        <div className="font-semibold text-[#0d1f33] leading-snug break-words">
                           {localizeCatalogText(product.title)}
                         </div>
                         <div className="font-mono text-sm text-slate-500">

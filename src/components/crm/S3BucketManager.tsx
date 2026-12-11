@@ -757,7 +757,7 @@ export function S3BucketManager({ authFetch }: S3BucketManagerProps) {
                       </button>
 
                       <div className="space-y-1.5">
-                        <div className="font-mono font-bold text-sm text-[#0d1f33] truncate" title={obj.key}>
+                        <div className="font-mono font-bold text-sm text-[#0d1f33] break-all leading-snug" title={obj.key}>
                           {obj.fileName}
                         </div>
                         <div className="flex items-center justify-between gap-1">
@@ -842,7 +842,7 @@ export function S3BucketManager({ authFetch }: S3BucketManagerProps) {
                             className="w-4 h-4 accent-[#1769aa]"
                           />
                         </td>
-                        <td className="py-2.5 px-3 font-mono font-bold text-[#0d1f33] max-w-[180px] sm:max-w-xs truncate" title={obj.key}>
+                        <td className="py-2.5 px-3 font-mono font-bold text-[#0d1f33] max-w-sm break-all" title={obj.key}>
                           {obj.key}
                         </td>
                         <td className="py-2.5 px-3 font-mono text-xs sm:text-sm text-slate-500 hidden md:table-cell">{obj.contentTypeGuess}</td>
@@ -1096,8 +1096,8 @@ export function S3BucketManager({ authFetch }: S3BucketManagerProps) {
               <DialogHeader>
                 <div className="flex flex-wrap items-center justify-between gap-2 pr-8">
                   <div className="min-w-0">
-                    <DialogTitle className="truncate">{previewMeta.title}</DialogTitle>
-                    <DialogDescription className="font-mono text-sm truncate">{previewMeta.subtitle}</DialogDescription>
+                    <DialogTitle className="leading-snug break-words">{previewMeta.title}</DialogTitle>
+                    <DialogDescription className="font-mono text-sm break-all">{previewMeta.subtitle}</DialogDescription>
                   </div>
                   <Button
                     type="button"
