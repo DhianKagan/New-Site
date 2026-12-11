@@ -8,24 +8,31 @@ import {
   text,
 } from 'drizzle-orm/pg-core';
 
-export const productsTable = pgTable('products', {
-  id: text('id').primaryKey(),
-  sku: text('sku').notNull(),
-  title: text('title').notNull(),
-  cat: text('cat').notNull(),
-  rawCatsJson: text('raw_cats_json').notNull().default('[]'),
-  brand: text('brand').notNull(),
-  isKit: integer('is_kit').notNull().default(0),
-  price: integer('price').notNull().default(0),
-  oldPrice: integer('old_price').notNull().default(0),
-  inStock: integer('in_stock').notNull().default(1),
-  statusLabel: text('status_label').notNull().default('в наявності'),
-  img: text('img').notNull().default(''),
-  specsJson: text('specs_json').notNull().default('[]'),
-  description: text('description').notNull().default(''),
-  sourceUrl: text('source_url').notNull().default(''),
-  updatedAt: text('updated_at').notNull(),
-});
+export const productsTable = pgTable(
+  'products',
+  {
+    id: text('id').primaryKey(),
+    sku: text('sku').notNull(),
+    title: text('title').notNull(),
+    cat: text('cat').notNull(),
+    rawCatsJson: text('raw_cats_json').notNull().default('[]'),
+    brand: text('brand').notNull(),
+    isKit: integer('is_kit').notNull().default(0),
+    price: integer('price').notNull().default(0),
+    oldPrice: integer('old_price').notNull().default(0),
+    inStock: integer('in_stock').notNull().default(1),
+    statusLabel: text('status_label').notNull().default('в наявності'),
+    img: text('img').notNull().default(''),
+    specsJson: text('specs_json').notNull().default('[]'),
+    description: text('description').notNull().default(''),
+    sourceUrl: text('source_url').notNull().default(''),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_products_cat_kit_stock').on(table.cat, table.isKit, table.inStock),
+    index('idx_products_brand').on(table.brand),
+  ],
+);
 
 export const contactsTable = pgTable('contacts', {
   id: serial('id').primaryKey(),
@@ -55,42 +62,56 @@ export const customerAccountsTable = pgTable('customer_accounts', {
   updatedAt: text('updated_at').notNull(),
 });
 
-export const dealsTable = pgTable('deals', {
-  id: serial('id').primaryKey(),
-  dealNumber: text('deal_number').notNull().unique(),
-  contactId: integer('contact_id').references(() => contactsTable.id, { onDelete: 'set null' }),
-  customerId: integer('customer_id').references(() => customerAccountsTable.id, { onDelete: 'set null' }),
-  customerEmail: text('customer_email').notNull().default(''),
-  type: text('type').notNull(),
-  stage: text('stage').notNull().default('new'),
-  customerName: text('customer_name').notNull().default(''),
-  phone: text('phone').notNull(),
-  city: text('city').notNull().default('Одеса'),
-  channel: text('channel').notNull().default('Telegram'),
-  topic: text('topic').notNull().default(''),
-  taskType: text('task_type').notNull().default(''),
-  loadsJson: text('loads_json').notNull().default('[]'),
-  itemsJson: text('items_json').notNull().default('[]'),
-  totalUsd: integer('total_usd').notNull().default(0),
-  assignee: text('assignee').notNull().default('Олександр (інженер)'),
-  notes: text('notes').notNull().default(''),
-  telegramSent: integer('telegram_sent').notNull().default(0),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-});
+export const dealsTable = pgTable(
+  'deals',
+  {
+    id: serial('id').primaryKey(),
+    dealNumber: text('deal_number').notNull().unique(),
+    contactId: integer('contact_id').references(() => contactsTable.id, { onDelete: 'set null' }),
+    customerId: integer('customer_id').references(() => customerAccountsTable.id, { onDelete: 'set null' }),
+    customerEmail: text('customer_email').notNull().default(''),
+    type: text('type').notNull(),
+    stage: text('stage').notNull().default('new'),
+    customerName: text('customer_name').notNull().default(''),
+    phone: text('phone').notNull(),
+    city: text('city').notNull().default('Одеса'),
+    channel: text('channel').notNull().default('Telegram'),
+    topic: text('topic').notNull().default(''),
+    taskType: text('task_type').notNull().default(''),
+    loadsJson: text('loads_json').notNull().default('[]'),
+    itemsJson: text('items_json').notNull().default('[]'),
+    totalUsd: integer('total_usd').notNull().default(0),
+    assignee: text('assignee').notNull().default('Олександр (інженер)'),
+    notes: text('notes').notNull().default(''),
+    telegramSent: integer('telegram_sent').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_deals_stage_created').on(table.stage, table.createdAt),
+    index('idx_deals_customer_id').on(table.customerId),
+  ],
+);
 
-export const tasksTable = pgTable('tasks', {
-  id: serial('id').primaryKey(),
-  contactId: integer('contact_id').references(() => contactsTable.id, { onDelete: 'cascade' }),
-  dealId: integer('deal_id').references(() => dealsTable.id, { onDelete: 'set null' }),
-  title: text('title').notNull(),
-  status: text('status').notNull().default('todo'),
-  priority: text('priority').notNull().default('medium'),
-  assignee: text('assignee').notNull().default('Олександр (інженер)'),
-  dueDate: text('due_date').notNull().default(''),
-  createdAt: text('created_at').notNull(),
-  updatedAt: text('updated_at').notNull(),
-});
+export const tasksTable = pgTable(
+  'tasks',
+  {
+    id: serial('id').primaryKey(),
+    contactId: integer('contact_id').references(() => contactsTable.id, { onDelete: 'cascade' }),
+    dealId: integer('deal_id').references(() => dealsTable.id, { onDelete: 'set null' }),
+    title: text('title').notNull(),
+    status: text('status').notNull().default('todo'),
+    priority: text('priority').notNull().default('medium'),
+    assignee: text('assignee').notNull().default('Олександр (інженер)'),
+    dueDate: text('due_date').notNull().default(''),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    index('idx_tasks_status_due').on(table.status, table.dueDate),
+    index('idx_tasks_deal_id').on(table.dealId),
+  ],
+);
 
 export const notesTable = pgTable('notes', {
   id: serial('id').primaryKey(),
@@ -107,14 +128,20 @@ export const settingsTable = pgTable('settings', {
   updatedAt: text('updated_at').notNull(),
 });
 
-export const analyticsEventsTable = pgTable('analytics_events', {
-  id: serial('id').primaryKey(),
-  eventName: text('event_name').notNull(),
-  metaEvent: text('meta_event').notNull(),
-  ga4Event: text('ga4_event').notNull(),
-  payloadJson: text('payload_json').notNull().default('{}'),
-  createdAt: text('created_at').notNull(),
-});
+export const analyticsEventsTable = pgTable(
+  'analytics_events',
+  {
+    id: serial('id').primaryKey(),
+    eventName: text('event_name').notNull(),
+    metaEvent: text('meta_event').notNull(),
+    ga4Event: text('ga4_event').notNull(),
+    payloadJson: text('payload_json').notNull().default('{}'),
+    createdAt: text('created_at').notNull(),
+  },
+  (table) => [
+    index('idx_analytics_events_created').on(table.createdAt),
+  ],
+);
 
 export const projectsTable = pgTable('projects', {
   id: text('id').primaryKey(),

@@ -199,6 +199,6 @@ test('App.tsx wires Stale-While-Revalidate initial cache hydration and backgroun
   assert.match(appTsx, /readCachedCatalog\(/);
   assert.match(appTsx, /useState<Product\[\]>\(initialCatalogSnapshot\.items\)/);
   assert.match(appTsx, /useState\(!initialCatalogSnapshot\.hadCache\)/);
-  assert.match(appTsx, /fetch\('\/api\/catalog',\s*\{\s*cache:\s*'no-store'\s*\}\)/);
+  assert.match(appTsx, /fetch\('\/api\/catalog',\s*\{\s*cache:\s*'no-cache'\s*\}\)/);
   assert.match(appTsx, /recordCatalogSwrDiagnostics\(/);
 });

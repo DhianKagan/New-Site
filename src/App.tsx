@@ -88,6 +88,8 @@ import {
   writeCachedCatalog,
   type CatalogEnvironmentMeta,
 } from './lib/catalogCache.ts';
+import { prefetchModalChunk, prefetchRouteChunk } from './lib/prefetchChunks.ts';
+import { readSsrInitialState } from './lib/ssrHydration.ts';
 
 if (typeof window !== 'undefined' && (window.location.pathname === '/' || window.location.pathname === '')) {
   void import('./components/HomeView.tsx');
@@ -553,9 +555,25 @@ function AppContent() {
     setLocale(nextLocale);
   }
 
+  const ssrInitialState = useMemo(() => readSsrInitialState(), []);
+
   const initialCatalogSnapshot = useMemo(() => {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'ssr';
     const storage = typeof window !== 'undefined' ? window.localStorage : null;
+    if (ssrInitialState?.products && ssrInitialState.products.length > 0) {
+      const normalized = normalizeAndMergeKits(ssrInitialState.products, READY_TO_USE_KITS);
+      return {
+        items: normalized.items,
+        cachedAt: Date.now(),
+        cachedOrigin: origin,
+        serverMeta: undefined,
+        repairedKitIds: normalized.repairedKitIds,
+        injectedMissingKitIds: normalized.injectedMissingKitIds,
+        backfilledKitSkuIds: normalized.backfilledKitSkuIds,
+        origin,
+        hadCache: true,
+      };
+    }
     const cached = readCachedCatalog(storage, OFFLINE_CATALOG_STORAGE_KEY);
     if (cached.items.length === 0) {
       return {
@@ -578,7 +596,7 @@ function AppContent() {
       origin,
       hadCache: true,
     };
-  }, []);
+  }, [ssrInitialState]);
 
   const [products, setProducts] = useState<Product[]>(initialCatalogSnapshot.items);
   const productsRef = useRef<Product[]>(products);
@@ -592,12 +610,16 @@ function AppContent() {
   });
   const inFlightCatalogFetchRef = useRef<Promise<void> | null>(null);
   const hydratedDiagnosticLoggedRef = useRef(false);
-  const [projects, setProjects] = useState<ProjectCase[]>(PROJECTS);
+  const [projects, setProjects] = useState<ProjectCase[]>(() =>
+    ssrInitialState?.projects && ssrInitialState.projects.length > 0 ? ssrInitialState.projects : PROJECTS,
+  );
   const [deals, setDeals] = useState<Deal[]>([]);
-  const [socialLinks, setSocialLinks] = useState<SocialLinksConfig>(DEFAULT_SOCIAL_LINKS);
+  const [socialLinks, setSocialLinks] = useState<SocialLinksConfig>(
+    () => ssrInitialState?.socialLinks ?? DEFAULT_SOCIAL_LINKS,
+  );
   const [telegramConfigured, setTelegramConfigured] = useState(false);
   const [loadingCatalog, setLoadingCatalog] = useState(!initialCatalogSnapshot.hadCache);
-  const [usdUahRate, setUsdUahRate] = useState<number | null>(null);
+  const [usdUahRate, setUsdUahRate] = useState<number | null>(() => ssrInitialState?.usdUahRate ?? null);
   const [nbuUsdRate, setNbuUsdRate] = useState<number | null>(() => {
     try {
       const raw = localStorage.getItem(OFFLINE_NBU_RATE_STORAGE_KEY);
@@ -896,7 +918,7 @@ function AppContent() {
       const currentProducts = productsRef.current;
 
       try {
-        const resp = await fetch('/api/catalog', { cache: 'no-store' });
+        const resp = await fetch('/api/catalog', { cache: 'no-cache' });
         const isJson = resp.headers.get('content-type')?.includes('application/json');
         if (resp.ok && isJson) {
           const data = (await resp.json()) as {
@@ -1731,6 +1753,8 @@ function AppContent() {
                 <button
                   type="button"
                   onClick={() => navigateTo('crm')}
+                  onPointerEnter={() => prefetchRouteChunk('crm')}
+                  onFocus={() => prefetchRouteChunk('crm')}
                   className="inline-flex items-center gap-1.5 h-7 sm:h-8 px-3 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 bg-gradient-to-r from-amber-400/95 to-amber-500/95 hover:from-amber-300 hover:to-amber-400 text-[#07213e] shadow-[0_2px_10px_rgba(245,158,11,0.25)] border border-amber-200/50"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
@@ -1740,6 +1764,8 @@ function AppContent() {
                 <button
                   type="button"
                   onClick={() => navigateTo('account')}
+                  onPointerEnter={() => prefetchRouteChunk('account')}
+                  onFocus={() => prefetchRouteChunk('account')}
                   className={`inline-flex items-center gap-1.5 h-7 sm:h-8 px-3 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
                     view === 'account'
                       ? 'bg-gradient-to-r from-[#0ea5e9] to-[#0b66b2] text-white shadow-[0_3px_12px_rgba(14,165,233,0.35)] border border-sky-300/60'
@@ -1753,6 +1779,8 @@ function AppContent() {
                 <button
                   type="button"
                   onClick={() => navigateTo('login', undefined, 'login')}
+                  onPointerEnter={() => prefetchRouteChunk('login')}
+                  onFocus={() => prefetchRouteChunk('login')}
                   className={`inline-flex items-center gap-1.5 h-7 sm:h-8 px-3 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
                     view === 'login'
                       ? 'bg-gradient-to-r from-[#fbbf24] to-[#f59e0b] text-[#07213e] shadow-[0_3px_12px_rgba(245,158,11,0.38)] ring-2 ring-amber-200/80'
@@ -1805,6 +1833,8 @@ function AppContent() {
             <a
               href="/"
               onClick={(e) => handleNavAnchor(e, 'home')}
+              onPointerEnter={() => prefetchRouteChunk('home')}
+              onFocus={() => prefetchRouteChunk('home')}
               className={`whitespace-nowrap shrink-0 hover:text-white transition-colors ${
                 view === 'home' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
               }`}
@@ -1814,6 +1844,8 @@ function AppContent() {
             <a
               href="/shop"
               onClick={(e) => handleNavAnchor(e, 'shop', 'all')}
+              onPointerEnter={() => prefetchRouteChunk('shop')}
+              onFocus={() => prefetchRouteChunk('shop')}
               className={`whitespace-nowrap shrink-0 hover:text-white transition-colors ${
                 view === 'shop' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
               }`}
@@ -1823,6 +1855,8 @@ function AppContent() {
             <a
               href="/services"
               onClick={(e) => handleNavAnchor(e, 'services')}
+              onPointerEnter={() => prefetchRouteChunk('services')}
+              onFocus={() => prefetchRouteChunk('services')}
               className={`whitespace-nowrap shrink-0 hover:text-white transition-colors ${
                 view === 'services' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
               }`}
@@ -1832,6 +1866,8 @@ function AppContent() {
             <a
               href="/projects"
               onClick={(e) => handleNavAnchor(e, 'projects')}
+              onPointerEnter={() => prefetchRouteChunk('projects')}
+              onFocus={() => prefetchRouteChunk('projects')}
               className={`whitespace-nowrap shrink-0 hover:text-white transition-colors ${
                 view === 'projects' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
               }`}
@@ -1841,6 +1877,8 @@ function AppContent() {
             <a
               href="/credit-terms"
               onClick={(e) => handleNavAnchor(e, 'credit-terms')}
+              onPointerEnter={() => prefetchRouteChunk('credit-terms')}
+              onFocus={() => prefetchRouteChunk('credit-terms')}
               className={`whitespace-nowrap shrink-0 hover:text-white transition-colors ${
                 view === 'credit-terms' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
               }`}
@@ -1850,6 +1888,8 @@ function AppContent() {
             <a
               href="/contacts"
               onClick={(e) => handleNavAnchor(e, 'contacts')}
+              onPointerEnter={() => prefetchRouteChunk('contacts')}
+              onFocus={() => prefetchRouteChunk('contacts')}
               className={`whitespace-nowrap shrink-0 hover:text-white transition-colors ${
                 view === 'contacts' ? 'text-white font-bold underline decoration-sky-300/90 decoration-2 underline-offset-[6px]' : ''
               }`}
@@ -1863,6 +1903,8 @@ function AppContent() {
             <button
               type="button"
               onClick={() => openLeadModal('Підбір рішення з шапки сайту')}
+              onPointerEnter={() => prefetchModalChunk('lead')}
+              onFocus={() => prefetchModalChunk('lead')}
               className="inline-flex items-center justify-center h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-lg bg-gradient-to-r from-[#0ea5e9] to-[#0b66b2] hover:from-[#38bdf8] hover:to-[#0284c7] border border-sky-300/35 text-white text-[11px] sm:text-xs font-bold shadow-[0_4px_14px_rgba(14,165,233,0.3)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span className="sm:hidden">{tr('Підібрати', 'Подобрать')}</span>
@@ -1872,6 +1914,8 @@ function AppContent() {
             <button
               type="button"
               onClick={handleOpenWishlist}
+              onPointerEnter={() => prefetchRouteChunk(clientToken ? 'account' : 'login')}
+              onFocus={() => prefetchRouteChunk(clientToken ? 'account' : 'login')}
               aria-label={`${tr('Список бажань', 'Список желаний')} (${wishlistIds.length})`}
               title={tr('Список бажань', 'Список желаний')}
               className="hidden sm:inline-flex items-center justify-center gap-1 h-8 sm:h-9 px-2.5 rounded-lg border border-sky-200/30 bg-white/10 hover:bg-white/18 hover:border-sky-200/50 text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
@@ -1885,6 +1929,8 @@ function AppContent() {
             <button
               type="button"
               onClick={handleOpenCart}
+              onPointerEnter={() => prefetchModalChunk('cart')}
+              onFocus={() => prefetchModalChunk('cart')}
               aria-label={`${tr('Кошик')} (${cartTotalCount})`}
               title={tr('Кошик обладнання', 'Корзина оборудования')}
               className="inline-flex items-center justify-center gap-1 sm:gap-1.5 h-8 sm:h-9 px-2 xl:px-3.5 rounded-lg border border-sky-200/30 bg-[#051a36]/85 hover:bg-[#07264d] text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
@@ -2429,6 +2475,8 @@ function AppContent() {
                       key={c}
                       href={`/shop?cat=${c}`}
                       onClick={(e) => handleNavAnchor(e, 'shop', c)}
+                      onPointerEnter={() => prefetchRouteChunk('shop')}
+                      onFocus={() => prefetchRouteChunk('shop')}
                       className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors"
                     >
                       {tr(label)}
@@ -2443,6 +2491,8 @@ function AppContent() {
                   <a
                     href="/services"
                     onClick={(e) => handleNavAnchor(e, 'services')}
+                    onPointerEnter={() => prefetchRouteChunk('services')}
+                    onFocus={() => prefetchRouteChunk('services')}
                     className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors"
                   >
                     {tr('Послуги монтажу та інжинірингу')}
@@ -2450,6 +2500,8 @@ function AppContent() {
                   <a
                     href="/projects"
                     onClick={(e) => handleNavAnchor(e, 'projects')}
+                    onPointerEnter={() => prefetchRouteChunk('projects')}
+                    onFocus={() => prefetchRouteChunk('projects')}
                     className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors"
                   >
                     {tr('Реалізовані проєкти', 'Реализованные проекты')}
@@ -2457,23 +2509,25 @@ function AppContent() {
                   <a
                     href="/contacts"
                     onClick={(e) => handleNavAnchor(e, 'contacts')}
+                    onPointerEnter={() => prefetchRouteChunk('contacts')}
+                    onFocus={() => prefetchRouteChunk('contacts')}
                     className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors"
                   >
                     {tr('Контакти')}
                   </a>
-                  <a href="/credit-terms" onClick={(e) => handleNavAnchor(e, 'credit-terms')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
+                  <a href="/credit-terms" onPointerEnter={() => prefetchRouteChunk('credit-terms')} onFocus={() => prefetchRouteChunk('credit-terms')} onClick={(e) => handleNavAnchor(e, 'credit-terms')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
                     {tr('Умови розстрочки та кредиту', 'Условия рассрочки и кредита')}
                   </a>
-                  <a href="/payment-delivery" onClick={(e) => handleNavAnchor(e, 'payment-delivery')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
+                  <a href="/payment-delivery" onPointerEnter={() => prefetchRouteChunk('payment-delivery')} onFocus={() => prefetchRouteChunk('payment-delivery')} onClick={(e) => handleNavAnchor(e, 'payment-delivery')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
                     {tr('Оплата і доставка')}
                   </a>
-                  <a href="/public-offer" onClick={(e) => handleNavAnchor(e, 'offer')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
+                  <a href="/public-offer" onPointerEnter={() => prefetchRouteChunk('offer')} onFocus={() => prefetchRouteChunk('offer')} onClick={(e) => handleNavAnchor(e, 'offer')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
                     {tr('Публічна оферта')}
                   </a>
-                  <a href="/privacy-policy" onClick={(e) => handleNavAnchor(e, 'privacy')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
+                  <a href="/privacy-policy" onPointerEnter={() => prefetchRouteChunk('privacy')} onFocus={() => prefetchRouteChunk('privacy')} onClick={(e) => handleNavAnchor(e, 'privacy')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
                     {tr('Політика конфіденційності', 'Политика конфиденциальности')}
                   </a>
-                  <a href="/terms-of-service" onClick={(e) => handleNavAnchor(e, 'terms')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
+                  <a href="/terms-of-service" onPointerEnter={() => prefetchRouteChunk('terms')} onFocus={() => prefetchRouteChunk('terms')} onClick={(e) => handleNavAnchor(e, 'terms')} className="flex min-h-[26px] items-center py-0.5 leading-snug break-words hover:text-white transition-colors">
                     {tr('Умови використання', 'Условия использования')}
                   </a>
                   {adminToken ? (

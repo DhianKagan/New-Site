@@ -9,19 +9,19 @@ import type { Product, ProjectCase, SocialLinksConfig } from './src/types.ts';
 import {
   buildCatalogCacheKey,
   CATALOG_CACHE_TTL_MS,
-  getCachedCatalogEntry,
-  getCachedProductEntry,
-  getCachedSingletonEntry,
+  catalogResponseCache,
+  getCachedHttpEntryWithRedis,
   getCachedSsrSnapshotEntry,
   invalidateAllPublicCaches,
+  productDetailCache,
   seoFeedCache,
-  setCachedCatalogEntry,
-  setCachedProductEntry,
-  setCachedSingletonEntry,
+  setCachedHttpEntryWithRedis,
   setCachedSsrSnapshotEntry,
+  singletonCache,
   ssrHtmlCache,
   type CachedSsrSnapshot,
 } from './server/cache.ts';
+import { buildCompressedAssetIndex, resolvePrecompressedStaticHit } from './server/staticAssets.ts';
 import {
   checkDatabaseHealth,
   claimMasterAdminAccount,
@@ -413,62 +413,24 @@ function applyStaticCacheHeaders(res: express.Response, filePath: string, isProd
 
 function createBrotliStaticMiddleware(rootDir: string, isProd: boolean): express.RequestHandler {
   const resolvedRoot = path.resolve(rootDir);
+  const assetIndex = buildCompressedAssetIndex(resolvedRoot);
   return (req, res, next) => {
-    if (req.method !== 'GET' && req.method !== 'HEAD') {
+    if ((req.method !== 'GET' && req.method !== 'HEAD') || assetIndex.size === 0) {
       next();
       return;
     }
     const acceptEncoding = String(req.headers['accept-encoding'] || '');
-    if (!/\bbr\b/i.test(acceptEncoding)) {
+    const hit = resolvePrecompressedStaticHit(assetIndex, req.path || '/', acceptEncoding);
+    if (!hit) {
       next();
       return;
     }
 
-    let decodedPath: string;
-    try {
-      decodedPath = decodeURIComponent(req.path || '/');
-    } catch {
-      next();
-      return;
-    }
-    if (!decodedPath || decodedPath.endsWith('/')) {
-      next();
-      return;
-    }
-
-    const relPath = decodedPath.replace(/^\/+/, '');
-    if (!relPath || relPath.split('/').some((seg) => seg === '..' || seg.startsWith('.'))) {
-      next();
-      return;
-    }
-
-    const originalPath = path.resolve(resolvedRoot, relPath);
-    if (!originalPath.startsWith(`${resolvedRoot}${path.sep}`)) {
-      next();
-      return;
-    }
-
-    const brPath = `${originalPath}.br`;
-    if (!fs.existsSync(brPath)) {
-      next();
-      return;
-    }
-
-    try {
-      if (!fs.statSync(brPath).isFile()) {
-        next();
-        return;
-      }
-    } catch {
-      next();
-      return;
-    }
-
-    res.setHeader('Content-Encoding', 'br');
+    res.setHeader('Content-Encoding', hit.encoding === 'br' ? 'br' : 'gzip');
     res.setHeader('Vary', 'Accept-Encoding');
-    res.setHeader('Content-Type', resolveStaticContentType(originalPath));
-    applyStaticCacheHeaders(res, originalPath, isProd);
-    res.sendFile(brPath);
+    res.setHeader('Content-Type', resolveStaticContentType(hit.urlPath));
+    applyStaticCacheHeaders(res, hit.urlPath, isProd);
+    res.sendFile(hit.filePath);
   };
 }
 
@@ -595,6 +557,12 @@ async function buildRouteSeoHtml(template: string, req: express.Request, useHtml
     projectCases,
     usdUahRate: snapshot.usdUahRate,
     socialLinks: snapshot.socialLinks,
+    initialState: {
+      products: snapshot.products,
+      projects: snapshot.projects,
+      usdUahRate: snapshot.usdUahRate,
+      socialLinks: snapshot.socialLinks,
+    },
   });
 
   if (useHtmlCache && !querySearch) {
@@ -1174,15 +1142,16 @@ async function startServer() {
   });
 
   app.get('/api/public/config', asyncHandler(async (req, res) => {
-    const cached = getCachedSingletonEntry('public_config');
+    const cached = await getCachedHttpEntryWithRedis(singletonCache, 'singleton', 'public_config');
     if (cached) {
       res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-      res.setHeader('ETag', cached.etag);
-      if (isIfNoneMatchHit(req, cached.etag)) {
+      res.setHeader('ETag', cached.entry.etag);
+      res.setHeader('X-Cache', cached.source);
+      if (isIfNoneMatchHit(req, cached.entry.etag)) {
         res.status(304).end();
         return;
       }
-      res.type(cached.contentType).send(cached.body);
+      res.type(cached.entry.contentType).send(cached.entry.body);
       return;
     }
 
@@ -1195,7 +1164,7 @@ async function startServer() {
       socialLinks,
     });
     const etag = makeWeakEtag(body);
-    setCachedSingletonEntry('public_config', {
+    setCachedHttpEntryWithRedis(singletonCache, 'singleton', 'public_config', {
       etag,
       contentType: 'application/json; charset=utf-8',
       body,
@@ -1203,25 +1172,27 @@ async function startServer() {
     });
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.setHeader('ETag', etag);
+    res.setHeader('X-Cache', 'MISS');
     res.type('application/json; charset=utf-8').send(body);
   }));
 
   app.get('/api/projects', asyncHandler(async (req, res) => {
-    const cached = getCachedSingletonEntry('projects');
+    const cached = await getCachedHttpEntryWithRedis(singletonCache, 'singleton', 'projects');
     if (cached) {
       res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
-      res.setHeader('ETag', cached.etag);
-      if (isIfNoneMatchHit(req, cached.etag)) {
+      res.setHeader('ETag', cached.entry.etag);
+      res.setHeader('X-Cache', cached.source);
+      if (isIfNoneMatchHit(req, cached.entry.etag)) {
         res.status(304).end();
         return;
       }
-      res.type(cached.contentType).send(cached.body);
+      res.type(cached.entry.contentType).send(cached.entry.body);
       return;
     }
 
     const body = JSON.stringify({ projects: await listProjectCases() });
     const etag = makeWeakEtag(body);
-    setCachedSingletonEntry('projects', {
+    setCachedHttpEntryWithRedis(singletonCache, 'singleton', 'projects', {
       etag,
       contentType: 'application/json; charset=utf-8',
       body,
@@ -1229,6 +1200,7 @@ async function startServer() {
     });
     res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.setHeader('ETag', etag);
+    res.setHeader('X-Cache', 'MISS');
     res.type('application/json; charset=utf-8').send(body);
   }));
 
@@ -1242,16 +1214,16 @@ async function startServer() {
     const sort = typeof req.query.sort === 'string' ? req.query.sort : undefined;
 
     const cacheKey = buildCatalogCacheKey({ cat, brand, q, inStockOnly, stock, sort });
-    const cached = getCachedCatalogEntry(cacheKey);
+    const cached = await getCachedHttpEntryWithRedis(catalogResponseCache, 'catalog', cacheKey);
     if (cached) {
       res.setHeader('Cache-Control', `public, max-age=${Math.round(CATALOG_CACHE_TTL_MS / 1000)}, stale-while-revalidate=60`);
-      res.setHeader('ETag', cached.etag);
-      res.setHeader('X-Cache', 'HIT');
-      if (isIfNoneMatchHit(req, cached.etag)) {
+      res.setHeader('ETag', cached.entry.etag);
+      res.setHeader('X-Cache', cached.source);
+      if (isIfNoneMatchHit(req, cached.entry.etag)) {
         res.status(304).end();
         return;
       }
-      res.type(cached.contentType).send(cached.body);
+      res.type(cached.entry.contentType).send(cached.entry.body);
       return;
     }
 
@@ -1275,7 +1247,7 @@ async function startServer() {
       },
     });
     const etag = makeWeakEtag(body);
-    setCachedCatalogEntry(cacheKey, {
+    setCachedHttpEntryWithRedis(catalogResponseCache, 'catalog', cacheKey, {
       etag,
       contentType: 'application/json; charset=utf-8',
       body,
@@ -1290,16 +1262,16 @@ async function startServer() {
 
   app.get('/api/catalog/:id', asyncHandler(async (req, res) => {
     const productId = String(req.params.id || '');
-    const cached = getCachedProductEntry(productId);
+    const cached = await getCachedHttpEntryWithRedis(productDetailCache, 'product', productId);
     if (cached) {
       res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-      res.setHeader('ETag', cached.etag);
-      res.setHeader('X-Cache', 'HIT');
-      if (isIfNoneMatchHit(req, cached.etag)) {
+      res.setHeader('ETag', cached.entry.etag);
+      res.setHeader('X-Cache', cached.source);
+      if (isIfNoneMatchHit(req, cached.entry.etag)) {
         res.status(304).end();
         return;
       }
-      res.type(cached.contentType).send(cached.body);
+      res.type(cached.entry.contentType).send(cached.entry.body);
       return;
     }
 
@@ -1310,7 +1282,7 @@ async function startServer() {
     }
     const body = JSON.stringify({ product });
     const etag = makeWeakEtag(body);
-    setCachedProductEntry(productId, {
+    setCachedHttpEntryWithRedis(productDetailCache, 'product', productId, {
       etag,
       contentType: 'application/json; charset=utf-8',
       body,

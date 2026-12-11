@@ -153,26 +153,12 @@ export default defineConfig(() => {
               },
             },
             {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+              urlPattern: /^\/fonts\/.*\.woff2$/i,
               handler: 'CacheFirst',
               options: {
-                cacheName: 'google-fonts-cache',
+                cacheName: 'local-fonts-cache',
                 expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
+                  maxEntries: 32,
                   maxAgeSeconds: 60 * 60 * 24 * 365,
                 },
                 cacheableResponse: {
@@ -188,9 +174,9 @@ export default defineConfig(() => {
           navigateFallback: '/index.html',
         },
       }),
-      // Pre-compress JS, CSS, HTML, SVG, JSON, and manifest assets to .br (Brotli)
+      // Pre-compress JS, CSS, HTML, SVG, JSON, and manifest assets to .br (Brotli) and .gz (Gzip)
       compression({
-        algorithms: ['brotliCompress'],
+        algorithms: ['brotliCompress', 'gzip'],
         threshold: 1024,
         exclude: [/\.(png|jpe?g|webp|gif|ico|woff2?|mp4|webm|br|gz)$/i],
         deleteOriginalAssets: false,

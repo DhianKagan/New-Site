@@ -6,6 +6,7 @@ import { formatUahFromUsd } from '../lib/currency.ts';
 import { formatPlainUah, getProductMonthlyAnchor, getSolarPanelConditionalAnchor } from '../lib/installment.ts';
 import { isFullSolarKit } from '../lib/calculators.ts';
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
+import { prefetchModalChunk, prefetchRouteChunk } from '../lib/prefetchChunks.ts';
 import { cn } from '../lib/utils.ts';
 
 const CAT_LABELS: Record<string, string> = {
@@ -95,6 +96,8 @@ export const ProductCard = memo(function ProductCard({
         <button
           type="button"
           onClick={() => onSelect(product)}
+          onPointerEnter={() => prefetchModalChunk('product')}
+          onFocus={() => prefetchModalChunk('product')}
           aria-label={localizedTitle}
           className="w-full h-full block text-left cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2]"
         >
@@ -160,6 +163,8 @@ export const ProductCard = memo(function ProductCard({
                   e.stopPropagation();
                   onQuickView(product);
                 }}
+                onPointerEnter={() => prefetchModalChunk('quickView')}
+                onFocus={() => prefetchModalChunk('quickView')}
                 aria-label={`${tr('Швидкий перегляд', 'Быстрый просмотр')}: ${localizedTitle}`}
                 title={tr('Швидкий перегляд', 'Быстрый просмотр')}
                 className="w-9 h-9 rounded-lg bg-white/92 hover:bg-[#0b66b2] text-[#061c36] hover:text-white border border-sky-100 shadow-xs flex items-center justify-center transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2]"
@@ -184,6 +189,8 @@ export const ProductCard = memo(function ProductCard({
           <button
             type="button"
             onClick={() => onSelect(product)}
+            onPointerEnter={() => prefetchModalChunk('product')}
+            onFocus={() => prefetchModalChunk('product')}
             className="text-left block w-full min-w-0 cursor-pointer group"
           >
             <h3
@@ -236,6 +243,8 @@ export const ProductCard = memo(function ProductCard({
                       ) : null}
                       <a
                         href="/credit-terms"
+                        onPointerEnter={() => prefetchRouteChunk('credit-terms')}
+                        onFocus={() => prefetchRouteChunk('credit-terms')}
                         onClick={(e) => {
                           e.stopPropagation();
                           if (onNavigateCreditTerms && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
@@ -306,6 +315,8 @@ export const ProductCard = memo(function ProductCard({
               <button
                 type="button"
                 onClick={() => onAddToCart(product)}
+                onPointerEnter={() => prefetchModalChunk('cart')}
+                onFocus={() => prefetchModalChunk('cart')}
                 className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#f59e0b] hover:bg-[#d97706] text-[#061c36] hover:text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 <ShoppingBag className="w-3.5 h-3.5" />
@@ -315,6 +326,8 @@ export const ProductCard = memo(function ProductCard({
               <button
                 type="button"
                 onClick={() => onRequestQuote(product)}
+                onPointerEnter={() => prefetchModalChunk('lead')}
+                onFocus={() => prefetchModalChunk('lead')}
                 className="inline-flex items-center gap-1 px-3.5 py-2 rounded-lg bg-[#0b66b2] hover:bg-[#08508e] text-white text-xs font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer"
               >
                 {tr('Розстрочка 0%', 'Рассрочка 0%')}
@@ -327,6 +340,8 @@ export const ProductCard = memo(function ProductCard({
             <button
               type="button"
               onClick={() => onCalculatePayback?.(product)}
+              onPointerEnter={() => prefetchModalChunk('payback')}
+              onFocus={() => prefetchModalChunk('payback')}
               className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg border bg-[#f0f7ff]/90 hover:bg-[#e0f0ff] border-sky-200/90 text-[#061c36] hover:text-[#054d8c] text-xs font-bold transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2]"
             >
               <Calculator className="w-3.5 h-3.5 shrink-0 text-[#0284c7]" />

@@ -24,6 +24,7 @@ import {
   resolveGoogleProductCategory,
   resolveProductTypeLabel,
 } from '../src/lib/seoSchema.ts';
+import { SSR_INITIAL_STATE_SCRIPT_ID, type SsrInitialState } from '../src/lib/ssrHydration.ts';
 import { escapeXml } from './sitemap.ts';
 
 export {
@@ -34,7 +35,15 @@ export {
 };
 
 function safeJsonLdString(value: unknown): string {
-  return JSON.stringify(value).replace(/</g, '\\u003c').replace(/>/g, '\\u003e');
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+export function serializeSsrInitialState(state: SsrInitialState): string {
+  return safeJsonLdString(state);
 }
 
 function formatServerPriceLabel(priceUsd: number, usdUahRate?: number | null): string {
@@ -313,6 +322,7 @@ export interface RouteSeoInput {
   projectCases?: ProjectCase[];
   usdUahRate?: number | null;
   socialLinks?: Partial<SocialLinksConfig>;
+  initialState?: SsrInitialState;
 }
 
 export function renderRouteSeoHtml(input: RouteSeoInput): string {
@@ -558,6 +568,15 @@ export function renderRouteSeoHtml(input: RouteSeoInput): string {
     }
     if (ssrRootHtml) {
       html = html.replace(/<div\s+id="root"\s*><\/div>/i, () => `<div id="root">${ssrRootHtml}</div>`);
+    }
+
+    if (input.initialState) {
+      const stateScript = `<script id="${SSR_INITIAL_STATE_SCRIPT_ID}" type="application/json">${serializeSsrInitialState(input.initialState)}</script>`;
+      if (html.includes('<script type="module"')) {
+        html = html.replace(/<script\s+type="module"/i, () => `${stateScript}\n    <script type="module"`);
+      } else {
+        html = html.replace(/<\/body>/i, () => `    ${stateScript}\n  </body>`);
+      }
     }
   }
 

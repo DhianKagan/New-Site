@@ -8,6 +8,13 @@
       "when": 1796932147741,
       "tag": "0000_safe_cyclops",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796994675364,
+      "tag": "0001_dusty_starhawk",
+      "breakpoints": true
     }
   ]
 }

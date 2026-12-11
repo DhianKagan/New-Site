@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 
 export const VIDEO_BACKGROUND_DEFAULT_URL = 'https://www.youtube.com/watch?v=o7fTs8et1QM';
-const FALLBACK_POSTER_URL = '/assets/energocomfort/sto_110kw.jpg';
+const FALLBACK_POSTER_URL = '/assets/energocomfort/sto_110kw.jpg.webp';
 
 export interface VideoTimeSegment {
   start?: number;
