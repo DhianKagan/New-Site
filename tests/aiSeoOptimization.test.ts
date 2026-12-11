@@ -85,7 +85,7 @@ test('server.ts wires compression, expanded AI crawler rules in robots.txt, and 
   assert.match(serverSrc, /app\.use\(compression\(/);
   assert.match(serverSrc, /User-agent: Claude-SearchBot/);
   assert.match(serverSrc, /User-agent: Applebot-Extended/);
-  assert.match(serverSrc, /Agentmap:/);
+  assert.match(serverSrc, /# Agentmap:/);
   assert.match(serverSrc, /# LLMs-Full:/);
   assert.match(serverSrc, /app\.get\('\/llms-full\.txt'/);
   assert.match(serverSrc, /app\.get\(\['\/ai-catalog\.json',\s*'\/\.well-known\/ard\.json'\]/);

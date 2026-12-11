@@ -847,7 +847,7 @@ async function startServer() {
         ...commonRules,
         '',
         `Sitemap: ${baseUrl}/sitemap.xml`,
-        `Agentmap: ${baseUrl}/.well-known/ard.json`,
+        `# Agentmap: ${baseUrl}/.well-known/ard.json`,
         `# LLMs: ${baseUrl}/llms.txt`,
         `# LLMs-Full: ${baseUrl}/llms-full.txt`,
         `# ARD: ${baseUrl}/.well-known/ai-catalog.json`,

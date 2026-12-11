@@ -1150,8 +1150,41 @@ function AppContent() {
   useEffect(() => {
     void fetchCatalog();
     void fetchProjects();
-    void fetchPublicConfig();
     void fetchAuthStatus();
+
+    let timeoutId: number | undefined;
+    let idleId: number | undefined;
+    const schedulePublicConfig = () => {
+      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+        idleId = window.requestIdleCallback(() => {
+          void fetchPublicConfig();
+        }, { timeout: 3000 });
+      } else {
+        timeoutId = window.setTimeout(() => {
+          void fetchPublicConfig();
+        }, 2500);
+      }
+    };
+
+    const onLoad = () => {
+      timeoutId = window.setTimeout(schedulePublicConfig, 1200);
+    };
+
+    if (typeof document !== 'undefined' && document.readyState === 'complete') {
+      onLoad();
+    } else if (typeof window !== 'undefined') {
+      window.addEventListener('load', onLoad, { once: true });
+    }
+
+    return () => {
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('load', onLoad);
+        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
+        if (idleId !== undefined && typeof window.cancelIdleCallback === 'function') {
+          window.cancelIdleCallback(idleId);
+        }
+      }
+    };
   }, [fetchCatalog, fetchProjects, fetchPublicConfig, fetchAuthStatus]);
 
   useEffect(() => {

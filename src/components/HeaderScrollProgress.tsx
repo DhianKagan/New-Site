@@ -28,8 +28,12 @@ export function HeaderScrollProgress({ routeKey }: HeaderScrollProgressProps) {
 
     const measure = () => {
       rafId = 0;
+      const scrollY = window.scrollY || 0;
+      if (scrollY <= 1) {
+        setProgress((prev) => (prev === 0 ? prev : 0));
+        return;
+      }
       const doc = document.documentElement;
-      const scrollY = window.scrollY || doc.scrollTop || 0;
       const next = calculateScrollProgressPct(scrollY, doc.scrollHeight, window.innerHeight);
       setProgress((prev) => (prev === next ? prev : next));
     };
@@ -39,7 +43,9 @@ export function HeaderScrollProgress({ routeKey }: HeaderScrollProgressProps) {
       rafId = window.requestAnimationFrame(measure);
     };
 
-    scheduleMeasure();
+    if ((window.scrollY || 0) > 1) {
+      scheduleMeasure();
+    }
     window.addEventListener('scroll', scheduleMeasure, { passive: true });
     window.addEventListener('resize', scheduleMeasure, { passive: true });
 

@@ -1240,7 +1240,7 @@ export function HomeView({
                   costUah: unified.inverterCostUah,
                   imageSrc:
                     unified.matchedInverter?.img ||
-                    '/assets/products/dyness-d5-0k-ls-5kw-48v-hybrid-inverter.png',
+                    '/assets/products/dyness-d5-0k-ls-5kw-48v-hybrid-inverter.png.webp',
                   imageAlt: tr('Гібридний інвертор', 'Гибридный инвертор'),
                   placeholderTone: 'inverters' as const,
                   Icon: Cpu,
@@ -1256,7 +1256,7 @@ export function HomeView({
                   costUah: unified.batteryCostUah,
                   imageSrc:
                     unified.matchedBattery?.img ||
-                    '/assets/products/felicity-fla48200-eu-10kwh-48v-lifepo4.png',
+                    '/assets/products/felicity-fla48200-eu-10kwh-48v-lifepo4.png.webp',
                   imageAlt: tr('Акумуляторна батарея LiFePO4', 'Аккумуляторная батарея LiFePO4'),
                   placeholderTone: 'batteries' as const,
                   Icon: BatteryCharging,
@@ -1272,7 +1272,7 @@ export function HomeView({
                   costUah: unified.panelsCostUah,
                   imageSrc:
                     unified.matchedPanel?.img ||
-                    '/assets/products/hanersun-hitouch-6n-hn21rn-54ht-500w-bifacial-n-type.png',
+                    '/assets/products/hanersun-hitouch-6n-hn21rn-54ht-500w-bifacial-n-type.png.webp',
                   imageAlt: tr('Сонячні фотомодулі', 'Солнечные фотомодули'),
                   placeholderTone: 'panels' as const,
                   Icon: Sun,

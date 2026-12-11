@@ -107,3 +107,17 @@ test('SmartImage and catalog product views implement progressive blur-up loading
     assert.match(fileSrc, /placeholderTone=/, `${rel} should pass category placeholderTone`);
   }
 });
+
+import { preferWebpAssetUrl } from '../src/lib/utils.ts';
+
+test('preferWebpAssetUrl upgrades legacy png/jpg assets under energocomfort/brands/products to WebP safely', () => {
+  assert.equal(preferWebpAssetUrl('/assets/energocomfort/sto_110kw.jpg'), '/assets/energocomfort/sto_110kw.jpg.webp');
+  assert.equal(
+    preferWebpAssetUrl('/assets/products/hanersun-hitouch-6n-hn21rn-54ht-500w-bifacial-n-type.png?v=1'),
+    '/assets/products/hanersun-hitouch-6n-hn21rn-54ht-500w-bifacial-n-type.png.webp?v=1',
+  );
+  assert.equal(preferWebpAssetUrl('/assets/energocomfort/sto_110kw.jpg.webp'), '/assets/energocomfort/sto_110kw.jpg.webp');
+  assert.equal(preferWebpAssetUrl('/assets/energocomfort/logo_mark.svg'), '/assets/energocomfort/logo_mark.svg');
+  assert.equal(preferWebpAssetUrl('/uploads/photo.png'), '/uploads/photo.png');
+  assert.equal(preferWebpAssetUrl('https://example.com/a.jpg'), 'https://example.com/a.jpg');
+});

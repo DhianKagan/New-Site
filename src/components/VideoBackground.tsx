@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { preferWebpAssetUrl } from '../lib/utils.ts';
 
 export const VIDEO_BACKGROUND_DEFAULT_URL = 'https://www.youtube.com/watch?v=o7fTs8et1QM';
 const FALLBACK_POSTER_URL = '/assets/energocomfort/sto_110kw.jpg.webp';
@@ -556,20 +557,29 @@ export function VideoBackground({
         style={allowYouTubeIframe ? { containerType: 'size' } : undefined}
       >
         {/* Poster fallback layer ensures instant visual coverage while video initializes */}
-        {allowYouTubeIframe && (
-          <img
-            src={poster}
-            alt=""
-            aria-hidden="true"
-            width={1280}
-            height={720}
-            loading={lazy ? 'lazy' : 'eager'}
-            decoding={lazy ? 'async' : 'sync'}
-            className={`absolute inset-0 w-full h-full object-cover video-bg-poster-motion ${
-              isLightTone ? 'brightness-95 saturate-105' : 'brightness-90'
-            }`}
-          />
-        )}
+        {allowYouTubeIframe && (() => {
+          const resolvedPoster = preferWebpAssetUrl(poster);
+          const posterSrcSet =
+            resolvedPoster === '/assets/energocomfort/sto_110kw.jpg.webp'
+              ? '/assets/energocomfort/sto_110kw-sm.webp 640w, /assets/energocomfort/sto_110kw.jpg.webp 1280w'
+              : undefined;
+          return (
+            <img
+              src={resolvedPoster}
+              srcSet={posterSrcSet}
+              sizes={posterSrcSet ? '100vw' : undefined}
+              alt=""
+              aria-hidden="true"
+              width={1280}
+              height={720}
+              loading={lazy ? 'lazy' : 'eager'}
+              decoding={lazy ? 'async' : 'sync'}
+              className={`absolute inset-0 w-full h-full object-cover video-bg-poster-motion ${
+                isLightTone ? 'brightness-95 saturate-105' : 'brightness-90'
+              }`}
+            />
+          );
+        })()}
 
         {shouldRenderMedia && allowYouTubeIframe &&
           (youtubeEmbedUrl ? (

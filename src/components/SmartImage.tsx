@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Sun } from 'lucide-react';
 import type { ProductCategory } from '../types.ts';
-import { cn } from '../lib/utils.ts';
+import { cn, preferWebpAssetUrl } from '../lib/utils.ts';
 
 interface SmartImageProps {
   src: string;
@@ -21,7 +21,7 @@ interface SmartImageProps {
 const RESPONSIVE_WEBP_VARIANTS: Record<string, { srcSet: string; defaultSizes: string }> = {
   '/assets/energocomfort/sto_110kw.jpg.webp': {
     srcSet: '/assets/energocomfort/sto_110kw-sm.webp 640w, /assets/energocomfort/sto_110kw.jpg.webp 1280w',
-    defaultSizes: '(max-width: 768px) 95vw, 480px',
+    defaultSizes: '(max-width: 1024px) 95vw, 520px',
   },
   '/assets/energocomfort/factory_110kw.png.webp': {
     srcSet: '/assets/energocomfort/factory_110kw-sm.webp 640w, /assets/energocomfort/factory_110kw.png.webp 1280w',
@@ -58,6 +58,29 @@ const RESPONSIVE_WEBP_VARIANTS: Record<string, { srcSet: string; defaultSizes: s
   '/assets/energocomfort/brand_solax.png.webp': {
     srcSet: '/assets/energocomfort/brand_solax-sm.webp 240w, /assets/energocomfort/brand_solax.png.webp 648w',
     defaultSizes: '120px',
+  },
+  '/assets/energocomfort/brand_deye.png.webp': {
+    srcSet: '/assets/energocomfort/brand_deye-sm.webp 100w, /assets/energocomfort/brand_deye.png.webp 300w',
+    defaultSizes: '48px',
+  },
+  '/assets/brands/brand_byd.png.webp': {
+    srcSet: '/assets/brands/brand_byd-sm.webp 128w, /assets/brands/brand_byd.png.webp 260w',
+    defaultSizes: '64px',
+  },
+  '/assets/products/sonyachna-stantsiya-deye-6kw-akb-5kwh-trina-bifacial-pid-klyuch.png.webp': {
+    srcSet:
+      '/assets/products/sonyachna-stantsiya-deye-6kw-akb-5kwh-trina-bifacial-pid-klyuch-sm.webp 480w, /assets/products/sonyachna-stantsiya-deye-6kw-akb-5kwh-trina-bifacial-pid-klyuch.png.webp 900w',
+    defaultSizes: '(max-width: 768px) 90vw, 480px',
+  },
+  '/assets/products/felicity-fla48200-eu-10kwh-48v-lifepo4.png.webp': {
+    srcSet:
+      '/assets/products/felicity-fla48200-eu-10kwh-48v-lifepo4-sm.webp 320w, /assets/products/felicity-fla48200-eu-10kwh-48v-lifepo4.png.webp 800w',
+    defaultSizes: '(max-width: 768px) 50vw, 240px',
+  },
+  '/assets/products/hanersun-hitouch-6n-hn21rn-54ht-500w-bifacial-n-type.png.webp': {
+    srcSet:
+      '/assets/products/hanersun-hitouch-6n-hn21rn-54ht-500w-bifacial-n-type-sm.webp 260w, /assets/products/hanersun-hitouch-6n-hn21rn-54ht-500w-bifacial-n-type.png.webp 378w',
+    defaultSizes: '(max-width: 768px) 50vw, 200px',
   },
 };
 
@@ -132,23 +155,24 @@ export function SmartImage({
   srcSet,
   sizes,
 }: SmartImageProps) {
+  const resolvedSrc = useMemo(() => preferWebpAssetUrl(src), [src]);
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
-  const failed = !src || failedSrc === src;
-  const isLoaded = Boolean(src) && loadedSrc === src;
+  const failed = !resolvedSrc || failedSrc === resolvedSrc;
+  const isLoaded = Boolean(resolvedSrc) && loadedSrc === resolvedSrc;
 
   useEffect(() => {
     const img = imgRef.current;
-    if (img && src && img.complete && img.naturalWidth > 0) {
-      setLoadedSrc(src);
+    if (img && resolvedSrc && img.complete && img.naturalWidth > 0) {
+      setLoadedSrc(resolvedSrc);
     }
-  }, [src]);
+  }, [resolvedSrc]);
 
   const placeholderUri = useMemo(
-    () => (progressive && src ? buildBlurPlaceholderDataUri(src, placeholderTone) : ''),
-    [progressive, src, placeholderTone],
+    () => (progressive && resolvedSrc ? buildBlurPlaceholderDataUri(resolvedSrc, placeholderTone) : ''),
+    [progressive, resolvedSrc, placeholderTone],
   );
 
   if (failed) {
@@ -168,7 +192,8 @@ export function SmartImage({
   }
 
   const attrs = resolveSmartImageAttrs({ priority, loading });
-  const responsiveVariant = RESPONSIVE_WEBP_VARIANTS[src];
+  const variantKey = resolvedSrc.split(/[?#]/)[0] ?? resolvedSrc;
+  const responsiveVariant = RESPONSIVE_WEBP_VARIANTS[variantKey];
   const resolvedSrcSet = srcSet ?? responsiveVariant?.srcSet;
   const resolvedSizes = resolvedSrcSet ? (sizes ?? responsiveVariant?.defaultSizes) : undefined;
 
@@ -176,7 +201,7 @@ export function SmartImage({
     const imgElement = (
       <img
         ref={imgRef}
-        src={src}
+        src={resolvedSrc}
         srcSet={resolvedSrcSet}
         sizes={resolvedSizes}
         alt={alt}
@@ -186,8 +211,8 @@ export function SmartImage({
         fetchPriority={attrs.fetchPriority}
         decoding={attrs.decoding}
         referrerPolicy="no-referrer"
-        onLoad={() => setLoadedSrc(src)}
-        onError={() => setFailedSrc(src)}
+        onLoad={() => setLoadedSrc(resolvedSrc)}
+        onError={() => setFailedSrc(resolvedSrc)}
         className={className}
       />
     );
@@ -223,7 +248,7 @@ export function SmartImage({
       )}
       <img
         ref={imgRef}
-        src={src}
+        src={resolvedSrc}
         srcSet={resolvedSrcSet}
         sizes={resolvedSizes}
         alt={alt}
@@ -233,8 +258,8 @@ export function SmartImage({
         fetchPriority={attrs.fetchPriority}
         decoding={attrs.decoding}
         referrerPolicy="no-referrer"
-        onLoad={() => setLoadedSrc(src)}
-        onError={() => setFailedSrc(src)}
+        onLoad={() => setLoadedSrc(resolvedSrc)}
+        onError={() => setFailedSrc(resolvedSrc)}
         className={cn(
           'relative z-[1] transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none',
           isLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.03]',

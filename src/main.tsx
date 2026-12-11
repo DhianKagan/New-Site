@@ -1,5 +1,4 @@
 import {createRoot} from 'react-dom/client';
-import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import {initDynamicBlockGradients} from './lib/dynamicGradient.ts';
 import './index.css';
@@ -7,14 +6,20 @@ import './index.css';
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   const scheduleSwRegistration = () => {
     const startSw = () => {
-      registerSW({
-        immediate: false,
-      });
+      void import('virtual:pwa-register')
+        .then(({registerSW}) => {
+          registerSW({
+            immediate: false,
+          });
+        })
+        .catch(() => {
+          // Ignore transient SW registration failures
+        });
     };
     if (typeof window.requestIdleCallback === 'function') {
-      window.requestIdleCallback(startSw, { timeout: 2500 });
+      window.requestIdleCallback(startSw, { timeout: 3000 });
     } else {
-      window.setTimeout(startSw, 1200);
+      window.setTimeout(startSw, 2500);
     }
   };
 

@@ -6,6 +6,7 @@ import { getDb, isDatabaseConfigured } from './client.ts';
 import { logger } from '../logger.ts';
 import { isRedisConfigured, redisDel, redisGetJson, redisSetJson } from '../redis.ts';
 import { safeJsonParse, SEED_CATALOG_PATH, SEED_PROJECTS_PATH, writeJsonFileAtomic } from './utils.ts';
+import { preferWebpAssetUrl } from '../../src/lib/utils.ts';
 
 const CATALOG_CACHE_TTL_SEC = 300;
 const KEY_CATALOG_ALL = 'ec:v1:catalog:all';
@@ -62,7 +63,7 @@ function rowToProduct(r: typeof schema.productsTable.$inferSelect): Product {
     oldPrice: Number(r.oldPrice),
     inStock: Number(r.inStock) === 1,
     statusLabel: r.statusLabel,
-    img: r.img,
+    img: preferWebpAssetUrl(r.img),
     specs: safeJsonParse<[string, string][]>(r.specsJson, []),
     description: r.description,
     sourceUrl: r.sourceUrl,
@@ -75,7 +76,7 @@ function rowToProjectCase(r: typeof schema.projectsTable.$inferSelect): ProjectC
     seg: r.seg === 'b2b' ? 'b2b' : 'b2c',
     tag: r.tag,
     title: r.title,
-    img: r.img,
+    img: preferWebpAssetUrl(r.img),
     task: r.task,
     solution: r.solution,
     specs: r.specs,
@@ -1140,7 +1141,7 @@ export async function listSitemapProductEntries(): Promise<
     entries = rows.map((r) => ({
       id: r.id,
       title: r.title || '',
-      img: r.img || '',
+      img: preferWebpAssetUrl(r.img || ''),
       updatedAt: r.updatedAt || new Date().toISOString(),
     }));
   }

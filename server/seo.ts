@@ -160,6 +160,7 @@ function buildHomeSsrHtml(cleanBase: string, products: Product[] = [], usdUahRat
     `<p>${escapeXml(COMPANY_INFO.name)} · ${escapeXml(COMPANY_INFO.address)} · ${escapeXml(COMPANY_INFO.schedule)}</p>`,
     '<h1>Сонячні електростанції (СЕС) та системи резервного живлення в Одесі</h1>',
     '<p>Інженерна компанія та офіційний постачальник обладнання Energo Comfort: гібридні й мережеві сонячні електростанції 3–150 кВт під ключ, безшумні ДБЖ для дому та квартири з акумуляторами LiFePO4 (час перемикання &lt; 10 мс), інвертори Deye, SolaX, Solis, Must, панелі Jinko, Trina, JA Solar та державна розстрочка 0% Ощадбанк (Постанова КМУ №673).</p>',
+    '<img src="/assets/energocomfort/sto_110kw.jpg.webp" srcset="/assets/energocomfort/sto_110kw-sm.webp 640w, /assets/energocomfort/sto_110kw.jpg.webp 1280w" sizes="(max-width: 1024px) 95vw, 520px" alt="СТО для вантажного транспорту — PV 110 кВт · Гібрид 80 кВт · АКБ 160 кВт·год | Energo Comfort Одеса" width="1280" height="720" loading="eager" fetchpriority="high" decoding="sync" />',
     '</header>',
     `<section><h2>Категорії обладнання СЕС та резервного живлення</h2><ul>${categories}</ul></section>`,
     featuredProductsHtml ? `<section><h2>Популярні готові рішення та обладнання</h2><ul>${featuredProductsHtml}</ul></section>` : '',

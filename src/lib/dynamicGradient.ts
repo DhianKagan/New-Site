@@ -102,7 +102,9 @@ export function initDynamicBlockGradients(): () => void {
             pendingWrites.push({ el, xPct: pos.xPct, yPct: pos.yPct });
           }
 
-          applyPendingWrites(pendingWrites);
+          if (pendingWrites.length > 0) {
+            window.requestAnimationFrame(() => applyPendingWrites(pendingWrites));
+          }
         },
         { rootMargin: '180px 0px' },
       )
@@ -197,6 +199,15 @@ export function initDynamicBlockGradients(): () => void {
   window.addEventListener('resize', scheduleUpdate, { passive: true });
   reducedMotionQuery?.addEventListener?.('change', handleReducedMotionChange);
 
+  let syncRafId = 0;
+  const scheduleSyncObserved = () => {
+    if (syncRafId) return;
+    syncRafId = window.requestAnimationFrame(() => {
+      syncRafId = 0;
+      syncObservedElements();
+    });
+  };
+
   const rootEl = document.getElementById('root') ?? document.body;
   const mutationObserver =
     typeof MutationObserver !== 'undefined' && rootEl
@@ -210,7 +221,7 @@ export function initDynamicBlockGradients(): () => void {
             }
           }
           if (!hasElementChanges) return;
-          syncObservedElements();
+          scheduleSyncObserved();
         })
       : null;
   mutationObserver?.observe(rootEl, { childList: true, subtree: true });
@@ -219,6 +230,7 @@ export function initDynamicBlockGradients(): () => void {
 
   return () => {
     if (rafId) window.cancelAnimationFrame(rafId);
+    if (syncRafId) window.cancelAnimationFrame(syncRafId);
     window.removeEventListener('scroll', scheduleUpdate, true);
     window.removeEventListener('resize', scheduleUpdate);
     reducedMotionQuery?.removeEventListener?.('change', handleReducedMotionChange);
