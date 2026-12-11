@@ -56,6 +56,7 @@ test('buildSecurityHeaders adds HSTS on HTTPS and frame protection only when ena
   assert.equal(previewHeaders['Referrer-Policy'], 'strict-origin-when-cross-origin');
   assert.equal(previewHeaders['Permissions-Policy'], 'camera=(), microphone=(), geolocation=()');
   assert.equal(previewHeaders['X-Permitted-Cross-Domain-Policies'], 'none');
+  assert.equal(previewHeaders['Cross-Origin-Opener-Policy'], 'same-origin-allow-popups');
   assert.equal(previewHeaders['Strict-Transport-Security'], 'max-age=31536000; includeSubDomains');
   assert.equal(previewHeaders['X-Frame-Options'], undefined);
   assert.doesNotMatch(previewHeaders['Content-Security-Policy'], /frame-ancestors/);

@@ -707,6 +707,9 @@ export function HomeView({
                       key={`${activeHeroCase.id}-${activeHeroCase.img}`}
                       src={activeHeroCase.img}
                       alt={`${isRussian ? activeHeroCase.titleRu ?? activeHeroCase.title : activeHeroCase.title} — ${isRussian ? activeHeroCase.specsRu ?? activeHeroCase.specs : activeHeroCase.specs} | Energo Comfort Одеса`}
+                      width={1280}
+                      height={720}
+                      sizes="(max-width: 1024px) 95vw, 520px"
                       priority
                       className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-[1.02]"
                     />
@@ -978,6 +981,8 @@ export function HomeView({
                   <SmartImage
                     src={b.logo}
                     alt={`${b.name} — офіційне обладнання Energo Comfort`}
+                    width={b.width}
+                    height={b.height}
                     loading="lazy"
                     className={`${b.sizeClass} object-contain`}
                   />
@@ -1279,7 +1284,7 @@ export function HomeView({
                   type="button"
                   aria-pressed={active}
                   onClick={() => toggleComponentBlock(key)}
-                  className={`rounded-xl border-2 px-3 py-2 text-left transition-all cursor-pointer flex items-center gap-2.5 ${
+                  className={`rounded-xl border-2 px-3 py-2 text-left transition-[border-color,background-color,opacity] cursor-pointer flex items-center gap-2.5 ${
                     active
                       ? 'border-[#0b66b2] bg-white shadow-xs'
                       : 'border-sky-200/70 bg-white/60 opacity-75 hover:opacity-100 hover:border-sky-300'
@@ -1289,6 +1294,8 @@ export function HomeView({
                     <SmartImage
                       src={imageSrc}
                       alt={imageAlt}
+                      width={44}
+                      height={44}
                       loading="lazy"
                       progressive
                       placeholderTone={placeholderTone}
@@ -1454,7 +1461,7 @@ export function HomeView({
                                 type="button"
                                 aria-pressed={selected}
                                 onClick={() => setCriticalSharePct(opt.pct)}
-                                className={`rounded-xl border p-2 text-left transition-all cursor-pointer ${
+                                className={`rounded-xl border p-2 text-left transition-colors cursor-pointer ${
                                   selected
                                     ? 'border-[#0b66b2] bg-[#e6f2fc] text-[#07213e] shadow-2xs ring-1 ring-[#0b66b2]/30'
                                     : 'border-sky-200/80 bg-white/80 text-[#1c3d5e] hover:border-sky-300'
@@ -1496,7 +1503,7 @@ export function HomeView({
                 }
                 title={!inModal ? tr('Натисніть, щоб відкрити розрахунок у розгорнутому вікні', 'Нажмите, чтобы открыть расчёт в развёрнутом окне') : undefined}
                 className={`lg:col-span-7 ec-glass-sapphire text-white rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-4 ${
-                  !inModal ? 'cursor-pointer hover:ring-2 hover:ring-sky-300/60 transition-all' : ''
+                  !inModal ? 'cursor-pointer hover:ring-2 hover:ring-sky-300/60 transition-[box-shadow]' : ''
                 }`}
               >
                 <div className="space-y-3.5">
@@ -1952,35 +1959,84 @@ export function HomeView({
                             {tr('Відкрити у каталозі →', 'Открыть в каталоге →')}
                           </button>
                         </div>
-                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-                          {matchedCalculatorProducts.map((prod) => (
-                            <button
-                              key={`calc-modal-prod-${prod.id}`}
-                              type="button"
-                              onClick={() => {
-                                setCalcModalOpen(false);
-                                onSelectProduct(prod);
-                              }}
-                              className="rounded-2xl border border-sky-200/90 bg-white hover:border-[#0b66b2] p-3 text-left transition-all hover:shadow-md cursor-pointer flex items-center gap-3"
-                            >
-                              <SmartImage
-                                src={prod.img}
-                                alt={isRussian ? prod.titleRu ?? prod.title : prod.title}
-                                wrapperClassName="w-14 h-14 rounded-xl bg-slate-50 border border-slate-100 shrink-0"
-                                className={`w-full h-full ${prod.isKit ? 'object-cover' : 'object-contain p-1'}`}
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="text-xs font-bold text-[#07213e] leading-snug break-words">
-                                  {isRussian ? prod.titleRu ?? prod.title : prod.title}
+                        <div
+                          className={
+                            matchedCalculatorProducts.length === 1
+                              ? 'grid grid-cols-1 max-w-sm gap-3'
+                              : matchedCalculatorProducts.length === 2
+                                ? 'grid grid-cols-1 sm:grid-cols-2 gap-3'
+                                : matchedCalculatorProducts.length === 3
+                                  ? 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3'
+                                  : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3'
+                          }
+                        >
+                          {matchedCalculatorProducts.map((prod) => {
+                            const prodTitle = isRussian ? prod.titleRu ?? prod.title : prod.title;
+                            const useCover = prod.isKit && prod.id !== 'vysokovoltna-sistema-solax-x3-ies-p15b15';
+                            const prodInstallment = getProductMonthlyAnchor(prod.price, resolvedUsdRate);
+                            return (
+                              <button
+                                key={`calc-modal-prod-${prod.id}`}
+                                type="button"
+                                onClick={() => {
+                                  setCalcModalOpen(false);
+                                  onSelectProduct(prod);
+                                }}
+                                className="group rounded-2xl border border-sky-200/90 bg-white hover:border-[#0b66b2] hover:shadow-md transition-[border-color,box-shadow] cursor-pointer overflow-hidden flex flex-col text-left min-w-0"
+                              >
+                                <div className="relative h-28 w-full bg-slate-50/90 border-b border-sky-100/80 overflow-hidden shrink-0">
+                                  <SmartImage
+                                    src={prod.img}
+                                    alt={prodTitle}
+                                    width={240}
+                                    height={112}
+                                    progressive
+                                    placeholderTone={prod.cat}
+                                    wrapperClassName="w-full h-full"
+                                    className={`w-full h-full transition-transform duration-200 group-hover:scale-[1.03] ${
+                                      useCover ? 'object-cover' : 'object-contain p-2'
+                                    }`}
+                                  />
+                                  {prod.brand && (
+                                    <span className="absolute top-2 left-2 z-10 px-2 py-0.5 rounded-md bg-white/95 border border-sky-100 text-[10px] font-extrabold text-[#0b66b2] shadow-2xs">
+                                      {prod.brand}
+                                    </span>
+                                  )}
+                                  <span
+                                    className={`absolute top-2 right-2 z-10 px-1.5 py-0.5 rounded-md text-[10px] font-bold border shadow-2xs ${
+                                      prod.inStock
+                                        ? 'bg-emerald-50/95 text-emerald-800 border-emerald-200'
+                                        : 'bg-amber-50/95 text-amber-800 border-amber-200'
+                                    }`}
+                                  >
+                                    {prod.inStock ? tr('В наявності', 'В наличии') : tr('Під замовлення', 'Под заказ')}
+                                  </span>
                                 </div>
-                                <div className="mt-1 font-mono text-xs font-extrabold text-[#0b66b2] tabular-nums">
-                                  {prod.price > 0
-                                    ? `${Math.round(prod.price * resolvedUsdRate).toLocaleString('uk-UA')} ₴`
-                                    : tr('За запитом', 'По запросу')}
+                                <div className="p-3 flex-1 flex flex-col justify-between gap-2 min-w-0 w-full">
+                                  <div className="text-[12.5px] font-bold text-[#07213e] leading-snug line-clamp-2 break-words group-hover:text-[#0b66b2] transition-colors">
+                                    {prodTitle}
+                                  </div>
+                                  <div className="pt-2 border-t border-sky-100/80 flex items-end justify-between gap-2">
+                                    <div className="min-w-0">
+                                      <div className="font-mono text-[13px] font-extrabold text-[#0b66b2] tabular-nums leading-tight">
+                                        {prod.price > 0
+                                          ? `${Math.round(prod.price * resolvedUsdRate).toLocaleString('uk-UA')} ₴`
+                                          : tr('За запитом', 'По запросу')}
+                                      </div>
+                                      {prodInstallment.eligibleForInstallment && prodInstallment.monthlyUah !== null && (
+                                        <div className="text-[10.5px] font-semibold text-emerald-700 tabular-nums mt-0.5">
+                                          0% · {tr('від', 'от')} {prodInstallment.monthlyUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
+                                        </div>
+                                      )}
+                                    </div>
+                                    <span className="text-[11px] font-extrabold text-[#0b66b2] shrink-0 whitespace-nowrap">
+                                      {tr('Деталі', 'Детали')} →
+                                    </span>
+                                  </div>
                                 </div>
-                              </div>
-                            </button>
-                          ))}
+                              </button>
+                            );
+                          })}
                         </div>
                       </div>
                     )}
@@ -2136,8 +2192,11 @@ export function HomeView({
           <div className="lg:col-span-5 flex">
             <div className="ec-glass-sapphire rounded-2xl overflow-hidden flex flex-col justify-between w-full">
               <SmartImage
-                src="/assets/energocomfort/kit_battery_30kwh_real.jpg"
+                src="/assets/energocomfort/kit_battery_30kwh_real.jpg.webp"
                 alt={tr("Дисплей інвертора Deye на реальному об'єкті Energo Comfort", 'Дисплей инвертора Deye на реальном объекте Energo Comfort')}
+                width={960}
+                height={1280}
+                sizes="(max-width: 1024px) 95vw, 480px"
                 loading="lazy"
                 className="w-full flex-1 min-h-[280px] object-cover"
               />
@@ -2295,10 +2354,18 @@ export function HomeView({
               return (
                 <article
                   key={c.id}
-                  className="relative ec-glass-card rounded-2xl overflow-hidden h-full min-w-0 flex flex-col hover:shadow-xl hover:-translate-y-0.5 transition-all duration-150"
+                  className="relative ec-glass-card rounded-2xl overflow-hidden h-full min-w-0 flex flex-col hover:shadow-xl hover:-translate-y-0.5 transition-[transform,box-shadow] duration-150"
                 >
                   <div className="relative h-48 bg-[#061c36]">
-                    <SmartImage src={c.img} alt={caseTitle} loading="lazy" className="w-full h-full object-cover" />
+                    <SmartImage
+                      src={c.img}
+                      alt={caseTitle}
+                      width={1280}
+                      height={720}
+                      sizes="(max-width: 768px) 95vw, 380px"
+                      loading="lazy"
+                      className="w-full h-full object-cover"
+                    />
                     <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-[#041830]/85 to-transparent text-[11px] font-bold text-white">
                       {isRussian ? c.tagRu ?? c.tag : c.tag}
                     </div>
@@ -2413,7 +2480,7 @@ export function HomeView({
                     },
                   })
                 }
-                className="group ec-glass-sapphire rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between transition-all duration-200 hover:-translate-y-0.5 hover:border-sky-300/60 text-left cursor-pointer"
+                className="group ec-glass-sapphire rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between transition-[transform,border-color] duration-200 hover:-translate-y-0.5 hover:border-sky-300/60 text-left cursor-pointer"
               >
                 <div>
                   <div className="mb-4 flex items-center justify-between">

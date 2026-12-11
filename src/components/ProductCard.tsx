@@ -88,7 +88,7 @@ export const ProductCard = memo(function ProductCard({
     <article
       style={style}
       className={cn(
-        'ec-glass-card rounded-2xl overflow-hidden h-full min-w-0 flex flex-col transition-all duration-150 hover:-translate-y-0.5 hover:border-[#0284c7]/45 hover:shadow-[0_18px_40px_rgba(11,102,178,0.16)]',
+        'ec-glass-card rounded-2xl overflow-hidden h-full min-w-0 flex flex-col transition-[transform,border-color,box-shadow] duration-150 hover:-translate-y-0.5 hover:border-[#0284c7]/45 hover:shadow-[0_18px_40px_rgba(11,102,178,0.16)]',
         className,
       )}
     >
@@ -104,6 +104,8 @@ export const ProductCard = memo(function ProductCard({
           <SmartImage
             src={product.img}
             alt={localizedTitle}
+            width={400}
+            height={300}
             loading="lazy"
             progressive
             placeholderTone={product.cat}

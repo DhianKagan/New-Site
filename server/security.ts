@@ -33,6 +33,7 @@ export function buildSecurityHeaders(options: SecurityHeaderOptions): Record<str
     'Referrer-Policy': 'strict-origin-when-cross-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
     'X-Permitted-Cross-Domain-Policies': 'none',
+    'Cross-Origin-Opener-Policy': 'same-origin-allow-popups',
     'Content-Security-Policy': cspDirectives.join('; '),
   };
 

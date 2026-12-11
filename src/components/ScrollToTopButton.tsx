@@ -61,8 +61,8 @@ export function ScrollToTopButton({
       const scrollY = window.scrollY || doc.scrollTop || 0;
       const viewport = window.visualViewport;
       const keyboardOpen = Boolean(viewport && viewport.height < window.innerHeight * 0.72);
-      if (keyboardOpen) {
-        setVisible(false);
+      if (keyboardOpen || scrollY <= 80) {
+        setVisible((prev) => (prev ? false : prev));
         return;
       }
 
@@ -135,14 +135,14 @@ export function ScrollToTopButton({
       title={label}
       aria-hidden={!visible}
       tabIndex={visible ? 0 : -1}
-      className={`group fixed right-4 sm:right-6 z-30 ${bottomPositionClass} w-11 h-11 sm:w-12 sm:h-12 rounded-2xl ec-glass-sapphire text-white inline-flex items-center justify-center transition-all duration-300 ease-out motion-reduce:transition-none hover:border-amber-300/75 hover:shadow-[0_14px_34px_rgba(4,18,40,0.45)] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
+      className={`group fixed right-4 sm:right-6 z-30 ${bottomPositionClass} w-11 h-11 sm:w-12 sm:h-12 rounded-2xl ec-glass-sapphire text-white inline-flex items-center justify-center transition-[transform,opacity,border-color,box-shadow] duration-300 ease-out motion-reduce:transition-none hover:border-amber-300/75 hover:shadow-[0_14px_34px_rgba(4,18,40,0.45)] active:scale-95 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
         visible
           ? 'opacity-100 translate-y-0 pointer-events-auto cursor-pointer'
           : 'opacity-0 translate-y-4 pointer-events-none'
       }`}
     >
       <ArrowUp
-        className="w-5 h-5 text-sky-100 group-hover:text-amber-300 group-hover:-translate-y-0.5 transition-all duration-200 motion-reduce:transition-none"
+        className="w-5 h-5 text-sky-100 group-hover:text-amber-300 group-hover:-translate-y-0.5 transition-[transform,color] duration-200 motion-reduce:transition-none"
         aria-hidden="true"
       />
     </button>

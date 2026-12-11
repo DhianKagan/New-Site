@@ -116,7 +116,7 @@ class Scene3DErrorBoundary extends Component<Scene3DErrorBoundaryProps, Scene3DE
                 key={node.id}
                 type="button"
                 onClick={() => onSelectNode(node.id)}
-                className={`text-left rounded-xl p-3.5 border transition-all cursor-pointer ${
+                className={`text-left rounded-xl p-3.5 border transition-colors cursor-pointer ${
                   isSelected
                     ? 'bg-sky-500/25 border-[#f59e0b] shadow-md'
                     : 'bg-white/8 border-sky-200/20 hover:bg-white/14'
@@ -269,7 +269,7 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
                 role="tab"
                 aria-selected={isSelected}
                 onClick={() => setSelectedNodeId(node.id)}
-                className={`text-left px-4 py-3.5 rounded-2xl border transition-all cursor-pointer ${
+                className={`text-left px-4 py-3.5 rounded-2xl border transition-[border-color,background-color,box-shadow] cursor-pointer ${
                   isSelected
                     ? 'bg-white/95 border-[#f59e0b] text-[#07213e] shadow-lg'
                     : 'ec-glass-card text-[#07213e] hover:bg-white/90'
@@ -340,7 +340,7 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
 
         {/* Selected Node Breakdown: 3 Uniform Glass Cards */}
         <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 items-stretch">
-          <article className="relative ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left hover:shadow-xl hover:border-[#0b66b2]/55 transition-all">
+          <article className="relative ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left hover:shadow-xl hover:border-[#0b66b2]/55 transition-[border-color,box-shadow]">
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-xl bg-[#e6f3ff] text-[#0b66b2] flex items-center justify-center shrink-0">
@@ -384,7 +384,7 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
             </button>
           </article>
 
-          <article className="relative ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left hover:shadow-xl hover:border-[#0b66b2]/55 transition-all">
+          <article className="relative ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left hover:shadow-xl hover:border-[#0b66b2]/55 transition-[border-color,box-shadow]">
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-xl bg-amber-50 text-[#d97706] flex items-center justify-center shrink-0">
@@ -428,7 +428,7 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
             </button>
           </article>
 
-          <article className="relative ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left hover:shadow-xl hover:border-[#0b66b2]/55 transition-all">
+          <article className="relative ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left hover:shadow-xl hover:border-[#0b66b2]/55 transition-[border-color,box-shadow]">
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-xl bg-emerald-50 text-[#0f766e] flex items-center justify-center shrink-0">

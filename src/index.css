@@ -745,7 +745,6 @@
     );
   background-size: 100% 100%, 220% 220%;
   background-position: 0% 0%, 10% 18%;
-  animation: ecModalGradientFlow 11s ease-in-out infinite;
   backdrop-filter: blur(24px) saturate(1.55);
   -webkit-backdrop-filter: blur(24px) saturate(1.55);
   border-color: rgba(186, 230, 253, 0.78);
@@ -790,7 +789,6 @@
     );
   background-size: 100% 100%, 220% 220%;
   background-position: 0% 0%, 10% 18%;
-  animation: ecModalGradientFlow 12s ease-in-out infinite;
   backdrop-filter: blur(20px) saturate(1.55);
   -webkit-backdrop-filter: blur(20px) saturate(1.55);
   border-color: rgba(125, 211, 252, 0.36);

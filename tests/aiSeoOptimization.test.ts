@@ -85,9 +85,11 @@ test('server.ts wires compression, expanded AI crawler rules in robots.txt, and 
   assert.match(serverSrc, /app\.use\(compression\(/);
   assert.match(serverSrc, /User-agent: Claude-SearchBot/);
   assert.match(serverSrc, /User-agent: Applebot-Extended/);
+  assert.match(serverSrc, /Agentmap:/);
   assert.match(serverSrc, /# LLMs-Full:/);
   assert.match(serverSrc, /app\.get\('\/llms-full\.txt'/);
   assert.match(serverSrc, /app\.get\(\['\/ai-catalog\.json',\s*'\/\.well-known\/ard\.json'\]/);
+  assert.match(serverSrc, /app\.get\('\/\.well-known\/ai-catalog\.json'/);
 });
 
 test('buildAiCatalogManifest produces valid Agentic Resource Discovery (ARD) 1.0 JSON', () => {
@@ -106,8 +108,18 @@ test('buildAiCatalogManifest produces valid Agentic Resource Discovery (ARD) 1.0
   for (const entry of roundTrip.entries) {
     assert.match(entry.identifier, /^urn:air:energocomfort\.shop:[a-z0-9._-]+:[a-zA-Z0-9._-]+$/);
     assert.ok(entry.displayName.length > 0);
+    assert.ok(
+      [
+        'application/ai-catalog+json',
+        'application/ai-registry+json',
+        'text/markdown; profile="urn:air:agent-skills"',
+        'text/markdown',
+      ].includes(entry.type),
+      `Unexpected ARD entry type: ${entry.type}`,
+    );
     assert.ok(entry.url.startsWith('https://energocomfort.shop/'));
     assert.ok(entry.description.length > 0);
+    assert.ok(Array.isArray(entry.representativeQueries) && entry.representativeQueries.length >= 2);
   }
 
   const viteConfig = fs.readFileSync(path.join(process.cwd(), 'vite.config.ts'), 'utf-8');

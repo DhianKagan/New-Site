@@ -45,6 +45,8 @@
     <link rel="alternate" type="application/rss+xml" title="Energo Comfort — Товарний фід" href="/feed.xml" />
     <link rel="alternate" type="text/plain" title="Energo Comfort — AI Context (llms.txt)" href="/llms.txt" />
     <link rel="alternate" type="text/plain" title="Energo Comfort — Full AI Knowledge Base (llms-full.txt)" href="/llms-full.txt" />
+    <link rel="ard" type="application/ai-catalog+json" title="Energo Comfort — Agentic Resource Discovery" href="/.well-known/ard.json" />
+    <link rel="ai-catalog" type="application/ai-catalog+json" title="Energo Comfort — AI Catalog" href="/.well-known/ai-catalog.json" />
     <script type="application/ld+json" id="ec-jsonld">
       {
         "@context": "https://schema.org",
@@ -89,7 +91,11 @@
         ]
       }
     </script>
-    <link rel="preload" as="image" href="/assets/energocomfort/sto_110kw.jpg.webp" type="image/webp" fetchpriority="high" />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/onest-500-cyrillic.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/onest-500-latin.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/ibm-plex-sans-400-cyrillic.woff2" crossorigin />
+    <link rel="preload" as="font" type="font/woff2" href="/fonts/ibm-plex-sans-400-latin.woff2" crossorigin />
+    <link rel="preload" as="image" href="/assets/energocomfort/sto_110kw.jpg.webp" imagesrcset="/assets/energocomfort/sto_110kw-sm.webp 640w, /assets/energocomfort/sto_110kw.jpg.webp 1280w" imagesizes="(max-width: 1024px) 95vw, 520px" type="image/webp" fetchpriority="high" />
   </head>
   <body class="bg-transparent text-[#172636] antialiased selection:bg-[#1769AA]/15 selection:text-[#0D1F33]">
     <div id="root"></div>

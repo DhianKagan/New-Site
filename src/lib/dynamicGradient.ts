@@ -54,17 +54,83 @@ export function initDynamicBlockGradients(): () => void {
   }
 
   const lastCoords = new WeakMap<HTMLElement, { xPct: string; yPct: string }>();
-  let cachedElements: HTMLElement[] = [];
-  let elementsDirty = true;
+  const observedElements = new Set<HTMLElement>();
+  const visibleBlocks = new Set<HTMLElement>();
   let rafId = 0;
   let scheduled = false;
 
-  const getTrackedElements = (): HTMLElement[] => {
-    if (elementsDirty) {
-      cachedElements = Array.from(document.querySelectorAll<HTMLElement>(DYNAMIC_BLOCK_SELECTOR));
-      elementsDirty = false;
+  const applyPendingWrites = (
+    pendingWrites: Array<{ el: HTMLElement; xPct: string; yPct: string }>,
+  ) => {
+    for (let i = 0; i < pendingWrites.length; i += 1) {
+      const item = pendingWrites[i];
+      item.el.style.setProperty('--ec-x', item.xPct);
+      item.el.style.setProperty('--ec-y', item.yPct);
+      lastCoords.set(item.el, { xPct: item.xPct, yPct: item.yPct });
     }
-    return cachedElements;
+  };
+
+  const hasIntersectionObserver = typeof IntersectionObserver !== 'undefined';
+
+  const intersectionObserver = hasIntersectionObserver
+    ? new IntersectionObserver(
+        (entries) => {
+          if (reducedMotionQuery?.matches || coarsePointerQuery?.matches) {
+            return;
+          }
+          const vh = window.innerHeight || document.documentElement.clientHeight || 800;
+          const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
+          const scrollY = window.scrollY || window.pageYOffset || 0;
+          const pendingWrites: Array<{ el: HTMLElement; xPct: string; yPct: string }> = [];
+
+          for (let i = 0; i < entries.length; i += 1) {
+            const entry = entries[i];
+            const el = entry.target as HTMLElement;
+            if (!entry.isIntersecting) {
+              visibleBlocks.delete(el);
+              continue;
+            }
+            visibleBlocks.add(el);
+            const rect = entry.boundingClientRect;
+            if (rect.width === 0 && rect.height === 0) continue;
+
+            const pos = computeBlockGradientPosition(rect, { width: vw, height: vh }, scrollY);
+            const prev = lastCoords.get(el);
+            if (prev && prev.xPct === pos.xPct && prev.yPct === pos.yPct) {
+              continue;
+            }
+            pendingWrites.push({ el, xPct: pos.xPct, yPct: pos.yPct });
+          }
+
+          applyPendingWrites(pendingWrites);
+        },
+        { rootMargin: '180px 0px' },
+      )
+    : null;
+
+  const syncObservedElements = () => {
+    const matched = document.querySelectorAll<HTMLElement>(DYNAMIC_BLOCK_SELECTOR);
+    const nextSet = new Set<HTMLElement>(matched);
+
+    for (const el of observedElements) {
+      if (!nextSet.has(el) || !el.isConnected) {
+        observedElements.delete(el);
+        visibleBlocks.delete(el);
+        intersectionObserver?.unobserve(el);
+      }
+    }
+
+    for (let i = 0; i < matched.length; i += 1) {
+      const el = matched[i];
+      if (!observedElements.has(el)) {
+        observedElements.add(el);
+        if (intersectionObserver) {
+          intersectionObserver.observe(el);
+        } else {
+          visibleBlocks.add(el);
+        }
+      }
+    }
   };
 
   const updateVisibleBlocks = () => {
@@ -75,19 +141,18 @@ export function initDynamicBlockGradients(): () => void {
       return;
     }
 
+    if (visibleBlocks.size === 0) return;
+
     const vh = window.innerHeight || document.documentElement.clientHeight || 800;
     const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
     const scrollY = window.scrollY || window.pageYOffset || 0;
 
-    const elements = getTrackedElements();
-    if (elements.length === 0) return;
-
-    // Batch all layout reads before writes to prevent forced synchronous reflow
+    // Batch all layout reads before writes and only inspect currently intersecting elements
     const pendingWrites: Array<{ el: HTMLElement; xPct: string; yPct: string }> = [];
-    for (let i = 0; i < elements.length; i += 1) {
-      const el = elements[i];
+    for (const el of visibleBlocks) {
       if (!el.isConnected) {
-        elementsDirty = true;
+        visibleBlocks.delete(el);
+        observedElements.delete(el);
         continue;
       }
       const rect = el.getBoundingClientRect();
@@ -102,16 +167,11 @@ export function initDynamicBlockGradients(): () => void {
       pendingWrites.push({ el, xPct: pos.xPct, yPct: pos.yPct });
     }
 
-    for (let i = 0; i < pendingWrites.length; i += 1) {
-      const item = pendingWrites[i];
-      item.el.style.setProperty('--ec-x', item.xPct);
-      item.el.style.setProperty('--ec-y', item.yPct);
-      lastCoords.set(item.el, { xPct: item.xPct, yPct: item.yPct });
-    }
+    applyPendingWrites(pendingWrites);
   };
 
   const scheduleUpdate = () => {
-    if (scheduled || reducedMotionQuery?.matches) return;
+    if (scheduled || reducedMotionQuery?.matches || visibleBlocks.size === 0) return;
     scheduled = true;
     rafId = window.requestAnimationFrame(updateVisibleBlocks);
   };
@@ -123,11 +183,10 @@ export function initDynamicBlockGradients(): () => void {
         rafId = 0;
         scheduled = false;
       }
-      const elements = getTrackedElements();
-      for (let i = 0; i < elements.length; i += 1) {
-        elements[i].style.removeProperty('--ec-x');
-        elements[i].style.removeProperty('--ec-y');
-        lastCoords.delete(elements[i]);
+      for (const el of observedElements) {
+        el.style.removeProperty('--ec-x');
+        el.style.removeProperty('--ec-y');
+        lastCoords.delete(el);
       }
     } else {
       scheduleUpdate();
@@ -151,13 +210,12 @@ export function initDynamicBlockGradients(): () => void {
             }
           }
           if (!hasElementChanges) return;
-          elementsDirty = true;
-          scheduleUpdate();
+          syncObservedElements();
         })
       : null;
   mutationObserver?.observe(rootEl, { childList: true, subtree: true });
 
-  scheduleUpdate();
+  syncObservedElements();
 
   return () => {
     if (rafId) window.cancelAnimationFrame(rafId);
@@ -165,5 +223,8 @@ export function initDynamicBlockGradients(): () => void {
     window.removeEventListener('resize', scheduleUpdate);
     reducedMotionQuery?.removeEventListener?.('change', handleReducedMotionChange);
     mutationObserver?.disconnect();
+    intersectionObserver?.disconnect();
+    observedElements.clear();
+    visibleBlocks.clear();
   };
 }

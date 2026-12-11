@@ -847,9 +847,10 @@ async function startServer() {
         ...commonRules,
         '',
         `Sitemap: ${baseUrl}/sitemap.xml`,
+        `Agentmap: ${baseUrl}/.well-known/ard.json`,
         `# LLMs: ${baseUrl}/llms.txt`,
         `# LLMs-Full: ${baseUrl}/llms-full.txt`,
-        `# ARD: ${baseUrl}/ai-catalog.json`,
+        `# ARD: ${baseUrl}/.well-known/ai-catalog.json`,
       ].join('\n'),
     );
   });
@@ -930,9 +931,10 @@ async function startServer() {
     res.type('text/plain; charset=utf-8').send(txt);
   }));
 
-  app.get(['/ai-catalog.json', '/.well-known/ard.json'], asyncHandler(async (req, res) => {
+  const handleAiCatalog = asyncHandler(async (req, res) => {
     const baseUrl = getBaseUrl(req);
     const cacheKey = `ard|${baseUrl}`;
+    res.setHeader('Access-Control-Allow-Origin', '*');
     const cached = seoFeedCache.get(cacheKey);
     if (cached) {
       res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
@@ -967,7 +969,10 @@ async function startServer() {
     res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
     res.setHeader('ETag', etag);
     res.type('application/json; charset=utf-8').send(body);
-  }));
+  });
+
+  app.get(['/ai-catalog.json', '/.well-known/ard.json'], handleAiCatalog);
+  app.get('/.well-known/ai-catalog.json', handleAiCatalog);
 
   app.get('/sitemap.xml', asyncHandler(async (req, res) => {
     const baseUrl = getBaseUrl(req);
@@ -3314,6 +3319,7 @@ async function startServer() {
       try {
         const rawTemplate = fs.readFileSync(path.resolve(process.cwd(), 'index.html'), 'utf8');
         const transformed = await vite.transformIndexHtml(req.originalUrl, rawTemplate);
+        res.setHeader('Link', '</.well-known/ard.json>; rel="ard", </.well-known/ai-catalog.json>; rel="ai-catalog"');
         res.status(200).type('text/html; charset=utf-8').send(await buildRouteSeoHtml(transformed, req));
       } catch (err) {
         vite.ssrFixStacktrace(err as Error);
@@ -3351,6 +3357,7 @@ async function startServer() {
     );
     app.get('*', asyncHandler(async (req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
+      res.setHeader('Link', '</.well-known/ard.json>; rel="ard", </.well-known/ai-catalog.json>; rel="ai-catalog"');
       if (distHtmlTemplate) {
         res.type('text/html; charset=utf-8').send(await buildRouteSeoHtml(distHtmlTemplate, req, true));
         return;

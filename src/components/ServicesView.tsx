@@ -104,7 +104,7 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
       <article
         key={svc.id}
         id={svc.id}
-        className="relative ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col justify-between hover:shadow-xl hover:border-[#0b66b2]/60 transition-all"
+        className="relative ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col justify-between hover:shadow-xl hover:border-[#0b66b2]/60 transition-[border-color,box-shadow]"
       >
         <div>
           {svc.image && (
@@ -112,6 +112,9 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
               <SmartImage
                 src={svc.image}
                 alt={svc.imageAlt ?? title}
+                width={1280}
+                height={720}
+                sizes="(max-width: 768px) 95vw, 480px"
                 loading="lazy"
                 className="w-full h-full object-cover"
               />

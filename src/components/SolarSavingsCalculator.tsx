@@ -525,6 +525,8 @@ export function SolarSavingsCalculator({
                           <SmartImage
                             src={item.img}
                             alt={itemTitle}
+                            width={48}
+                            height={48}
                             progressive
                             placeholderTone={item.cat}
                             className={`w-full h-full ${

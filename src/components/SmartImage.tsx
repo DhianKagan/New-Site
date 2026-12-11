@@ -12,7 +12,54 @@ interface SmartImageProps {
   placeholderTone?: ProductCategory | string;
   priority?: boolean;
   loading?: 'lazy' | 'eager';
+  width?: number | string;
+  height?: number | string;
+  srcSet?: string;
+  sizes?: string;
 }
+
+const RESPONSIVE_WEBP_VARIANTS: Record<string, { srcSet: string; defaultSizes: string }> = {
+  '/assets/energocomfort/sto_110kw.jpg.webp': {
+    srcSet: '/assets/energocomfort/sto_110kw-sm.webp 640w, /assets/energocomfort/sto_110kw.jpg.webp 1280w',
+    defaultSizes: '(max-width: 768px) 95vw, 480px',
+  },
+  '/assets/energocomfort/factory_110kw.png.webp': {
+    srcSet: '/assets/energocomfort/factory_110kw-sm.webp 640w, /assets/energocomfort/factory_110kw.png.webp 1280w',
+    defaultSizes: '(max-width: 768px) 95vw, 480px',
+  },
+  '/assets/energocomfort/hotel_35kw.png.webp': {
+    srcSet: '/assets/energocomfort/hotel_35kw-sm.webp 640w, /assets/energocomfort/hotel_35kw.png.webp 1280w',
+    defaultSizes: '(max-width: 768px) 95vw, 480px',
+  },
+  '/assets/energocomfort/house_6kw.png.webp': {
+    srcSet: '/assets/energocomfort/house_6kw-sm.webp 640w, /assets/energocomfort/house_6kw.png.webp 1280w',
+    defaultSizes: '(max-width: 768px) 95vw, 480px',
+  },
+  '/assets/energocomfort/office_16kw.png.webp': {
+    srcSet: '/assets/energocomfort/office_16kw-sm.webp 640w, /assets/energocomfort/office_16kw.png.webp 1280w',
+    defaultSizes: '(max-width: 768px) 95vw, 480px',
+  },
+  '/assets/energocomfort/school_55kw.png.webp': {
+    srcSet: '/assets/energocomfort/school_55kw-sm.webp 640w, /assets/energocomfort/school_55kw.png.webp 1280w',
+    defaultSizes: '(max-width: 768px) 95vw, 480px',
+  },
+  '/assets/energocomfort/recreation_36kw.jpg.webp': {
+    srcSet: '/assets/energocomfort/recreation_36kw-sm.webp 640w, /assets/energocomfort/recreation_36kw.jpg.webp 1280w',
+    defaultSizes: '(max-width: 768px) 95vw, 480px',
+  },
+  '/assets/energocomfort/backup_deye_8kw.jpg.webp': {
+    srcSet: '/assets/energocomfort/backup_deye_8kw-sm.webp 480w, /assets/energocomfort/backup_deye_8kw.jpg.webp 960w',
+    defaultSizes: '(max-width: 768px) 95vw, 480px',
+  },
+  '/assets/energocomfort/kit_battery_30kwh_real.jpg.webp': {
+    srcSet: '/assets/energocomfort/kit_battery_30kwh_real-sm.webp 480w, /assets/energocomfort/kit_battery_30kwh_real.jpg.webp 960w',
+    defaultSizes: '(max-width: 768px) 95vw, 480px',
+  },
+  '/assets/energocomfort/brand_solax.png.webp': {
+    srcSet: '/assets/energocomfort/brand_solax-sm.webp 240w, /assets/energocomfort/brand_solax.png.webp 648w',
+    defaultSizes: '120px',
+  },
+};
 
 const PLACEHOLDER_PALETTES: Record<string, [string, string, string, string]> = {
   kits: ['#fef3c7', '#e0f2fe', '#7dd3fc', '#0b66b2'],
@@ -80,6 +127,10 @@ export function SmartImage({
   placeholderTone = 'default',
   priority = false,
   loading,
+  width,
+  height,
+  srcSet,
+  sizes,
 }: SmartImageProps) {
   const [loadedSrc, setLoadedSrc] = useState<string | null>(null);
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
@@ -117,13 +168,20 @@ export function SmartImage({
   }
 
   const attrs = resolveSmartImageAttrs({ priority, loading });
+  const responsiveVariant = RESPONSIVE_WEBP_VARIANTS[src];
+  const resolvedSrcSet = srcSet ?? responsiveVariant?.srcSet;
+  const resolvedSizes = resolvedSrcSet ? (sizes ?? responsiveVariant?.defaultSizes) : undefined;
 
   if (!progressive) {
-    return (
+    const imgElement = (
       <img
         ref={imgRef}
         src={src}
+        srcSet={resolvedSrcSet}
+        sizes={resolvedSizes}
         alt={alt}
+        width={width}
+        height={height}
         loading={attrs.loading}
         fetchPriority={attrs.fetchPriority}
         decoding={attrs.decoding}
@@ -133,6 +191,11 @@ export function SmartImage({
         className={className}
       />
     );
+
+    if (wrapperClassName) {
+      return <div className={cn('relative overflow-hidden', wrapperClassName)}>{imgElement}</div>;
+    }
+    return imgElement;
   }
 
   return (
@@ -144,9 +207,11 @@ export function SmartImage({
         src={placeholderUri}
         alt=""
         aria-hidden="true"
+        width={width}
+        height={height}
         decoding="async"
         className={cn(
-          'pointer-events-none absolute inset-0 w-full h-full object-cover blur-lg scale-110 transition-opacity duration-500 ease-out motion-reduce:transition-none',
+          'pointer-events-none absolute inset-0 w-full h-full object-cover scale-105 transition-opacity duration-300 ease-out motion-reduce:transition-none',
           isLoaded ? 'opacity-0' : 'opacity-100',
         )}
       />
@@ -159,7 +224,11 @@ export function SmartImage({
       <img
         ref={imgRef}
         src={src}
+        srcSet={resolvedSrcSet}
+        sizes={resolvedSizes}
         alt={alt}
+        width={width}
+        height={height}
         loading={attrs.loading}
         fetchPriority={attrs.fetchPriority}
         decoding={attrs.decoding}
@@ -167,8 +236,8 @@ export function SmartImage({
         onLoad={() => setLoadedSrc(src)}
         onError={() => setFailedSrc(src)}
         className={cn(
-          'relative z-[1] transition-[opacity,filter,transform] duration-500 ease-out motion-reduce:transition-none',
-          isLoaded ? 'opacity-100 blur-0 scale-100' : 'opacity-0 blur-md scale-[1.04]',
+          'relative z-[1] transition-[opacity,transform] duration-300 ease-out motion-reduce:transition-none',
+          isLoaded ? 'opacity-100 scale-100' : 'opacity-0 scale-[1.03]',
           className,
         )}
       />

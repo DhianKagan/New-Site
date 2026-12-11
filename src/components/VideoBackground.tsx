@@ -116,6 +116,7 @@ export interface VideoBackgroundProps {
   end?: number;
   position?: 'fixed' | 'absolute';
   lazy?: boolean;
+  enableYouTubeIframe?: boolean;
   className?: string;
 }
 
@@ -265,6 +266,7 @@ export function VideoBackground({
   end,
   position = 'fixed',
   lazy = position === 'absolute',
+  enableYouTubeIframe = false,
   className = '',
 }: VideoBackgroundProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
@@ -316,7 +318,13 @@ export function VideoBackground({
     const saveDataEnabled = Boolean(netConn?.saveData);
     const isVerySlowConnection = netConn?.effectiveType === 'slow-2g' || netConn?.effectiveType === '2g';
 
-    if (prefersReducedMotion || saveDataEnabled || isVerySlowConnection || !allowYouTubeIframe) {
+    if (
+      prefersReducedMotion ||
+      saveDataEnabled ||
+      isVerySlowConnection ||
+      !allowYouTubeIframe ||
+      (youtubeEmbedUrl && !enableYouTubeIframe)
+    ) {
       setShouldRenderMedia(false);
       return;
     }
@@ -402,7 +410,7 @@ export function VideoBackground({
       }
       observer.disconnect();
     };
-  }, [lazy, allowYouTubeIframe]);
+  }, [lazy, allowYouTubeIframe, youtubeEmbedUrl, enableYouTubeIframe]);
 
   useEffect(() => {
     return () => {
@@ -419,7 +427,7 @@ export function VideoBackground({
   }, [youtubeEmbedUrl, directVideoSrc]);
 
   useEffect(() => {
-    if (!youtubeEmbedUrl || !shouldRenderMedia || !allowYouTubeIframe) return;
+    if (!youtubeEmbedUrl || !shouldRenderMedia || !allowYouTubeIframe || !enableYouTubeIframe) return;
 
     const sendPlayerCommand = (func: string, args: unknown[] = []) => {
       const target = iframeRef.current?.contentWindow;
@@ -505,7 +513,7 @@ export function VideoBackground({
     return () => {
       window.removeEventListener('message', handleMessage);
     };
-  }, [youtubeEmbedUrl, shouldRenderMedia, allowYouTubeIframe, loop, autoPlay]);
+  }, [youtubeEmbedUrl, shouldRenderMedia, allowYouTubeIframe, enableYouTubeIframe, loop, autoPlay]);
 
   useEffect(() => {
     if (youtubeEmbedUrl || !shouldRenderMedia || !videoRef.current) return;
@@ -553,6 +561,8 @@ export function VideoBackground({
             src={poster}
             alt=""
             aria-hidden="true"
+            width={1280}
+            height={720}
             loading={lazy ? 'lazy' : 'eager'}
             decoding={lazy ? 'async' : 'sync'}
             className={`absolute inset-0 w-full h-full object-cover video-bg-poster-motion ${
@@ -563,10 +573,11 @@ export function VideoBackground({
 
         {shouldRenderMedia && allowYouTubeIframe &&
           (youtubeEmbedUrl ? (
-            <iframe
-              ref={iframeRef}
-              key={youtubeEmbedUrl}
-              src={youtubeEmbedUrl}
+            enableYouTubeIframe ? (
+              <iframe
+                ref={iframeRef}
+                key={youtubeEmbedUrl}
+                src={youtubeEmbedUrl}
               title="Energo Comfort solar station background video"
               loading={lazy ? 'lazy' : 'eager'}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
@@ -600,6 +611,7 @@ export function VideoBackground({
                 transform: 'translate(-50%, -50%) scale(1.08)',
               }}
             />
+            ) : null
           ) : (
             <video
               ref={videoRef}

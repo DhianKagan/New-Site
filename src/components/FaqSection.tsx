@@ -87,7 +87,7 @@ export function FaqSection({ onOpenLeadModal }: FaqSectionProps) {
               <button
                 type="button"
                 onClick={() => onOpenLeadModal('Запитання з блоку FAQ')}
-                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-[#0b66b2] to-[#0284c7] hover:from-[#08508e] hover:to-[#0b66b2] text-white text-xs sm:text-sm font-extrabold whitespace-nowrap shadow-md transition-all cursor-pointer"
+                className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-gradient-to-r from-[#0b66b2] to-[#0284c7] hover:from-[#08508e] hover:to-[#0b66b2] text-white text-xs sm:text-sm font-extrabold whitespace-nowrap shadow-md transition-colors cursor-pointer"
               >
                 <span>{tr('Поставити запитання інженеру', 'Задать вопрос инженеру')}</span>
                 <ArrowRight className="w-4 h-4 shrink-0" />

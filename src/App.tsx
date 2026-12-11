@@ -90,15 +90,8 @@ import {
 } from './lib/catalogCache.ts';
 import { prefetchModalChunk, prefetchRouteChunk } from './lib/prefetchChunks.ts';
 import { readSsrInitialState } from './lib/ssrHydration.ts';
+import { HomeView } from './components/HomeView.tsx';
 
-if (typeof window !== 'undefined' && (window.location.pathname === '/' || window.location.pathname === '')) {
-  void import('./components/HomeView.tsx');
-}
-
-const HomeView = lazyWithRetry(
-  () => import('./components/HomeView.tsx').then((m) => ({ default: m.HomeView })),
-  { componentName: 'HomeView' },
-);
 const CompareBar = lazyWithRetry(
   () => import('./components/CompareBar.tsx').then((m) => ({ default: m.CompareBar })),
   { componentName: 'CompareBar' },
@@ -1755,7 +1748,7 @@ function AppContent() {
                   onClick={() => navigateTo('crm')}
                   onPointerEnter={() => prefetchRouteChunk('crm')}
                   onFocus={() => prefetchRouteChunk('crm')}
-                  className="inline-flex items-center gap-1.5 h-7 sm:h-8 px-3 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 bg-gradient-to-r from-amber-400/95 to-amber-500/95 hover:from-amber-300 hover:to-amber-400 text-[#07213e] shadow-[0_2px_10px_rgba(245,158,11,0.25)] border border-amber-200/50"
+                  className="inline-flex items-center gap-1.5 h-7 sm:h-8 px-3 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 bg-gradient-to-r from-amber-400/95 to-amber-500/95 hover:from-amber-300 hover:to-amber-400 text-[#07213e] shadow-[0_2px_10px_rgba(245,158,11,0.25)] border border-amber-200/50"
                 >
                   <LayoutDashboard className="w-3.5 h-3.5 shrink-0" />
                   <span>{crmButtonLabel}</span>
@@ -1766,7 +1759,7 @@ function AppContent() {
                   onClick={() => navigateTo('account')}
                   onPointerEnter={() => prefetchRouteChunk('account')}
                   onFocus={() => prefetchRouteChunk('account')}
-                  className={`inline-flex items-center gap-1.5 h-7 sm:h-8 px-3 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-bold transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
+                  className={`inline-flex items-center gap-1.5 h-7 sm:h-8 px-3 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-bold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
                     view === 'account'
                       ? 'bg-gradient-to-r from-[#0ea5e9] to-[#0b66b2] text-white shadow-[0_3px_12px_rgba(14,165,233,0.35)] border border-sky-300/60'
                       : 'bg-white/12 hover:bg-white/20 text-white border border-sky-200/35 shadow-sm'
@@ -1781,7 +1774,7 @@ function AppContent() {
                   onClick={() => navigateTo('login', undefined, 'login')}
                   onPointerEnter={() => prefetchRouteChunk('login')}
                   onFocus={() => prefetchRouteChunk('login')}
-                  className={`inline-flex items-center gap-1.5 h-7 sm:h-8 px-3 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-all whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
+                  className={`inline-flex items-center gap-1.5 h-7 sm:h-8 px-3 sm:px-3.5 rounded-lg text-[11px] sm:text-xs font-extrabold transition-colors whitespace-nowrap cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300 ${
                     view === 'login'
                       ? 'bg-gradient-to-r from-[#fbbf24] to-[#f59e0b] text-[#07213e] shadow-[0_3px_12px_rgba(245,158,11,0.38)] ring-2 ring-amber-200/80'
                       : 'bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-[#07213e] shadow-[0_2px_10px_rgba(245,158,11,0.28)] border border-amber-200/60'
@@ -1812,6 +1805,8 @@ function AppContent() {
             <SmartImage
               src="/assets/energocomfort/logo_mark.svg"
               alt="Energo Comfort"
+              width={48}
+              height={48}
               priority
               className="h-9 w-9 sm:h-11 sm:w-11 lg:h-12 lg:w-12 rounded-xl shadow-[0_4px_14px_rgba(14,165,233,0.32)] shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
             />
@@ -1905,7 +1900,7 @@ function AppContent() {
               onClick={() => openLeadModal('Підбір рішення з шапки сайту')}
               onPointerEnter={() => prefetchModalChunk('lead')}
               onFocus={() => prefetchModalChunk('lead')}
-              className="inline-flex items-center justify-center h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-lg bg-gradient-to-r from-[#0ea5e9] to-[#0b66b2] hover:from-[#38bdf8] hover:to-[#0284c7] border border-sky-300/35 text-white text-[11px] sm:text-xs font-bold shadow-[0_4px_14px_rgba(14,165,233,0.3)] transition-all whitespace-nowrap shrink-0 cursor-pointer"
+              className="inline-flex items-center justify-center h-8 sm:h-9 px-2.5 sm:px-3.5 rounded-lg bg-gradient-to-r from-[#0ea5e9] to-[#0b66b2] hover:from-[#38bdf8] hover:to-[#0284c7] border border-sky-300/35 text-white text-[11px] sm:text-xs font-bold shadow-[0_4px_14px_rgba(14,165,233,0.3)] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               <span className="sm:hidden">{tr('Підібрати', 'Подобрать')}</span>
               <span className="hidden sm:inline">{tr('Підібрати рішення')}</span>
@@ -2187,7 +2182,7 @@ function AppContent() {
                 setMobileMenuOpen(false);
                 openLeadModal('Підбір рішення з мобільного меню');
               }}
-              className="min-h-[48px] w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#0ea5e9] to-[#0b66b2] hover:from-[#38bdf8] hover:to-[#0284c7] border border-sky-300/35 text-white text-sm font-bold shadow-[0_6px_18px_rgba(14,165,233,0.3)] transition-all cursor-pointer active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+              className="min-h-[48px] w-full flex items-center justify-center gap-2 px-4 py-3 rounded-xl bg-gradient-to-r from-[#0ea5e9] to-[#0b66b2] hover:from-[#38bdf8] hover:to-[#0284c7] border border-sky-300/35 text-white text-sm font-bold shadow-[0_6px_18px_rgba(14,165,233,0.3)] transition-[transform,opacity] cursor-pointer active:scale-[0.99] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
             >
               <Calculator className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>{tr('Підібрати рішення')}</span>
@@ -2441,6 +2436,8 @@ function AppContent() {
                   <SmartImage
                     src="/assets/energocomfort/logo_mark.svg"
                     alt="Energo Comfort — сонячні станції та резервне живлення"
+                    width={56}
+                    height={56}
                     loading="lazy"
                     className="h-14 w-14 rounded-2xl shadow-[0_6px_20px_rgba(14,165,233,0.28)] shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
                   />
@@ -2669,7 +2666,7 @@ function AppContent() {
               track({ name: 'cta_click', placement: 'sticky', scenario: 'unspecified' });
               openLeadModal('Експрес-підбір із мобільної панелі', undefined, 'sticky');
             }}
-            className="flex-1 min-w-0 min-h-11 rounded-xl bg-gradient-to-r from-[#0ea5e9] to-[#0b66b2] hover:from-[#38bdf8] hover:to-[#0284c7] border border-sky-300/40 text-white text-[11px] font-bold inline-flex items-center justify-center whitespace-nowrap shadow-[0_4px_14px_rgba(14,165,233,0.35)] transition-all cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
+            className="flex-1 min-w-0 min-h-11 rounded-xl bg-gradient-to-r from-[#0ea5e9] to-[#0b66b2] hover:from-[#38bdf8] hover:to-[#0284c7] border border-sky-300/40 text-white text-[11px] font-bold inline-flex items-center justify-center whitespace-nowrap shadow-[0_4px_14px_rgba(14,165,233,0.35)] transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-sky-300"
           >
             {tr('Розрахунок', 'Расчёт')}
           </button>

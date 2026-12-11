@@ -68,10 +68,18 @@ export function ProjectsView({ projects, onSelectCase }: ProjectsViewProps) {
               return (
                 <article
                   key={c.id}
-                  className="relative ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col min-w-0 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-150"
+                  className="relative ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col min-w-0 hover:shadow-xl hover:-translate-y-0.5 transition-[transform,box-shadow] duration-150"
                 >
                   <div className="relative h-48 bg-[#061c36]">
-                    <SmartImage src={c.img} alt={caseTitle} loading="lazy" className="w-full h-full object-cover" />
+                    <SmartImage
+                      src={c.img}
+                      alt={caseTitle}
+                      width={1280}
+                      height={720}
+                      sizes="(max-width: 768px) 95vw, 380px"
+                      loading="lazy"
+                      className="w-full h-full object-cover"
+                    />
                     <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-[#041830]/85 to-transparent text-[11px] font-bold text-white">
                       {isRussian ? c.tagRu ?? c.tag : c.tag}
                     </div>

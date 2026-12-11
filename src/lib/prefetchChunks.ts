@@ -57,7 +57,6 @@ export function resetPrefetchedChunksForTests(): void {
 export function prefetchRouteChunk(view: PrefetchableView): void {
   switch (view) {
     case 'home':
-      runOnce('view:home', () => import('../components/HomeView.tsx'));
       break;
     case 'shop':
       runOnce('view:shop', () => import('../components/ShopView.tsx'));

@@ -78,7 +78,6 @@ export default defineConfig(() => {
             'assets/index-*.{js,css}',
             'assets/react-vendor-*.js',
             'assets/icons-vendor-*.js',
-            'assets/HomeView-*.js',
           ],
           globIgnores: [
             '**/*.br',

@@ -224,11 +224,14 @@ export function OurTeamSection({ onOpenLeadModal, onNavigateProjects }: OurTeamS
           <div className="lg:col-span-5 ec-glass-sapphire rounded-2xl overflow-hidden flex flex-col justify-between text-white">
             <div className="relative h-48 sm:h-52 bg-[#041830]">
               <SmartImage
-                src="/assets/energocomfort/hotel_35kw.png"
+                src="/assets/energocomfort/hotel_35kw.png.webp"
                 alt={tr(
                   'Монтаж сонячної електростанції 35 кВт інженерною командою Energo Comfort в Одесі',
                   'Монтаж солнечной электростанции 35 кВт инженерной командой Energo Comfort в Одессе',
                 )}
+                width={1280}
+                height={720}
+                sizes="(max-width: 1024px) 95vw, 480px"
                 loading="lazy"
                 className="w-full h-full object-cover"
               />
@@ -317,6 +320,8 @@ export function OurTeamSection({ onOpenLeadModal, onNavigateProjects }: OurTeamS
                       <SmartImage
                         src={brand.logo}
                         alt={brand.name}
+                        width={brand.width}
+                        height={brand.height}
                         loading="lazy"
                         className="max-h-6 w-auto max-w-full object-contain"
                       />

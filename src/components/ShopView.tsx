@@ -712,6 +712,8 @@ export function ShopView({
                               <SmartImage
                                 src={item.img}
                                 alt={item.title}
+                                width={40}
+                                height={40}
                                 progressive
                                 placeholderTone={item.cat}
                                 wrapperClassName="w-10 h-10 rounded-lg bg-white border border-sky-100 shrink-0"
