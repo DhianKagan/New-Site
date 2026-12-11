@@ -340,38 +340,7 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
 
         {/* Selected Node Breakdown: 3 Uniform Glass Cards */}
         <div className="mt-5 grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 items-stretch">
-          <article
-            role="button"
-            tabIndex={0}
-            onClick={() =>
-              setExpandedDetail({
-                kicker: `${activeNode.order} · ${tr(activeNode.titleUk, activeNode.titleRu)}`,
-                title: tr('Як і куди підключається', 'Как и куда подключается'),
-                badge: tr(activeNode.connectionPathUk, activeNode.connectionPathRu),
-                summary: tr(activeNode.howConnectsUk, activeNode.howConnectsRu),
-                details: [
-                  `${tr('Роль у системі', 'Роль в системе')}: ${tr(activeNode.whyNeededUk, activeNode.whyNeededRu)}`,
-                  `${tr('Перевага для власника', 'Преимущество для владельца')}: ${tr(activeNode.whatGivesUk, activeNode.whatGivesRu)}`,
-                ],
-                primaryAction: {
-                  label: tr('Підібрати схему під мій об’єкт', 'Подобрать схему под мой объект'),
-                  onClick: () =>
-                    onOpenLeadModal(
-                      `Підбір системи (вузол: ${activeNode.titleUk})`,
-                      undefined,
-                      'section',
-                    ),
-                },
-              })
-            }
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                e.currentTarget.click();
-              }
-            }}
-            className="ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left cursor-pointer hover:shadow-xl hover:border-[#0b66b2]/55 transition-all"
-          >
+          <article className="relative ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left hover:shadow-xl hover:border-[#0b66b2]/55 transition-all">
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-xl bg-[#e6f3ff] text-[#0b66b2] flex items-center justify-center shrink-0">
@@ -385,43 +354,37 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
                 {tr(activeNode.howConnectsUk, activeNode.howConnectsRu)}
               </p>
             </div>
-            <div className="text-xs font-extrabold text-[#0b66b2] pt-2 border-t border-sky-200/60">
+            <button
+              type="button"
+              onClick={() =>
+                setExpandedDetail({
+                  kicker: `${activeNode.order} · ${tr(activeNode.titleUk, activeNode.titleRu)}`,
+                  title: tr('Як і куди підключається', 'Как и куда подключается'),
+                  badge: tr(activeNode.connectionPathUk, activeNode.connectionPathRu),
+                  summary: tr(activeNode.howConnectsUk, activeNode.howConnectsRu),
+                  details: [
+                    `${tr('Роль у системі', 'Роль в системе')}: ${tr(activeNode.whyNeededUk, activeNode.whyNeededRu)}`,
+                    `${tr('Перевага для власника', 'Преимущество для владельца')}: ${tr(activeNode.whatGivesUk, activeNode.whatGivesRu)}`,
+                  ],
+                  primaryAction: {
+                    label: tr('Підібрати схему під мій об’єкт', 'Подобрать схему под мой объект'),
+                    onClick: () =>
+                      onOpenLeadModal(
+                        `Підбір системи (вузол: ${activeNode.titleUk})`,
+                        undefined,
+                        'section',
+                      ),
+                  },
+                })
+              }
+              className="text-left text-xs font-extrabold text-[#0b66b2] pt-2 border-t border-sky-200/60 hover:underline after:absolute after:inset-0 cursor-pointer"
+            >
               {tr('Розгорнути деталі →', 'Развернуть детали →')}
-            </div>
+              <span className="sr-only">: {tr('Як і куди підключається', 'Как и куда подключается')}</span>
+            </button>
           </article>
 
-          <article
-            role="button"
-            tabIndex={0}
-            onClick={() =>
-              setExpandedDetail({
-                kicker: `${activeNode.order} · ${tr(activeNode.titleUk, activeNode.titleRu)}`,
-                title: tr('Навіщо потрібен у системі', 'Зачем нужен в системе'),
-                badge: tr(activeNode.specHighlightUk, activeNode.specHighlightRu),
-                summary: tr(activeNode.whyNeededUk, activeNode.whyNeededRu),
-                details: [
-                  `${tr('Схема підключення', 'Схема подключения')}: ${tr(activeNode.howConnectsUk, activeNode.howConnectsRu)}`,
-                  `${tr('Результат для об’єкта', 'Результат для объекта')}: ${tr(activeNode.whatGivesUk, activeNode.whatGivesRu)}`,
-                ],
-                primaryAction: {
-                  label: tr('Підібрати схему під мій об’єкт', 'Подобрать схему под мой объект'),
-                  onClick: () =>
-                    onOpenLeadModal(
-                      `Підбір системи (вузол: ${activeNode.titleUk})`,
-                      undefined,
-                      'section',
-                    ),
-                },
-              })
-            }
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                e.currentTarget.click();
-              }
-            }}
-            className="ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left cursor-pointer hover:shadow-xl hover:border-[#0b66b2]/55 transition-all"
-          >
+          <article className="relative ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left hover:shadow-xl hover:border-[#0b66b2]/55 transition-all">
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
                 <span className="w-9 h-9 rounded-xl bg-amber-50 text-[#d97706] flex items-center justify-center shrink-0">
@@ -435,46 +398,40 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
                 {tr(activeNode.whyNeededUk, activeNode.whyNeededRu)}
               </p>
             </div>
-            <div className="text-xs font-extrabold text-[#0b66b2] pt-2 border-t border-sky-200/60">
+            <button
+              type="button"
+              onClick={() =>
+                setExpandedDetail({
+                  kicker: `${activeNode.order} · ${tr(activeNode.titleUk, activeNode.titleRu)}`,
+                  title: tr('Навіщо потрібен у системі', 'Зачем нужен в системе'),
+                  badge: tr(activeNode.specHighlightUk, activeNode.specHighlightRu),
+                  summary: tr(activeNode.whyNeededUk, activeNode.whyNeededRu),
+                  details: [
+                    `${tr('Схема підключення', 'Схема подключения')}: ${tr(activeNode.howConnectsUk, activeNode.howConnectsRu)}`,
+                    `${tr('Результат для об’єкта', 'Результат для объекта')}: ${tr(activeNode.whatGivesUk, activeNode.whatGivesRu)}`,
+                  ],
+                  primaryAction: {
+                    label: tr('Підібрати схему під мій об’єкт', 'Подобрать схему под мой объект'),
+                    onClick: () =>
+                      onOpenLeadModal(
+                        `Підбір системи (вузол: ${activeNode.titleUk})`,
+                        undefined,
+                        'section',
+                      ),
+                  },
+                })
+              }
+              className="text-left text-xs font-extrabold text-[#0b66b2] pt-2 border-t border-sky-200/60 hover:underline after:absolute after:inset-0 cursor-pointer"
+            >
               {tr('Розгорнути деталі →', 'Развернуть детали →')}
-            </div>
+              <span className="sr-only">: {tr('Навіщо потрібен у системі', 'Зачем нужен в системе')}</span>
+            </button>
           </article>
 
-          <article
-            role="button"
-            tabIndex={0}
-            onClick={() =>
-              setExpandedDetail({
-                kicker: `${activeNode.order} · ${tr(activeNode.titleUk, activeNode.titleRu)}`,
-                title: tr('Що дає власнику', 'Что даёт владельцу'),
-                badge: tr(activeNode.shortUk, activeNode.shortRu),
-                summary: tr(activeNode.whatGivesUk, activeNode.whatGivesRu),
-                details: [
-                  `${tr('Як підключається', 'Как подключается')}: ${tr(activeNode.howConnectsUk, activeNode.howConnectsRu)}`,
-                  `${tr('Роль у системі', 'Роль в системе')}: ${tr(activeNode.whyNeededUk, activeNode.whyNeededRu)}`,
-                ],
-                primaryAction: {
-                  label: tr('Підібрати схему під мій об’єкт', 'Подобрать схему под мой объект'),
-                  onClick: () =>
-                    onOpenLeadModal(
-                      `Підбір системи (вузол: ${activeNode.titleUk})`,
-                      undefined,
-                      'section',
-                    ),
-                },
-              })
-            }
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                e.currentTarget.click();
-              }
-            }}
-            className="ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left cursor-pointer hover:shadow-xl hover:border-[#0b66b2]/55 transition-all"
-          >
+          <article className="relative ec-glass-card rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-3 text-left hover:shadow-xl hover:border-[#0b66b2]/55 transition-all">
             <div className="space-y-3">
               <div className="flex items-center gap-2.5">
-                <span className="w-9 h-9 rounded-xl bg-emerald-50 text-[#0d9488] flex items-center justify-center shrink-0">
+                <span className="w-9 h-9 rounded-xl bg-emerald-50 text-[#0f766e] flex items-center justify-center shrink-0">
                   <TrendingUp className="w-4 h-4" />
                 </span>
                 <h4 className="text-[15px] font-extrabold text-[#061c36]">
@@ -485,9 +442,34 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
                 {tr(activeNode.whatGivesUk, activeNode.whatGivesRu)}
               </p>
             </div>
-            <div className="text-xs font-extrabold text-[#0b66b2] pt-2 border-t border-sky-200/60">
+            <button
+              type="button"
+              onClick={() =>
+                setExpandedDetail({
+                  kicker: `${activeNode.order} · ${tr(activeNode.titleUk, activeNode.titleRu)}`,
+                  title: tr('Що дає власнику', 'Что даёт владельцу'),
+                  badge: tr(activeNode.shortUk, activeNode.shortRu),
+                  summary: tr(activeNode.whatGivesUk, activeNode.whatGivesRu),
+                  details: [
+                    `${tr('Як підключається', 'Как подключается')}: ${tr(activeNode.howConnectsUk, activeNode.howConnectsRu)}`,
+                    `${tr('Роль у системі', 'Роль в системе')}: ${tr(activeNode.whyNeededUk, activeNode.whyNeededRu)}`,
+                  ],
+                  primaryAction: {
+                    label: tr('Підібрати схему під мій об’єкт', 'Подобрать схему под мой объект'),
+                    onClick: () =>
+                      onOpenLeadModal(
+                        `Підбір системи (вузол: ${activeNode.titleUk})`,
+                        undefined,
+                        'section',
+                      ),
+                  },
+                })
+              }
+              className="text-left text-xs font-extrabold text-[#0b66b2] pt-2 border-t border-sky-200/60 hover:underline after:absolute after:inset-0 cursor-pointer"
+            >
               {tr('Розгорнути деталі →', 'Развернуть детали →')}
-            </div>
+              <span className="sr-only">: {tr('Що дає власнику', 'Что даёт владельцу')}</span>
+            </button>
           </article>
         </div>
 

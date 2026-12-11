@@ -34,6 +34,7 @@ test('vite.config.ts configures VitePWA manifest, critical precaching, and runti
   assert.ok(viteConfig.includes("cacheName: 'storefront-assets-cache'"));
   assert.ok(viteConfig.includes("navigateFallback: '/index.html'"));
   assert.ok(viteConfig.includes('enabled: true'));
+  assert.doesNotMatch(viteConfig, /globPatterns:\s*\[[\s\S]*?(logo_mark\.svg|pwa-192x192\.png|icon\.svg|favicon\.ico)/);
 });
 
 test('index.html, main.tsx, tsconfig.json, and App.tsx wire PWA registration, install button, and offline catalog fallbacks', () => {

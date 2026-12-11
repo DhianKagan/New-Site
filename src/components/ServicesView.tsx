@@ -104,16 +104,7 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
       <article
         key={svc.id}
         id={svc.id}
-        role="button"
-        tabIndex={0}
-        onClick={() => openServiceModal(svc, orderPrefix, modalActionLabel)}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            openServiceModal(svc, orderPrefix, modalActionLabel);
-          }
-        }}
-        className="ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col justify-between cursor-pointer hover:shadow-xl hover:border-[#0b66b2]/60 transition-all"
+        className="relative ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col justify-between hover:shadow-xl hover:border-[#0b66b2]/60 transition-all"
       >
         <div>
           {svc.image && (
@@ -143,7 +134,15 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
               )}
             </div>
 
-            <h3 className="text-lg font-extrabold text-[#061c36] mb-2 text-balance">{title}</h3>
+            <h3 className="text-lg font-extrabold text-[#061c36] mb-2 text-balance">
+              <button
+                type="button"
+                onClick={() => openServiceModal(svc, orderPrefix, modalActionLabel)}
+                className="text-left hover:underline after:absolute after:inset-0 cursor-pointer"
+              >
+                {title}
+              </button>
+            </h3>
             <p className="text-sm text-[#133659] font-medium leading-[1.65] mb-4">{summary}</p>
 
             <ul className="space-y-2 text-[13px] text-[#061c36] font-medium mb-4">
@@ -174,14 +173,11 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
           <span className="font-mono text-xs font-bold text-[#07213e] tabular-nums">{priceLabel}</span>
           <button
             type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              onOrderService(`${orderPrefix}: ${title}`);
-            }}
+            onClick={() => onOrderService(`${orderPrefix}: ${title}`)}
             className={
               ctaVariant === 'primary'
-                ? 'inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0b66b2] hover:bg-[#08508e] text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors'
-                : 'inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#f59e0b] hover:bg-[#d97706] text-[#07213e] hover:text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors'
+                ? 'relative z-10 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#0b66b2] hover:bg-[#08508e] text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors'
+                : 'relative z-10 inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#f59e0b] hover:bg-[#d97706] text-[#07213e] hover:text-white text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors'
             }
           >
             {ctaLabel}

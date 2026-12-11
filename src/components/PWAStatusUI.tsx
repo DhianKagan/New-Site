@@ -17,7 +17,7 @@ export function PWAInstallButton() {
       <button
         type="button"
         onClick={() => void install()}
-        className="inline-flex items-center gap-1 px-2 sm:px-2.5 py-1 rounded bg-sky-500/20 border border-sky-400/35 hover:bg-sky-500/30 text-sky-200 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+        className="inline-flex min-h-[26px] items-center gap-1 px-2 sm:px-2.5 py-1 rounded bg-sky-500/20 border border-sky-400/35 hover:bg-sky-500/30 text-sky-200 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
         title={tr('Встановити додаток Energo Comfort', 'Установить приложение Energo Comfort')}
       >
         <Download className="w-3 h-3 shrink-0" />
@@ -32,7 +32,7 @@ export function PWAInstallButton() {
         <button
           type="button"
           onClick={() => setShowIOSGuide(true)}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded bg-white/10 border border-white/15 hover:bg-white/20 text-sky-200 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
+          className="inline-flex min-h-[26px] items-center gap-1 px-2 py-1 rounded bg-white/10 border border-white/15 hover:bg-white/20 text-sky-200 text-[11px] font-bold transition-colors whitespace-nowrap cursor-pointer"
         >
           <Download className="w-3 h-3 shrink-0" />
           <span className="hidden sm:inline">{tr('Додаток', 'Приложение')}</span>

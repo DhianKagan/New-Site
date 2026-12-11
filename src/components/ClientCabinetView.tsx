@@ -532,7 +532,7 @@ export function ClientCabinetView({
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#0d1f33]/80 via-[#0d1f33]/20 to-transparent" />
-                  <span className="absolute top-2.5 left-2.5 w-8 h-8 rounded-lg bg-[#169374] text-white flex items-center justify-center shadow-sm">
+                  <span className="absolute top-2.5 left-2.5 w-8 h-8 rounded-lg bg-[#0f766e] text-white flex items-center justify-center shadow-sm">
                     <BookOpen className="w-4 h-4" />
                   </span>
                   <span className="absolute bottom-2.5 right-3 text-[11px] font-bold text-white bg-[#0d1f33]/75 px-2 py-0.5 rounded-md">

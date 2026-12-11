@@ -529,35 +529,30 @@ export function CreditTermsView({
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() =>
-                  setExpandedDetail({
-                    kicker: tr('Дозволені комплектації 1–10 кВт', 'Разрешённые комплектации 1–10 кВт'),
-                    title: tr('Пакет G — Генерація (резервна)', 'Пакет G — Генерация (резервная)'),
-                    summary: tr(
-                      'Дизельні, бензинові, газові або двопаливні генератори електроенергії для автономного живлення домогосподарства, у т.ч. разом із монтажними матеріалами та проєктом.',
-                      'Дизельные, бензиновые, газовые или двухтопливные генераторы электроэнергии для автономного питания домохозяйства, в т.ч. с монтажными материалами.',
-                    ),
-                    primaryAction: {
-                      label: tr('Комплектуючі й автоматика', 'Комплектующие и автоматика'),
-                      onClick: () => onNavigateShop('parts'),
-                    },
-                  })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    e.currentTarget.click();
-                  }
-                }}
-                className="rounded-xl bg-white/85 border border-sky-200/80 hover:border-[#0b66b2] p-4 flex flex-col justify-between cursor-pointer transition-colors"
-              >
+              <div className="relative rounded-xl bg-white/85 border border-sky-200/80 hover:border-[#0b66b2] p-4 flex flex-col justify-between transition-colors">
                 <div>
                   <div className="flex items-center gap-2 text-[#0b66b2] font-extrabold text-sm mb-2">
                     <Zap className="w-4 h-4 shrink-0" />
-                    <span>{tr('Пакет G — Генерація (резервна)', 'Пакет G — Генерация (резервная)')}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedDetail({
+                          kicker: tr('Дозволені комплектації 1–10 кВт', 'Разрешённые комплектации 1–10 кВт'),
+                          title: tr('Пакет G — Генерація (резервна)', 'Пакет G — Генерация (резервная)'),
+                          summary: tr(
+                            'Дизельні, бензинові, газові або двопаливні генератори електроенергії для автономного живлення домогосподарства, у т.ч. разом із монтажними матеріалами та проєктом.',
+                            'Дизельные, бензиновые, газовые или двухтопливные генераторы электроэнергии для автономного питания домохозяйства, в т.ч. с монтажными материалами.',
+                          ),
+                          primaryAction: {
+                            label: tr('Комплектуючі й автоматика', 'Комплектующие и автоматика'),
+                            onClick: () => onNavigateShop('parts'),
+                          },
+                        })
+                      }
+                      className="text-left hover:underline after:absolute after:inset-0 cursor-pointer"
+                    >
+                      {tr('Пакет G — Генерація (резервна)', 'Пакет G — Генерация (резервная)')}
+                    </button>
                   </div>
                   <p className="text-xs text-[#1c3d5e] leading-relaxed">
                     {tr(
@@ -568,45 +563,37 @@ export function CreditTermsView({
                 </div>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onNavigateShop('parts');
-                  }}
-                  className="mt-3 text-left text-xs font-bold text-[#0b66b2] hover:underline cursor-pointer"
+                  onClick={() => onNavigateShop('parts')}
+                  className="relative z-10 mt-3 text-left text-xs font-bold text-[#0b66b2] hover:underline cursor-pointer"
                 >
                   {tr('Комплектуючі й автоматика →', 'Комплектующие и автоматика →')}
                 </button>
               </div>
 
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() =>
-                  setExpandedDetail({
-                    kicker: tr('Основний сценарій Energo Comfort', 'Основной сценарий Energo Comfort'),
-                    title: tr('Пакет GB — СЕС / ВЕС + Гібрид + АКБ', 'Пакет GB — СЭС / ВЭС + Гибрид + АКБ'),
-                    summary: tr(
-                      'Сонячні фотоелектричні або вітрові установки потужністю 1–10 кВт у комплекті з гібридним інвертором (Deye, SolaX, Solis), акумуляторами LiFePO4, системою кріплень, захисту та монтажем під ключ.',
-                      'Солнечные или ветровые установки мощностью 1–10 кВт в комплекте с гибридным инвертором (Deye, SolaX, Solis), аккумуляторами LiFePO4, креплениями, защитой и монтажом под ключ.',
-                    ),
-                    primaryAction: {
-                      label: tr('Готові комплекти СЕС', 'Готовые комплекты СЭС'),
-                      onClick: () => onNavigateShop('kits'),
-                    },
-                  })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    e.currentTarget.click();
-                  }
-                }}
-                className="rounded-xl bg-white/95 border-2 border-[#0b66b2]/35 hover:border-[#0b66b2] p-4 flex flex-col justify-between shadow-sm cursor-pointer transition-colors"
-              >
+              <div className="relative rounded-xl bg-white/95 border-2 border-[#0b66b2]/35 hover:border-[#0b66b2] p-4 flex flex-col justify-between shadow-sm transition-colors">
                 <div>
                   <div className="flex items-center gap-2 text-[#0b66b2] font-extrabold text-sm mb-2">
                     <Sun className="w-4 h-4 shrink-0 text-[#f59e0b]" />
-                    <span>{tr('Пакет GB — СЕС / ВЕС + Гібрид + АКБ', 'Пакет GB — СЭС / ВЭС + Гибрид + АКБ')}</span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedDetail({
+                          kicker: tr('Основний сценарій Energo Comfort', 'Основной сценарий Energo Comfort'),
+                          title: tr('Пакет GB — СЕС / ВЕС + Гібрид + АКБ', 'Пакет GB — СЭС / ВЭС + Гибрид + АКБ'),
+                          summary: tr(
+                            'Сонячні фотоелектричні або вітрові установки потужністю 1–10 кВт у комплекті з гібридним інвертором (Deye, SolaX, Solis), акумуляторами LiFePO4, системою кріплень, захисту та монтажем під ключ.',
+                            'Солнечные или ветровые установки мощностью 1–10 кВт в комплекте с гибридным инвертором (Deye, SolaX, Solis), аккумуляторами LiFePO4, креплениями, защитой и монтажом под ключ.',
+                          ),
+                          primaryAction: {
+                            label: tr('Готові комплекти СЕС', 'Готовые комплекты СЭС'),
+                            onClick: () => onNavigateShop('kits'),
+                          },
+                        })
+                      }
+                      className="text-left hover:underline after:absolute after:inset-0 cursor-pointer"
+                    >
+                      {tr('Пакет GB — СЕС / ВЕС + Гібрид + АКБ', 'Пакет GB — СЭС / ВЭС + Гибрид + АКБ')}
+                    </button>
                   </div>
                   <p className="text-xs text-[#1c3d5e] leading-relaxed">
                     {tr(
@@ -617,45 +604,37 @@ export function CreditTermsView({
                 </div>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onNavigateShop('kits');
-                  }}
-                  className="mt-3 text-left text-xs font-extrabold text-[#0b66b2] hover:underline cursor-pointer"
+                  onClick={() => onNavigateShop('kits')}
+                  className="relative z-10 mt-3 text-left text-xs font-extrabold text-[#0b66b2] hover:underline cursor-pointer"
                 >
                   {tr('Готові комплекти СЕС →', 'Готовые комплекты СЭС →')}
                 </button>
               </div>
 
-              <div
-                role="button"
-                tabIndex={0}
-                onClick={() =>
-                  setExpandedDetail({
-                    kicker: tr('Максимальна автономність 3-в-1', 'Максимальная автономность 3-в-1'),
-                    title: tr('Пакет SGB — Гібридний комплекс 3-в-1', 'Пакет SGB — Гибридный комплекс 3-в-1'),
-                    summary: tr(
-                      'Сонячна електростанція (до 10 кВт) + система накопичення енергії LiFePO4 + резервний генератор (із підтримкою автозапуску через порт інвертора).',
-                      'Солнечная электростанция (до 10 кВт) + накопитель LiFePO4 + резервный генератор (с автозапуском через порт инвертора).',
-                    ),
-                    primaryAction: {
-                      label: tr('Акумулятори LiFePO4 та інвертори', 'Аккумуляторы LiFePO4 и инверторы'),
-                      onClick: () => onNavigateShop('batteries'),
-                    },
-                  })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    e.currentTarget.click();
-                  }
-                }}
-                className="rounded-xl bg-white/85 border border-sky-200/80 hover:border-[#0b66b2] p-4 flex flex-col justify-between cursor-pointer transition-colors"
-              >
+              <div className="relative rounded-xl bg-white/85 border border-sky-200/80 hover:border-[#0b66b2] p-4 flex flex-col justify-between transition-colors">
                 <div>
                   <div className="flex items-center gap-2 text-[#0b66b2] font-extrabold text-sm mb-2">
-                    <BatteryCharging className="w-4 h-4 shrink-0 text-[#0d9488]" />
-                    <span>{tr('Пакет SGB — Гібридний комплекс 3-в-1', 'Пакет SGB — Гибридный комплекс 3-в-1')}</span>
+                    <BatteryCharging className="w-4 h-4 shrink-0 text-[#0f766e]" />
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedDetail({
+                          kicker: tr('Максимальна автономність 3-в-1', 'Максимальная автономность 3-в-1'),
+                          title: tr('Пакет SGB — Гібридний комплекс 3-в-1', 'Пакет SGB — Гибридный комплекс 3-в-1'),
+                          summary: tr(
+                            'Сонячна електростанція (до 10 кВт) + система накопичення енергії LiFePO4 + резервний генератор (із підтримкою автозапуску через порт інвертора).',
+                            'Солнечная электростанция (до 10 кВт) + накопитель LiFePO4 + резервный генератор (с автозапуском через порт инвертора).',
+                          ),
+                          primaryAction: {
+                            label: tr('Акумулятори LiFePO4 та інвертори', 'Аккумуляторы LiFePO4 и инверторы'),
+                            onClick: () => onNavigateShop('batteries'),
+                          },
+                        })
+                      }
+                      className="text-left hover:underline after:absolute after:inset-0 cursor-pointer"
+                    >
+                      {tr('Пакет SGB — Гібридний комплекс 3-в-1', 'Пакет SGB — Гибридный комплекс 3-в-1')}
+                    </button>
                   </div>
                   <p className="text-xs text-[#1c3d5e] leading-relaxed">
                     {tr(
@@ -666,11 +645,8 @@ export function CreditTermsView({
                 </div>
                 <button
                   type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onNavigateShop('batteries');
-                  }}
-                  className="mt-3 text-left text-xs font-bold text-[#0b66b2] hover:underline cursor-pointer"
+                  onClick={() => onNavigateShop('batteries')}
+                  className="relative z-10 mt-3 text-left text-xs font-bold text-[#0b66b2] hover:underline cursor-pointer"
                 >
                   {tr('Акумулятори LiFePO4 та інвертори →', 'Аккумуляторы LiFePO4 и инверторы →')}
                 </button>

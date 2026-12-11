@@ -89,6 +89,10 @@ import {
   type CatalogEnvironmentMeta,
 } from './lib/catalogCache.ts';
 
+if (typeof window !== 'undefined' && (window.location.pathname === '/' || window.location.pathname === '')) {
+  void import('./components/HomeView.tsx');
+}
+
 const HomeView = lazyWithRetry(
   () => import('./components/HomeView.tsx').then((m) => ({ default: m.HomeView })),
   { componentName: 'HomeView' },
@@ -1696,7 +1700,7 @@ function AppContent() {
             <a
               href={COMPANY_INFO.phone1Href}
               onClick={() => track({ name: 'phone_click', placement: 'section', scenario: 'unspecified' })}
-              className="font-semibold text-white hover:text-sky-200 tabular-nums text-[11px] sm:text-xs"
+              className="inline-flex min-h-[26px] items-center font-semibold text-white hover:text-sky-200 tabular-nums text-[11px] sm:text-xs"
             >
               {COMPANY_INFO.phone1}
             </a>
@@ -1710,7 +1714,7 @@ function AppContent() {
                   lang={option}
                   aria-pressed={locale === option}
                   onClick={() => changeLocale(option)}
-                  className={`rounded px-2 py-1 text-[10px] font-extrabold transition-colors ${
+                  className={`inline-flex min-h-[26px] min-w-[28px] items-center justify-center rounded px-2 py-0.5 text-[10px] font-extrabold transition-colors cursor-pointer ${
                     locale === option ? 'bg-white text-[#07213e]' : 'text-sky-100 hover:text-white'
                   }`}
                 >
@@ -2164,17 +2168,17 @@ function AppContent() {
       {/* Main Content */}
       <main className="flex-1">
         {view !== 'crm' && <Breadcrumbs items={breadcrumbItems} onNavigate={handleBreadcrumbNavigate} />}
-        {loadingCatalog && view !== 'crm' ? (
+        {loadingCatalog && view === 'shop' ? (
           <ViewRouteSkeleton view={view} />
         ) : (
           <div className="ec-main-radial-bg break-words hyphens-none">
             <Suspense fallback={<ViewRouteSkeleton view={view} />}>
               {view === 'home' && (
-                <PerformanceProfiler id="HomeView" trackLoad itemCount={products.length}>
+                <PerformanceProfiler id="HomeView" trackLoad itemCount={products.length > 0 ? products.length : READY_TO_USE_KITS.length}>
                   <HomeView
                     usdUahRate={effectiveUsdUahRate}
                     rateMeta={rateDisplayMeta}
-                    products={products}
+                    products={products.length > 0 ? products : READY_TO_USE_KITS}
                     projects={projects}
                     telegramUrl={socialLinks.telegram}
                     isStaff={Boolean(adminToken)}
@@ -2410,8 +2414,8 @@ function AppContent() {
               </div>
 
               <div className="min-w-0 break-words hyphens-none">
-                <h2 className="text-xs font-extrabold text-white mb-3">{tr('Обладнання')}</h2>
-                <div className="space-y-1.5 text-xs text-sky-100/75">
+                <h2 className="text-xs font-extrabold text-white mb-2.5">{tr('Обладнання')}</h2>
+                <div className="space-y-0.5 text-xs text-sky-100/75">
                   {(
                     [
                       ['kits', 'Готові рішення'],
@@ -2425,7 +2429,7 @@ function AppContent() {
                       key={c}
                       href={`/shop?cat=${c}`}
                       onClick={(e) => handleNavAnchor(e, 'shop', c)}
-                      className="block overflow-hidden text-ellipsis hover:text-white transition-colors"
+                      className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors"
                     >
                       {tr(label)}
                     </a>
@@ -2434,49 +2438,49 @@ function AppContent() {
               </div>
 
               <div className="min-w-0 break-words hyphens-none">
-                <h2 className="text-xs font-extrabold text-white mb-3">{tr('Компанія та сервіс', 'Компания и сервис')}</h2>
-                <div className="space-y-1.5 text-xs text-sky-100/75">
+                <h2 className="text-xs font-extrabold text-white mb-2.5">{tr('Компанія та сервіс', 'Компания и сервис')}</h2>
+                <div className="space-y-0.5 text-xs text-sky-100/75">
                   <a
                     href="/services"
                     onClick={(e) => handleNavAnchor(e, 'services')}
-                    className="block overflow-hidden text-ellipsis hover:text-white transition-colors"
+                    className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors"
                   >
                     {tr('Послуги монтажу та інжинірингу')}
                   </a>
                   <a
                     href="/projects"
                     onClick={(e) => handleNavAnchor(e, 'projects')}
-                    className="block overflow-hidden text-ellipsis hover:text-white transition-colors"
+                    className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors"
                   >
                     {tr('Реалізовані проєкти', 'Реализованные проекты')}
                   </a>
                   <a
                     href="/contacts"
                     onClick={(e) => handleNavAnchor(e, 'contacts')}
-                    className="block overflow-hidden text-ellipsis hover:text-white transition-colors"
+                    className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors"
                   >
                     {tr('Контакти')}
                   </a>
-                  <a href="/credit-terms" onClick={(e) => handleNavAnchor(e, 'credit-terms')} className="block overflow-hidden text-ellipsis hover:text-white transition-colors">
+                  <a href="/credit-terms" onClick={(e) => handleNavAnchor(e, 'credit-terms')} className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors">
                     {tr('Умови розстрочки та кредиту', 'Условия рассрочки и кредита')}
                   </a>
-                  <a href="/payment-delivery" onClick={(e) => handleNavAnchor(e, 'payment-delivery')} className="block overflow-hidden text-ellipsis hover:text-white transition-colors">
+                  <a href="/payment-delivery" onClick={(e) => handleNavAnchor(e, 'payment-delivery')} className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors">
                     {tr('Оплата і доставка')}
                   </a>
-                  <a href="/public-offer" onClick={(e) => handleNavAnchor(e, 'offer')} className="block overflow-hidden text-ellipsis hover:text-white transition-colors">
+                  <a href="/public-offer" onClick={(e) => handleNavAnchor(e, 'offer')} className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors">
                     {tr('Публічна оферта')}
                   </a>
-                  <a href="/privacy-policy" onClick={(e) => handleNavAnchor(e, 'privacy')} className="block overflow-hidden text-ellipsis hover:text-white transition-colors">
+                  <a href="/privacy-policy" onClick={(e) => handleNavAnchor(e, 'privacy')} className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors">
                     {tr('Політика конфіденційності', 'Политика конфиденциальности')}
                   </a>
-                  <a href="/terms-of-service" onClick={(e) => handleNavAnchor(e, 'terms')} className="block overflow-hidden text-ellipsis hover:text-white transition-colors">
+                  <a href="/terms-of-service" onClick={(e) => handleNavAnchor(e, 'terms')} className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors">
                     {tr('Умови використання', 'Условия использования')}
                   </a>
                   {adminToken ? (
                     <a
                       href="/crm"
                       onClick={(e) => handleNavAnchor(e, 'crm')}
-                      className="block overflow-hidden text-ellipsis text-amber-300 hover:text-amber-200"
+                      className="flex min-h-[26px] items-center py-0.5 truncate text-amber-300 hover:text-amber-200"
                     >
                       {crmButtonLabel}
                     </a>
@@ -2484,7 +2488,7 @@ function AppContent() {
                     <a
                       href="/account"
                       onClick={(e) => handleNavAnchor(e, 'account')}
-                      className="block overflow-hidden text-ellipsis hover:text-white transition-colors"
+                      className="flex min-h-[26px] items-center py-0.5 truncate hover:text-white transition-colors"
                     >
                       {tr('Особистий кабінет', 'Личный кабинет')}
                     </a>
@@ -2492,7 +2496,7 @@ function AppContent() {
                     <a
                       href="/login"
                       onClick={(e) => handleNavAnchor(e, 'login')}
-                      className="block overflow-hidden text-ellipsis text-amber-300 hover:text-amber-200"
+                      className="flex min-h-[26px] items-center py-0.5 truncate text-amber-300 hover:text-amber-200"
                     >
                       {tr('Увійти / Реєстрація', 'Войти / Регистрация')}
                     </a>
@@ -2501,27 +2505,27 @@ function AppContent() {
               </div>
 
               <div className="min-w-0 break-words hyphens-none">
-                <h2 className="text-xs font-extrabold text-white mb-3">{tr('Контакти · Одеса', 'Контакты · Одесса')}</h2>
-                <div className="space-y-1.5 text-xs text-sky-100/75">
-                  <p>{tr(COMPANY_INFO.address, 'Украина, г. Одесса, ул. Европейская, 93')}</p>
+                <h2 className="text-xs font-extrabold text-white mb-2.5">{tr('Контакти · Одеса', 'Контакты · Одесса')}</h2>
+                <div className="space-y-0.5 text-xs text-sky-100/75">
+                  <p className="py-1">{tr(COMPANY_INFO.address, 'Украина, г. Одесса, ул. Европейская, 93')}</p>
                   <a
                     href={COMPANY_INFO.phone1Href}
                     onClick={() => track({ name: 'phone_click', placement: 'footer', scenario: 'unspecified' })}
-                    className="block font-mono hover:text-white transition-colors"
+                    className="flex min-h-[26px] items-center py-0.5 font-mono hover:text-white transition-colors"
                   >
                     {COMPANY_INFO.phone1}
                   </a>
                   <a
                     href={COMPANY_INFO.phone2Href}
                     onClick={() => track({ name: 'phone_click', placement: 'footer', scenario: 'unspecified' })}
-                    className="block font-mono hover:text-white transition-colors"
+                    className="flex min-h-[26px] items-center py-0.5 font-mono hover:text-white transition-colors"
                   >
                     {COMPANY_INFO.phone2}
                   </a>
                   <a
                     href={`mailto:${COMPANY_INFO.email}`}
                     onClick={() => trackEvent('contact', { channel: 'email', placement: 'footer' })}
-                    className="block hover:text-white transition-colors"
+                    className="flex min-h-[26px] items-center py-0.5 hover:text-white transition-colors"
                   >
                     {COMPANY_INFO.email}
                   </a>
@@ -2542,14 +2546,14 @@ function AppContent() {
                 <a
                   href="/privacy-policy"
                   onClick={(e) => handleNavAnchor(e, 'privacy')}
-                  className="hover:text-white transition-colors underline underline-offset-2 decoration-sky-300/35"
+                  className="inline-flex min-h-[26px] items-center py-0.5 hover:text-white transition-colors underline underline-offset-2 decoration-sky-300/35"
                 >
                   {tr('Політика конфіденційності', 'Политика конфиденциальности')}
                 </a>
                 <a
                   href="/terms-of-service"
                   onClick={(e) => handleNavAnchor(e, 'terms')}
-                  className="hover:text-white transition-colors underline underline-offset-2 decoration-sky-300/35"
+                  className="inline-flex min-h-[26px] items-center py-0.5 hover:text-white transition-colors underline underline-offset-2 decoration-sky-300/35"
                 >
                   {tr('Умови використання', 'Условия использования')}
                 </a>

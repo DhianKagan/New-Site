@@ -176,6 +176,7 @@ import {
   saveCommercialRate,
 } from './server/exchangeRate.ts';
 import {
+  buildAiCatalogManifest,
   buildLlmsFullTxt,
   buildLlmsTxt,
   extractCategorySlugFromShopPath,
@@ -593,7 +594,7 @@ async function startServer() {
       }
       res.setHeader('Vary', 'Accept');
       res.setHeader('Content-Type', 'image/webp');
-      res.setHeader('Cache-Control', IS_PROD ? 'public, max-age=604800, stale-while-revalidate=86400' : 'public, max-age=300');
+      res.setHeader('Cache-Control', IS_PROD ? 'public, max-age=31536000, stale-while-revalidate=86400' : 'public, max-age=300');
       res.setHeader('X-Content-Type-Options', 'nosniff');
       res.sendFile(webpFilePath);
     });
@@ -602,7 +603,7 @@ async function startServer() {
     '/uploads',
     express.static(getUploadsDir(), {
       dotfiles: 'deny',
-      maxAge: IS_PROD ? '7d' : 0,
+      maxAge: IS_PROD ? '365d' : 0,
       setHeaders: (res) => {
         res.setHeader('X-Content-Type-Options', 'nosniff');
       },
@@ -614,7 +615,7 @@ async function startServer() {
       '/uploads',
       express.static(publicUploadsDir, {
         dotfiles: 'deny',
-        maxAge: IS_PROD ? '7d' : 0,
+        maxAge: IS_PROD ? '365d' : 0,
         setHeaders: (res) => {
           res.setHeader('X-Content-Type-Options', 'nosniff');
         },
@@ -791,6 +792,7 @@ async function startServer() {
         `Sitemap: ${baseUrl}/sitemap.xml`,
         `# LLMs: ${baseUrl}/llms.txt`,
         `# LLMs-Full: ${baseUrl}/llms-full.txt`,
+        `# ARD: ${baseUrl}/ai-catalog.json`,
       ].join('\n'),
     );
   });
@@ -869,6 +871,45 @@ async function startServer() {
     res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
     res.setHeader('ETag', etag);
     res.type('text/plain; charset=utf-8').send(txt);
+  }));
+
+  app.get(['/ai-catalog.json', '/.well-known/ard.json'], asyncHandler(async (req, res) => {
+    const baseUrl = getBaseUrl(req);
+    const cacheKey = `ard|${baseUrl}`;
+    const cached = seoFeedHttpCache.get(cacheKey);
+    if (cached && cached.expiresAt > Date.now()) {
+      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+      res.setHeader('ETag', cached.etag);
+      if (isIfNoneMatchHit(req, cached.etag)) {
+        res.status(304).end();
+        return;
+      }
+      res.type(cached.contentType).send(cached.body);
+      return;
+    }
+
+    const [products, projectCases, rateInfo] = await Promise.all([
+      listProducts().catch(() => []),
+      listProjectCases().catch(() => []),
+      getActiveStorefrontRate().catch(() => null),
+    ]);
+    const manifest = buildAiCatalogManifest({
+      baseUrl,
+      products,
+      projectCases,
+      usdUahRate: rateInfo?.rate ?? getCachedActiveRateSync(),
+    });
+    const body = JSON.stringify(manifest);
+    const etag = makeWeakEtag(body);
+    setBoundedCache(seoFeedHttpCache, cacheKey, {
+      expiresAt: Date.now() + PUBLIC_CACHE_TTL_MS,
+      etag,
+      contentType: 'application/json; charset=utf-8',
+      body,
+    });
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.setHeader('ETag', etag);
+    res.type('application/json; charset=utf-8').send(body);
   }));
 
   app.get('/sitemap.xml', asyncHandler(async (req, res) => {
@@ -3198,10 +3239,19 @@ async function startServer() {
     if (fs.existsSync(publicDir)) {
       app.use(
         express.static(publicDir, {
-          maxAge: '7d',
+          maxAge: '365d',
           setHeaders: (res, filePath) => {
-            if (filePath.endsWith('.json') || filePath.endsWith('sw.js')) {
+            if (
+              filePath.endsWith('.json') ||
+              filePath.endsWith('sw.js') ||
+              filePath.endsWith('manifest.webmanifest') ||
+              filePath.endsWith('.html') ||
+              filePath.endsWith('.xml') ||
+              filePath.endsWith('.txt')
+            ) {
               res.setHeader('Cache-Control', 'no-cache');
+            } else {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, stale-while-revalidate=86400');
             }
           },
         }),
@@ -3213,12 +3263,12 @@ async function startServer() {
       express.static(distDir, {
         index: false,
         setHeaders: (res, filePath) => {
-          if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest') || filePath.endsWith('.html')) {
+          if (filePath.endsWith('sw.js') || filePath.endsWith('manifest.webmanifest') || filePath.endsWith('.html') || filePath.endsWith('.json')) {
             res.setHeader('Cache-Control', 'no-cache');
           } else if (filePath.includes(`${path.sep}assets${path.sep}`)) {
             res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
           } else {
-            res.setHeader('Cache-Control', 'public, max-age=604800');
+            res.setHeader('Cache-Control', 'public, max-age=31536000, stale-while-revalidate=86400');
           }
         },
       }),

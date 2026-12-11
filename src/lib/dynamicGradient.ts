@@ -48,8 +48,19 @@ export function initDynamicBlockGradients(): () => void {
   }
 
   const reducedMotionQuery = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+  const lastCoords = new WeakMap<HTMLElement, { xPct: string; yPct: string }>();
+  let cachedElements: HTMLElement[] = [];
+  let elementsDirty = true;
   let rafId = 0;
   let scheduled = false;
+
+  const getTrackedElements = (): HTMLElement[] => {
+    if (elementsDirty) {
+      cachedElements = Array.from(document.querySelectorAll<HTMLElement>(DYNAMIC_BLOCK_SELECTOR));
+      elementsDirty = false;
+    }
+    return cachedElements;
+  };
 
   const updateVisibleBlocks = () => {
     scheduled = false;
@@ -63,19 +74,26 @@ export function initDynamicBlockGradients(): () => void {
     const vw = window.innerWidth || document.documentElement.clientWidth || 1280;
     const scrollY = window.scrollY || window.pageYOffset || 0;
 
-    const elements = document.querySelectorAll<HTMLElement>(DYNAMIC_BLOCK_SELECTOR);
+    const elements = getTrackedElements();
     if (elements.length === 0) return;
 
     // Batch all layout reads before writes to prevent forced synchronous reflow
     const pendingWrites: Array<{ el: HTMLElement; xPct: string; yPct: string }> = [];
     for (let i = 0; i < elements.length; i += 1) {
       const el = elements[i];
+      if (!el.isConnected) {
+        elementsDirty = true;
+        continue;
+      }
       const rect = el.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0) continue;
       if (rect.bottom < -180 || rect.top > vh + 180) continue;
 
-      const effectiveScroll = scrollY + (el.scrollTop || 0);
-      const pos = computeBlockGradientPosition(rect, { width: vw, height: vh }, effectiveScroll);
+      const pos = computeBlockGradientPosition(rect, { width: vw, height: vh }, scrollY);
+      const prev = lastCoords.get(el);
+      if (prev && prev.xPct === pos.xPct && prev.yPct === pos.yPct) {
+        continue;
+      }
       pendingWrites.push({ el, xPct: pos.xPct, yPct: pos.yPct });
     }
 
@@ -83,6 +101,7 @@ export function initDynamicBlockGradients(): () => void {
       const item = pendingWrites[i];
       item.el.style.setProperty('--ec-x', item.xPct);
       item.el.style.setProperty('--ec-y', item.yPct);
+      lastCoords.set(item.el, { xPct: item.xPct, yPct: item.yPct });
     }
   };
 
@@ -99,10 +118,11 @@ export function initDynamicBlockGradients(): () => void {
         rafId = 0;
         scheduled = false;
       }
-      const elements = document.querySelectorAll<HTMLElement>(DYNAMIC_BLOCK_SELECTOR);
+      const elements = getTrackedElements();
       for (let i = 0; i < elements.length; i += 1) {
         elements[i].style.removeProperty('--ec-x');
         elements[i].style.removeProperty('--ec-y');
+        lastCoords.delete(elements[i]);
       }
     } else {
       scheduleUpdate();
@@ -116,7 +136,17 @@ export function initDynamicBlockGradients(): () => void {
   const rootEl = document.getElementById('root') ?? document.body;
   const mutationObserver =
     typeof MutationObserver !== 'undefined' && rootEl
-      ? new MutationObserver(() => {
+      ? new MutationObserver((mutations) => {
+          let hasElementChanges = false;
+          for (let i = 0; i < mutations.length; i += 1) {
+            const mutation = mutations[i];
+            if (mutation.addedNodes.length > 0 || mutation.removedNodes.length > 0) {
+              hasElementChanges = true;
+              break;
+            }
+          }
+          if (!hasElementChanges) return;
+          elementsDirty = true;
           scheduleUpdate();
         })
       : null;

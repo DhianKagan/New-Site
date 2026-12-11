@@ -20,9 +20,6 @@ export default defineConfig(() => {
           'favicon-32x32.png',
           'favicon-48x48.png',
           'apple-touch-icon.png',
-          'icon.svg',
-          'icon-maskable.svg',
-          'pwa-192x192.png',
           'assets/energocomfort/logo_mark.svg',
         ],
         manifest: {
@@ -80,11 +77,6 @@ export default defineConfig(() => {
             'assets/react-vendor-*.js',
             'assets/icons-vendor-*.js',
             'assets/HomeView-*.js',
-            'favicon.ico',
-            'favicon-*.png',
-            'pwa-192x192.png',
-            'icon.svg',
-            'assets/energocomfort/logo_mark.svg',
           ],
           globIgnores: [
             'assets/aistudio/**',
@@ -105,6 +97,8 @@ export default defineConfig(() => {
             /^\/feed\.xml$/,
             /^\/products\.xml$/,
             /^\/llms(?:-full)?\.txt$/,
+            /^\/ai-catalog\.json$/,
+            /^\/\.well-known\//,
           ],
           runtimeCaching: [
             {

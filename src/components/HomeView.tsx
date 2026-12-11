@@ -707,9 +707,9 @@ export function HomeView({
                   <button
                     type="button"
                     onClick={() => onSelectCase(activeHeroCase)}
-                    aria-label={`${tr('Детальніше про об’єкт', 'Подробнее об объекте')}: ${isRussian ? activeHeroCase.titleRu ?? activeHeroCase.title : activeHeroCase.title}`}
                     className="block relative w-full h-full text-left cursor-pointer"
                   >
+                    <span className="sr-only">{tr('Детальніше про об’єкт', 'Подробнее об объекте')}: </span>
                     <SmartImage
                       key={`${activeHeroCase.id}-${activeHeroCase.img}`}
                       src={activeHeroCase.img}
@@ -775,42 +775,7 @@ export function HomeView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch break-words hyphens-none">
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() =>
-                setExpandedDetail({
-                  kicker: tr('01. Квартира та дім · B2C', '01. Квартира и дом · B2C'),
-                  title: tr('Резервне живлення 0%', 'Резервное питание 0%'),
-                  badge: `${tr('Від', 'От')} ${heroMonthlyAnchors.backupMonthly.toLocaleString('uk-UA')} ₴/${tr('міс', 'мес')}`,
-                  summary: tr(
-                    'Гібридний інвертор та LiFePO4 акумулятор забезпечують автоматичне перемикання за ≤ 10 мс: опалення, холодильник, зв’язок і світло працюють безперебійно без шуму генератора.',
-                    'Гибридный инвертор и LiFePO4 аккумулятор обеспечивают автоматическое переключение за ≤ 10 мс: отопление, холодильник, связь и свет работают без перебоев и без шума генератора.',
-                  ),
-                  details: [
-                    tr('Перемикання ДБЖ до 10 мс — двоконтурний газовий котел, насоси та Wi-Fi не перезавантажуються.', 'Переключение ИБП до 10 мс — газовый котёл, насосы и Wi-Fi не перезагружаются.'),
-                    tr('Можна почати з Інвертора + АКБ, а сонячні панелі підключити пізніше без заміни інвертора.', 'Можно начать с Инвертора + АКБ, а солнечные панели добавить позже без замены инвертора.'),
-                    tr('Доступне оформлення за держпрограмою Ощадбанк 0% (1-й рік) до 120 місяців.', 'Доступно оформление по госпрограмме Ощадбанк 0% (1-й год) до 120 месяцев.'),
-                  ],
-                  primaryAction: {
-                    label: tr('Відкрити в калькуляторі (Інвертор + АКБ)', 'Открыть в калькуляторе (Инвертор + АКБ)'),
-                    onClick: () => {
-                      setIncludeInverter(true);
-                      setIncludeBattery(true);
-                      setIncludePanels(false);
-                      document.getElementById('payback-calculator')?.scrollIntoView({ behavior: 'smooth' });
-                    },
-                  },
-                })
-              }
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  e.currentTarget.click();
-                }
-              }}
-              className="ec-glass-sapphire rounded-2xl p-6 flex flex-col justify-between gap-4 h-full min-w-0 hover:border-sky-300/60 transition-colors cursor-pointer text-left"
-            >
+            <div className="relative ec-glass-sapphire rounded-2xl p-6 flex flex-col justify-between gap-4 h-full min-w-0 hover:border-sky-300/60 transition-colors text-left">
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <span className="text-xs font-bold text-sky-200">{tr('01. Квартира та дім', '01. Квартира и дом')}</span>
@@ -818,60 +783,58 @@ export function HomeView({
                     {tr('Від', 'От')} {heroMonthlyAnchors.backupMonthly.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
                   </span>
                 </div>
-                <h3 className="text-[17px] font-extrabold text-white mb-2">{tr('Резервне живлення 0%', 'Резервное питание 0%')}</h3>
+                <h2 className="text-[17px] font-extrabold text-white mb-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedDetail({
+                        kicker: tr('01. Квартира та дім · B2C', '01. Квартира и дом · B2C'),
+                        title: tr('Резервне живлення 0%', 'Резервное питание 0%'),
+                        badge: `${tr('Від', 'От')} ${heroMonthlyAnchors.backupMonthly.toLocaleString('uk-UA')} ₴/${tr('міс', 'мес')}`,
+                        summary: tr(
+                          'Гібридний інвертор та LiFePO4 акумулятор забезпечують автоматичне перемикання за ≤ 10 мс: опалення, холодильник, зв’язок і світло працюють безперебійно без шуму генератора.',
+                          'Гибридный инвертор и LiFePO4 аккумулятор обеспечивают автоматическое переключение за ≤ 10 мс: отопление, холодильник, связь и свет работают без перебоев и без шума генератора.',
+                        ),
+                        details: [
+                          tr('Перемикання ДБЖ до 10 мс — двоконтурний газовий котел, насоси та Wi-Fi не перезавантажуються.', 'Переключение ИБП до 10 мс — газовый котёл, насосы и Wi-Fi не перезагружаются.'),
+                          tr('Можна почати з Інвертора + АКБ, а сонячні панелі підключити пізніше без заміни інвертора.', 'Можно начать с Инвертора + АКБ, а солнечные панели добавить позже без замены инвертора.'),
+                          tr('Доступне оформлення за держпрограмою Ощадбанк 0% (1-й рік) до 120 місяців.', 'Доступно оформление по госпрограмме Ощадбанк 0% (1-й год) до 120 месяцев.'),
+                        ],
+                        primaryAction: {
+                          label: tr('Відкрити в калькуляторі (Інвертор + АКБ)', 'Открыть в калькуляторе (Инвертор + АКБ)'),
+                          onClick: () => {
+                            setIncludeInverter(true);
+                            setIncludeBattery(true);
+                            setIncludePanels(false);
+                            document.getElementById('payback-calculator')?.scrollIntoView({ behavior: 'smooth' });
+                          },
+                        },
+                      })
+                    }
+                    className="text-left hover:underline after:absolute after:inset-0 cursor-pointer"
+                  >
+                    {tr('Резервне живлення 0%', 'Резервное питание 0%')}
+                  </button>
+                </h2>
                 <p className="text-[13px] text-sky-50/90 leading-[1.6]">
                   {tr('Інвертор + АКБ LiFePO4: котел, холодильник, роутер та світло працюють автоматично при блекауті. Розстрочка до 120 міс.', 'Инвертор и аккумулятор LiFePO4 автоматически питают котёл, холодильник, роутер и свет при отключении. Рассрочка до 120 мес.')}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
+                onClick={() => {
                   setIncludeInverter(true);
                   setIncludeBattery(true);
                   setIncludePanels(false);
                   document.getElementById('payback-calculator')?.scrollIntoView({ behavior: 'smooth' });
                 }}
-                className="text-xs font-extrabold text-[#fbbf24] hover:underline text-left cursor-pointer pt-2 border-t border-sky-200/15"
+                className="relative z-10 text-xs font-extrabold text-[#fbbf24] hover:underline text-left cursor-pointer pt-2 border-t border-sky-200/15"
               >
                 {tr('Підібрати Інвертор + АКБ в калькуляторі →', 'Подобрать Инвертор + АКБ в калькуляторе →')}
               </button>
             </div>
 
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() =>
-                setExpandedDetail({
-                  kicker: tr('02. Приватний сектор · B2C', '02. Частный сектор · B2C'),
-                  title: tr('Сонячні станції під 0%', 'Солнечные станции под 0%'),
-                  badge: `${tr('Від', 'От')} ${heroMonthlyAnchors.solar6KwMonthly.toLocaleString('uk-UA')} ₴/${tr('міс', 'мес')}`,
-                  summary: tr(
-                    'Гібридні СЕС 6–12 кВт з інвертором, АКБ LiFePO4 та сонячними панелями N-type дають власну генерацію вдень і повний резерв уночі.',
-                    'Гибридные СЭС 6–12 кВт с инвертором, АКБ LiFePO4 и солнечными панелями N-type дают собственную генерацию днём и полный резерв ночью.',
-                  ),
-                  details: [
-                    tr('Середньорічна економія за тарифом 4.32 ₴/кВт·год допомагає перекривати щомісячний платіж.', 'Среднегодовая экономия по тарифу 4.32 ₴/кВт·ч помогает перекрывать ежемесячный платёж.'),
-                    tr('Сума держкредиту до 480 000 ₴ під 0% у 1-й рік, без застави до 120 місяців.', 'Сумма госкредита до 480 000 ₴ под 0% в 1-й год, без залога до 120 месяцев.'),
-                    tr('Повний комплект рахунку-фактури для банку та монтаж за 2–5 днів.', 'Полный пакет счёта-фактуры для банка и монтаж за 2–5 дней.'),
-                  ],
-                  primaryAction: {
-                    label: tr('Переглянути готові СЕС', 'Посмотреть готовые СЭС'),
-                    onClick: () => {
-                      setShowcaseTab('solar-kits');
-                      document.getElementById('home-kits')?.scrollIntoView({ behavior: 'smooth' });
-                    },
-                  },
-                })
-              }
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  e.currentTarget.click();
-                }
-              }}
-              className="ec-glass-sapphire rounded-2xl p-6 flex flex-col justify-between gap-4 h-full min-w-0 hover:border-sky-300/60 transition-colors cursor-pointer text-left"
-            >
+            <div className="relative ec-glass-sapphire rounded-2xl p-6 flex flex-col justify-between gap-4 h-full min-w-0 hover:border-sky-300/60 transition-colors text-left">
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <span className="text-xs font-bold text-sky-200">{tr('02. Приватний сектор', '02. Частный сектор')}</span>
@@ -879,72 +842,95 @@ export function HomeView({
                     {tr('Від', 'От')} {heroMonthlyAnchors.solar6KwMonthly.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
                   </span>
                 </div>
-                <h3 className="text-[17px] font-extrabold text-white mb-2">{tr('Сонячні станції під 0%', 'Солнечные станции под 0%')}</h3>
+                <h2 className="text-[17px] font-extrabold text-white mb-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedDetail({
+                        kicker: tr('02. Приватний сектор · B2C', '02. Частный сектор · B2C'),
+                        title: tr('Сонячні станції під 0%', 'Солнечные станции под 0%'),
+                        badge: `${tr('Від', 'От')} ${heroMonthlyAnchors.solar6KwMonthly.toLocaleString('uk-UA')} ₴/${tr('міс', 'мес')}`,
+                        summary: tr(
+                          'Гібридні СЕС 6–12 кВт з інвертором, АКБ LiFePO4 та сонячними панелями N-type дають власну генерацію вдень і повний резерв уночі.',
+                          'Гибридные СЭС 6–12 кВт с инвертором, АКБ LiFePO4 и солнечными панелями N-type дают собственную генерацию днём и полный резерв ночью.',
+                        ),
+                        details: [
+                          tr('Середньорічна економія за тарифом 4.32 ₴/кВт·год допомагає перекривати щомісячний платіж.', 'Среднегодовая экономия по тарифу 4.32 ₴/кВт·ч помогает перекрывать ежемесячный платёж.'),
+                          tr('Сума держкредиту до 480 000 ₴ під 0% у 1-й рік, без застави до 120 місяців.', 'Сумма госкредита до 480 000 ₴ под 0% в 1-й год, без залога до 120 месяцев.'),
+                          tr('Повний комплект рахунку-фактури для банку та монтаж за 2–5 днів.', 'Полный пакет счёта-фактуры для банка и монтаж за 2–5 дней.'),
+                        ],
+                        primaryAction: {
+                          label: tr('Переглянути готові СЕС', 'Посмотреть готовые СЭС'),
+                          onClick: () => {
+                            setShowcaseTab('solar-kits');
+                            document.getElementById('home-kits')?.scrollIntoView({ behavior: 'smooth' });
+                          },
+                        },
+                      })
+                    }
+                    className="text-left hover:underline after:absolute after:inset-0 cursor-pointer"
+                  >
+                    {tr('Сонячні станції під 0%', 'Солнечные станции под 0%')}
+                  </button>
+                </h2>
                 <p className="text-[13px] text-sky-50/90 leading-[1.6]">
                   {tr('Гібридні СЕС 6–12 кВт за держпрограмою Ощадбанку: середньорічна економія на тарифі 4.32 ₴ допомагає перекривати щомісячний платіж.', 'Гибридные СЭС 6–12 кВт по госпрограмме Ощадбанка: среднегодовая экономия по тарифу 4.32 ₴ помогает перекрывать ежемесячный платёж.')}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
+                onClick={() => {
                   setShowcaseTab('solar-kits');
                   document.getElementById('home-kits')?.scrollIntoView({ behavior: 'smooth' });
                 }}
-                className="text-xs font-extrabold text-[#fbbf24] hover:underline text-left cursor-pointer pt-2 border-t border-sky-200/15"
+                className="relative z-10 text-xs font-extrabold text-[#fbbf24] hover:underline text-left cursor-pointer pt-2 border-t border-sky-200/15"
               >
                 {tr('Дивитись готові СЕС (ціни /міс) →', 'Посмотреть готовые СЭС (цены /мес) →')}
               </button>
             </div>
 
-            <div
-              role="button"
-              tabIndex={0}
-              onClick={() =>
-                setExpandedDetail({
-                  kicker: tr('03. Бізнес 380 В і магазин · B2B', '03. Бизнес 380 В и магазин · B2B'),
-                  title: tr('Станції 30–110 кВт та каталог', 'Станции 30–110 кВт и каталог'),
-                  badge: '5–7–9% / Net Billing',
-                  summary: tr(
-                    'Комерційні СЕС для підприємств, СТО, готелів, офісів і баз відпочинку на тарифі 9.60 ₴/кВт·год з окупністю від 2 років, а також прямий продаж інверторів, панелей і АКБ зі складу.',
-                    'Коммерческие СЭС для предприятий, СТО, отелей, офисов и баз отдыха на тарифе 9.60 ₴/кВт·ч с окупаемостью от 2 лет, а также прямая продажа инверторов, панелей и АКБ со склада.',
-                  ),
-                  details: [
-                    tr('Програма «5–7–9%» без обмеження 480 000 ₴ — до 60 місяців на основні засоби.', 'Программа «5–7–9%» без ограничения 480 000 ₴ — до 60 месяцев на основные средства.'),
-                    tr('Мережеві та гібридні рішення 380 В з балансуванням фаз і контролем перетоків Zero Export.', 'Сетевые и гибридные решения 380 В с балансировкой фаз и контролем перетоков Zero Export.'),
-                    tr('Повний каталог окремого обладнання в наявності в Одесі з офіційною гарантією.', 'Полный каталог отдельного оборудования в наличии в Одессе с официальной гарантией.'),
-                  ],
-                  primaryAction: {
-                    label: tr('Відкрити каталог обладнання', 'Открыть каталог оборудования'),
-                    onClick: () => onNavigateShop('inverters'),
-                  },
-                })
-              }
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  e.currentTarget.click();
-                }
-              }}
-              className="ec-glass-sapphire rounded-2xl p-6 flex flex-col justify-between gap-4 h-full min-w-0 hover:border-sky-300/60 transition-colors cursor-pointer text-left"
-            >
+            <div className="relative ec-glass-sapphire rounded-2xl p-6 flex flex-col justify-between gap-4 h-full min-w-0 hover:border-sky-300/60 transition-colors text-left">
               <div>
                 <div className="flex items-center justify-between gap-2 mb-1.5">
                   <span className="text-xs font-bold text-sky-200">{tr('03. Бізнес 380 В і магазин', '03. Бизнес 380 В и магазин')}</span>
                   <span className="font-mono text-xs font-extrabold text-emerald-300">5–7–9% / Net Billing</span>
                 </div>
-                <h3 className="text-[17px] font-extrabold text-white mb-2">{tr('Станції 30–110 кВт та каталог', 'Станции 30–110 кВт и каталог')}</h3>
+                <h2 className="text-[17px] font-extrabold text-white mb-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setExpandedDetail({
+                        kicker: tr('03. Бізнес 380 В і магазин · B2B', '03. Бизнес 380 В и магазин · B2B'),
+                        title: tr('Станції 30–110 кВт та каталог', 'Станции 30–110 кВт и каталог'),
+                        badge: '5–7–9% / Net Billing',
+                        summary: tr(
+                          'Комерційні СЕС для підприємств, СТО, готелів, офісів і баз відпочинку на тарифі 9.60 ₴/кВт·год з окупністю від 2 років, а також прямий продаж інверторів, панелей і АКБ зі складу.',
+                          'Коммерческие СЭС для предприятий, СТО, отелей, офисов и баз отдыха на тарифе 9.60 ₴/кВт·ч с окупаемостью от 2 лет, а также прямая продажа инверторов, панелей и АКБ со склада.',
+                        ),
+                        details: [
+                          tr('Програма «5–7–9%» без обмеження 480 000 ₴ — до 60 місяців на основні засоби.', 'Программа «5–7–9%» без ограничения 480 000 ₴ — до 60 месяцев на основные средства.'),
+                          tr('Мережеві та гібридні рішення 380 В з балансуванням фаз і контролем перетоків Zero Export.', 'Сетевые и гибридные решения 380 В с балансировкой фаз и контролем перетоков Zero Export.'),
+                          tr('Повний каталог окремого обладнання в наявності в Одесі з офіційною гарантією.', 'Полный каталог отдельного оборудования в наличии в Одессе с официальной гарантией.'),
+                        ],
+                        primaryAction: {
+                          label: tr('Відкрити каталог обладнання', 'Открыть каталог оборудования'),
+                          onClick: () => onNavigateShop('inverters'),
+                        },
+                      })
+                    }
+                    className="text-left hover:underline after:absolute after:inset-0 cursor-pointer"
+                  >
+                    {tr('Станції 30–110 кВт та каталог', 'Станции 30–110 кВт и каталог')}
+                  </button>
+                </h2>
                 <p className="text-[13px] text-sky-50/90 leading-[1.6]">
                   {tr('Рішення для СТО, готелів, заводів (окупність ~2 роки) або окремі інвертори, панелі й АКБ зі складу в Одесі.', 'Решения для СТО, гостиниц и заводов (окупаемость ~2 года), а также отдельные инверторы, панели и АКБ со склада в Одессе.')}
                 </p>
               </div>
               <button
                 type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  onNavigateShop('inverters');
-                }}
-                className="text-xs font-extrabold text-[#fbbf24] hover:underline text-left cursor-pointer pt-2 border-t border-sky-200/15"
+                onClick={() => onNavigateShop('inverters')}
+                className="relative z-10 text-xs font-extrabold text-[#fbbf24] hover:underline text-left cursor-pointer pt-2 border-t border-sky-200/15"
               >
                 {tr('Відкрити каталог (від ₴/міс) →', 'Открыть каталог (от ₴/мес) →')}
               </button>
@@ -1832,7 +1818,7 @@ export function HomeView({
                         id="open-3d-modal-btn"
                         type="button"
                         onClick={() => setShow3DModal(true)}
-                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0d9488] hover:bg-[#0f766e] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
+                        className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#0f766e] hover:bg-[#115e59] text-white text-xs sm:text-sm font-extrabold shadow-sm transition-colors cursor-pointer whitespace-nowrap"
                       >
                         <Box className="w-4 h-4 shrink-0" />
                         <span>{tr('3D-модель та схема', '3D-модель и схема')}</span>
@@ -2327,42 +2313,42 @@ export function HomeView({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-            {visibleCases.map((c) => (
-              <article
-                key={c.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => onSelectCase(c)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectCase(c);
-                  }
-                }}
-                className="ec-glass-card rounded-2xl overflow-hidden h-full min-w-0 flex flex-col cursor-pointer hover:shadow-xl hover:-translate-y-0.5 transition-all duration-150"
-              >
-                <div className="relative h-48 bg-[#061c36]">
-                  <SmartImage src={c.img} alt={isRussian ? c.titleRu ?? c.title : c.title} loading="lazy" className="w-full h-full object-cover" />
-                  <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-[#041830]/85 to-transparent text-[11px] font-bold text-white">
-                    {isRussian ? c.tagRu ?? c.tag : c.tag}
+            {visibleCases.map((c) => {
+              const caseTitle = isRussian ? c.titleRu ?? c.title : c.title;
+              return (
+                <article
+                  key={c.id}
+                  className="relative ec-glass-card rounded-2xl overflow-hidden h-full min-w-0 flex flex-col hover:shadow-xl hover:-translate-y-0.5 transition-all duration-150"
+                >
+                  <div className="relative h-48 bg-[#061c36]">
+                    <SmartImage src={c.img} alt={caseTitle} loading="lazy" className="w-full h-full object-cover" />
+                    <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-[#041830]/85 to-transparent text-[11px] font-bold text-white">
+                      {isRussian ? c.tagRu ?? c.tag : c.tag}
+                    </div>
                   </div>
-                </div>
-                <div className="p-5 flex-1 flex flex-col justify-between gap-3 min-w-0">
-                  <div className="min-w-0">
-                    <h3 className="text-[15px] font-bold text-[#061c36] mb-1.5 leading-snug line-clamp-2 overflow-hidden text-ellipsis">
-                      {isRussian ? c.titleRu ?? c.title : c.title}
-                    </h3>
-                    <p className="text-xs sm:text-[13px] text-[#133659] font-medium line-clamp-2 leading-[1.55]">
-                      {isRussian ? c.taskRu ?? c.task : c.task}
-                    </p>
+                  <div className="p-5 flex-1 flex flex-col justify-between gap-3 min-w-0">
+                    <div className="min-w-0">
+                      <h3 className="text-[15px] font-bold text-[#061c36] mb-1.5 leading-snug line-clamp-2 overflow-hidden text-ellipsis">
+                        {caseTitle}
+                      </h3>
+                      <p className="text-xs sm:text-[13px] text-[#133659] font-medium line-clamp-2 leading-[1.55]">
+                        {isRussian ? c.taskRu ?? c.task : c.task}
+                      </p>
+                    </div>
+                    <div className="pt-3 border-t border-sky-200/75 flex items-center justify-between gap-2 text-[11px] font-bold">
+                      <span className="font-mono text-[#061c36] truncate">{isRussian ? c.specsRu ?? c.specs : c.specs}</span>
+                      <button
+                        type="button"
+                        onClick={() => onSelectCase(c)}
+                        className="text-[#0b66b2] shrink-0 whitespace-nowrap hover:underline after:absolute after:inset-0 cursor-pointer"
+                      >
+                        {tr('Деталі')} →<span className="sr-only">: {caseTitle}</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className="pt-3 border-t border-sky-200/75 flex items-center justify-between gap-2 text-[11px] font-bold">
-                    <span className="font-mono text-[#061c36] truncate">{isRussian ? c.specsRu ?? c.specs : c.specs}</span>
-                    <span className="text-[#0b66b2] shrink-0 whitespace-nowrap">{tr('Деталі')} →</span>
-                  </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         </div>
       </section>

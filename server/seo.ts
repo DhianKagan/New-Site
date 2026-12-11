@@ -709,3 +709,169 @@ export function buildLlmsFullTxt(options: {
 
   return sections.join('\n');
 }
+
+export interface AiCatalogEntry {
+  identifier: string;
+  displayName: string;
+  type: 'webpage' | 'catalog' | 'document' | 'service' | 'product';
+  url: string;
+  description: string;
+  tags?: string[];
+  representativeQueries?: string[];
+}
+
+export interface AiCatalogManifest {
+  specVersion: '1.0';
+  host: {
+    displayName: string;
+    documentationUrl: string;
+    logoUrl: string;
+  };
+  entries: AiCatalogEntry[];
+}
+
+export function buildAiCatalogManifest(options: {
+  baseUrl: string;
+  products?: Product[];
+  projectCases?: ProjectCase[];
+  usdUahRate?: number | null;
+}): AiCatalogManifest {
+  const cleanBase = options.baseUrl.replace(/\/+$/, '') || 'https://energocomfort.shop';
+  const hostname = (() => {
+    try {
+      return new URL(cleanBase).hostname.toLowerCase();
+    } catch {
+      return 'energocomfort.shop';
+    }
+  })();
+  const products = options.products ?? [];
+  const projectCases = (options.projectCases && options.projectCases.length > 0) ? options.projectCases : PROJECTS;
+
+  const entries: AiCatalogEntry[] = [
+    {
+      identifier: `urn:air:${hostname}:page:home`,
+      displayName: `${COMPANY_INFO.name} — Головна та калькулятор СЕС і розстрочки 0%`,
+      type: 'webpage',
+      url: `${cleanBase}/`,
+      description:
+        'Головна сторінка Energo Comfort: інтерактивний калькулятор сонячної станції та резервного живлення, 3D-схема підключення, умови держрозстрочки 0% Ощадбанк (КМУ №673) та готові комплекти.',
+      tags: ['СЕС', 'резервне живлення', 'ДБЖ', 'Ощадбанк 0%', 'Одеса', 'калькулятор'],
+      representativeQueries: [
+        'Розрахувати сонячну станцію для дому під 0% Ощадбанк',
+        'Готові комплекти резервного живлення для квартири в Одесі',
+      ],
+    },
+    {
+      identifier: `urn:air:${hostname}:catalog:all`,
+      displayName: 'Каталог обладнання СЕС та резервного живлення',
+      type: 'catalog',
+      url: `${cleanBase}/shop`,
+      description: `Повний каталог обладнання зі складу в Одесі (${products.length} позицій): гібридні інвертори Deye, SolaX, Solis, акумулятори LiFePO4, сонячні панелі Tier-1 та захисна автоматика.`,
+      tags: ['інвертори', 'LiFePO4', 'сонячні панелі', 'Deye', 'SolaX', 'Dyness'],
+      representativeQueries: [
+        'Купити гібридний інвертор Deye 6 кВт в Одесі',
+        'Акумулятор LiFePO4 48V 100Ah ціна в гривнях',
+      ],
+    },
+    ...(['kits', 'inverters', 'batteries', 'panels', 'parts'] as const).map((cat) => {
+      const meta = CATEGORY_SEO_META[cat];
+      return {
+        identifier: `urn:air:${hostname}:catalog:${cat}`,
+        displayName: meta.breadcrumb,
+        type: 'catalog' as const,
+        url: `${cleanBase}/shop?cat=${cat}`,
+        description: meta.description,
+        tags: [cat, meta.breadcrumb, 'Energo Comfort'],
+      };
+    }),
+    {
+      identifier: `urn:air:${hostname}:page:services`,
+      displayName: 'Інженерні послуги та монтаж СЕС під ключ',
+      type: 'service',
+      url: `${cleanBase}/services`,
+      description:
+        'Монтаж гібридних і мережевих СЕС 3–150 кВт, систем ДБЖ, енергоаудит, пусконалагодження за IEC 62446-1 та супровід підключення Net Billing із гарантією 5 років.',
+      tags: ['монтаж СЕС', 'IEC 62446-1', 'ПУЕ', 'Net Billing', 'енергоаудит'],
+      representativeQueries: [
+        'Монтаж сонячної електростанції під ключ в Одесі',
+        'Вартість пусконалагодження та підключення ДБЖ',
+      ],
+    },
+    {
+      identifier: `urn:air:${hostname}:page:projects`,
+      displayName: `Реалізовані об’єкти СЕС в Одесі та області (${projectCases.length})`,
+      type: 'webpage',
+      url: `${cleanBase}/projects`,
+      description:
+        'Портфоліо встановлених комерційних (B2B) і приватних (B2C) сонячних електростанцій та систем резервного живлення від 6 кВт до 110 кВт.',
+      tags: ['портфоліо СЕС', 'B2B', 'B2C', 'Одеса'],
+    },
+    {
+      identifier: `urn:air:${hostname}:page:credit-terms`,
+      displayName: 'Умови державної розстрочки та кредиту 0% Ощадбанк (КМУ №673)',
+      type: 'document',
+      url: `${cleanBase}/credit-terms`,
+      description:
+        'Державна програма фінансування СЕС і ДБЖ 1–10 кВт до 480 000 ₴ без застави під 0% у 1-й рік до 120 місяців, пакети G/GB/SGB та програма 5-7-9% для бізнесу.',
+      tags: ['Ощадбанк 0%', 'КМУ 673', 'кредит на СЕС', '5-7-9%'],
+    },
+    {
+      identifier: `urn:air:${hostname}:page:contacts`,
+      displayName: 'Контакти та офіс Energo Comfort в Одесі',
+      type: 'webpage',
+      url: `${cleanBase}/contacts`,
+      description: `${COMPANY_INFO.address}. Телефони: ${COMPANY_INFO.phone1}, ${COMPANY_INFO.phone2}. Графік: ${COMPANY_INFO.schedule}.`,
+      tags: ['контакти', 'Одеса', 'самовивіз'],
+    },
+    {
+      identifier: `urn:air:${hostname}:doc:llms`,
+      displayName: 'AI Knowledge Base Summary (llms.txt)',
+      type: 'document',
+      url: `${cleanBase}/llms.txt`,
+      description: 'Структурований технічний довідник Energo Comfort у форматі Markdown для ШІ-пошуку та агентів.',
+      tags: ['llms.txt', 'markdown', 'documentation'],
+    },
+    {
+      identifier: `urn:air:${hostname}:doc:llms-full`,
+      displayName: 'Full AI Knowledge Base & Catalog (llms-full.txt)',
+      type: 'document',
+      url: `${cleanBase}/llms-full.txt`,
+      description: 'Повний знімок каталогу обладнання, цін, технічних характеристик та проєктів у форматі Markdown.',
+      tags: ['llms-full.txt', 'catalog', 'documentation'],
+    },
+    {
+      identifier: `urn:air:${hostname}:doc:feed`,
+      displayName: 'Google Shopping / Merchant Product Feed XML',
+      type: 'document',
+      url: `${cleanBase}/feed.xml`,
+      description: 'Актуальний XML-фід товарів із цінами у гривнях, SKU та наявністю зі складу.',
+      tags: ['feed.xml', 'merchant', 'rss'],
+    },
+  ];
+
+  const featuredProducts = products.slice(0, 12);
+  for (const product of featuredProducts) {
+    const slug = encodeURIComponent(product.id);
+    const safeId = product.id.replace(/[^a-zA-Z0-9._-]/g, '-');
+    const priceLabel = formatServerPriceLabel(product.price, options.usdUahRate);
+    entries.push({
+      identifier: `urn:air:${hostname}:product:${safeId}`,
+      displayName: product.title,
+      type: 'product',
+      url: `${cleanBase}/shop/${slug}`,
+      description: `${product.brand || COMPANY_INFO.name} (SKU ${product.sku || product.id}) · ${priceLabel} · ${product.statusLabel || (product.inStock ? 'В наявності' : 'Під замовлення')}`,
+      tags: [product.cat, product.brand || COMPANY_INFO.name].filter(Boolean),
+    });
+  }
+
+  return {
+    specVersion: '1.0',
+    host: {
+      displayName: COMPANY_INFO.name,
+      documentationUrl: `${cleanBase}/llms.txt`,
+      logoUrl: `${cleanBase}/assets/energocomfort/logo_mark.svg`,
+    },
+    entries,
+  };
+}
+

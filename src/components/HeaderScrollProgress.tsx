@@ -30,8 +30,7 @@ export function HeaderScrollProgress({ routeKey }: HeaderScrollProgressProps) {
       rafId = 0;
       const doc = document.documentElement;
       const scrollY = window.scrollY || doc.scrollTop || 0;
-      const scrollHeight = Math.max(doc.scrollHeight, document.body?.scrollHeight || 0);
-      const next = calculateScrollProgressPct(scrollY, scrollHeight, window.innerHeight);
+      const next = calculateScrollProgressPct(scrollY, doc.scrollHeight, window.innerHeight);
       setProgress((prev) => (prev === next ? prev : next));
     };
 

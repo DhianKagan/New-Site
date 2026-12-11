@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { buildLlmsFullTxt, buildLlmsTxt } from '../server/seo.ts';
+import { buildAiCatalogManifest, buildLlmsFullTxt, buildLlmsTxt } from '../server/seo.ts';
 import type { Product } from '../src/types.ts';
 
 const sampleProducts: Product[] = [
@@ -87,4 +87,30 @@ test('server.ts wires compression, expanded AI crawler rules in robots.txt, and 
   assert.match(serverSrc, /User-agent: Applebot-Extended/);
   assert.match(serverSrc, /# LLMs-Full:/);
   assert.match(serverSrc, /app\.get\('\/llms-full\.txt'/);
+  assert.match(serverSrc, /app\.get\(\['\/ai-catalog\.json',\s*'\/\.well-known\/ard\.json'\]/);
+});
+
+test('buildAiCatalogManifest produces valid Agentic Resource Discovery (ARD) 1.0 JSON', () => {
+  const manifest = buildAiCatalogManifest({
+    baseUrl: 'https://energocomfort.shop',
+    products: sampleProducts,
+    usdUahRate: 42,
+  });
+
+  const roundTrip = JSON.parse(JSON.stringify(manifest)) as typeof manifest;
+  assert.equal(roundTrip.specVersion, '1.0');
+  assert.equal(roundTrip.host.displayName, 'Energo Comfort');
+  assert.equal(roundTrip.host.documentationUrl, 'https://energocomfort.shop/llms.txt');
+  assert.ok(roundTrip.entries.length >= 10);
+
+  for (const entry of roundTrip.entries) {
+    assert.match(entry.identifier, /^urn:air:energocomfort\.shop:[a-z0-9._-]+:[a-zA-Z0-9._-]+$/);
+    assert.ok(entry.displayName.length > 0);
+    assert.ok(entry.url.startsWith('https://energocomfort.shop/'));
+    assert.ok(entry.description.length > 0);
+  }
+
+  const viteConfig = fs.readFileSync(path.join(process.cwd(), 'vite.config.ts'), 'utf-8');
+  assert.match(viteConfig, /ai-catalog\\\.json/);
+  assert.match(viteConfig, /\\\.well-known/);
 });

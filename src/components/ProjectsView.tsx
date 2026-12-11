@@ -63,42 +63,42 @@ export function ProjectsView({ projects, onSelectCase }: ProjectsViewProps) {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-stretch">
-            {filtered.map((c) => (
-              <article
-                key={c.id}
-                role="button"
-                tabIndex={0}
-                onClick={() => onSelectCase(c)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onSelectCase(c);
-                  }
-                }}
-                className="ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col min-w-0 cursor-pointer hover:shadow-xl hover:-translate-y-0.5 transition-all duration-150"
-              >
-                <div className="relative h-48 bg-[#061c36]">
-                  <SmartImage src={c.img} alt={isRussian ? c.titleRu ?? c.title : c.title} loading="lazy" className="w-full h-full object-cover" />
-                  <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-[#041830]/85 to-transparent text-[11px] font-bold text-white">
-                    {isRussian ? c.tagRu ?? c.tag : c.tag}
+            {filtered.map((c) => {
+              const caseTitle = isRussian ? c.titleRu ?? c.title : c.title;
+              return (
+                <article
+                  key={c.id}
+                  className="relative ec-glass-card rounded-2xl overflow-hidden h-full flex flex-col min-w-0 hover:shadow-xl hover:-translate-y-0.5 transition-all duration-150"
+                >
+                  <div className="relative h-48 bg-[#061c36]">
+                    <SmartImage src={c.img} alt={caseTitle} loading="lazy" className="w-full h-full object-cover" />
+                    <div className="absolute inset-x-0 bottom-0 p-3.5 bg-gradient-to-t from-[#041830]/85 to-transparent text-[11px] font-bold text-white">
+                      {isRussian ? c.tagRu ?? c.tag : c.tag}
+                    </div>
                   </div>
-                </div>
-                <div className="p-5 flex-1 flex flex-col justify-between gap-3 min-w-0">
-                  <div className="min-w-0">
-                    <h3 className="text-[15px] font-bold text-[#061c36] mb-1.5 leading-snug line-clamp-2 overflow-hidden text-ellipsis">
-                      {isRussian ? c.titleRu ?? c.title : c.title}
-                    </h3>
-                    <p className="text-xs sm:text-[13px] text-[#133659] font-medium leading-[1.55] line-clamp-3 overflow-hidden text-ellipsis">
-                      {isRussian ? c.taskRu ?? c.task : c.task}
-                    </p>
+                  <div className="p-5 flex-1 flex flex-col justify-between gap-3 min-w-0">
+                    <div className="min-w-0">
+                      <h3 className="text-[15px] font-bold text-[#061c36] mb-1.5 leading-snug line-clamp-2 overflow-hidden text-ellipsis">
+                        {caseTitle}
+                      </h3>
+                      <p className="text-xs sm:text-[13px] text-[#133659] font-medium leading-[1.55] line-clamp-3 overflow-hidden text-ellipsis">
+                        {isRussian ? c.taskRu ?? c.task : c.task}
+                      </p>
+                    </div>
+                    <div className="pt-3 border-t border-sky-200/75 flex items-center justify-between gap-2 text-[11px] font-bold">
+                      <span className="font-mono text-[#061c36] truncate">{isRussian ? c.specsRu ?? c.specs : c.specs}</span>
+                      <button
+                        type="button"
+                        onClick={() => onSelectCase(c)}
+                        className="text-[#0b66b2] shrink-0 whitespace-nowrap hover:underline after:absolute after:inset-0 cursor-pointer"
+                      >
+                        {tr('Деталі')} →<span className="sr-only">: {caseTitle}</span>
+                      </button>
+                    </div>
                   </div>
-                  <div className="pt-3 border-t border-sky-200/75 flex items-center justify-between gap-2 text-[11px] font-bold">
-                    <span className="font-mono text-[#061c36] truncate">{isRussian ? c.specsRu ?? c.specs : c.specs}</span>
-                    <span className="text-[#0b66b2] shrink-0 whitespace-nowrap">{tr('Деталі')} →</span>
-                  </div>
-                </div>
-              </article>
-            ))}
+                </article>
+              );
+            })}
           </div>
         </div>
       </section>

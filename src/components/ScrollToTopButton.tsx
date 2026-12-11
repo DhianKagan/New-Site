@@ -53,6 +53,7 @@ export function ScrollToTopButton({
     }
 
     let rafId = 0;
+    let firstSection: Element | null = null;
 
     const measure = () => {
       rafId = 0;
@@ -65,7 +66,9 @@ export function ScrollToTopButton({
         return;
       }
 
-      const firstSection = document.querySelector('main section');
+      if (!firstSection || !firstSection.isConnected) {
+        firstSection = document.querySelector('main section');
+      }
       const rect = firstSection?.getBoundingClientRect() ?? null;
       const next = shouldShowScrollToTop({
         scrollY,
