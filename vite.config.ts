@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import fs from 'fs';
 import path from 'path';
 import {defineConfig} from 'vite';
+import {compression} from 'vite-plugin-compression2';
 import {VitePWA} from 'vite-plugin-pwa';
 
 const projectDir = import.meta.dirname;
@@ -80,6 +81,8 @@ export default defineConfig(() => {
             'assets/HomeView-*.js',
           ],
           globIgnores: [
+            '**/*.br',
+            '**/*.gz',
             'assets/aistudio/**',
             'assets/products/**',
             '**/*.webp',
@@ -87,6 +90,10 @@ export default defineConfig(() => {
             '**/*CrmView*',
             '**/*ClientCabinetView*',
             '**/*table-vendor*',
+            '**/*refine-vendor*',
+            '**/*radix-vendor*',
+            '**/*drizzle-vendor*',
+            '**/*validation-vendor*',
             '**/*firebase-vendor*',
           ],
           navigateFallback: '/index.html',
@@ -181,6 +188,14 @@ export default defineConfig(() => {
           navigateFallback: '/index.html',
         },
       }),
+      // Pre-compress JS, CSS, HTML, SVG, JSON, and manifest assets to .br (Brotli)
+      compression({
+        algorithms: ['brotliCompress'],
+        threshold: 1024,
+        exclude: [/\.(png|jpe?g|webp|gif|ico|woff2?|mp4|webm|br|gz)$/i],
+        deleteOriginalAssets: false,
+        skipIfLargerOrEqual: true,
+      }),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.
@@ -228,6 +243,9 @@ export default defineConfig(() => {
       ],
     },
     build: {
+      target: 'esnext',
+      minify: 'esbuild' as const,
+      cssMinify: 'esbuild' as const,
       chunkSizeWarningLimit: 700,
       rolldownOptions: {
         output: {
@@ -236,22 +254,42 @@ export default defineConfig(() => {
               {
                 name: 'react-vendor',
                 test: /[\\/]node_modules[\\/](react|react-dom|scheduler)[\\/]/,
-                priority: 30,
+                priority: 40,
               },
               {
                 name: 'three-vendor',
                 test: /[\\/]node_modules[\\/]three[\\/]/,
-                priority: 25,
+                priority: 35,
+              },
+              {
+                name: 'drizzle-vendor',
+                test: /[\\/]node_modules[\\/]drizzle-orm[\\/]/,
+                priority: 32,
               },
               {
                 name: 'firebase-vendor',
                 test: /[\\/]node_modules[\\/](firebase|@firebase)[\\/]/,
-                priority: 20,
+                priority: 30,
+              },
+              {
+                name: 'refine-vendor',
+                test: /[\\/]node_modules[\\/]@refinedev[\\/]/,
+                priority: 25,
               },
               {
                 name: 'table-vendor',
                 test: /[\\/]node_modules[\\/]@tanstack[\\/]/,
-                priority: 15,
+                priority: 22,
+              },
+              {
+                name: 'radix-vendor',
+                test: /[\\/]node_modules[\\/](@radix-ui|class-variance-authority|clsx|tailwind-merge)[\\/]/,
+                priority: 18,
+              },
+              {
+                name: 'validation-vendor',
+                test: /[\\/]node_modules[\\/]zod[\\/]/,
+                priority: 14,
               },
               {
                 name: 'icons-vendor',
