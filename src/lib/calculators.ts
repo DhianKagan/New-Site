@@ -1,4 +1,5 @@
 import type { Product } from '../types.ts';
+import appliancesData from '../data/appliances.json' with { type: 'json' };
 
 /**
  * PVGIS-5 (SARAH) benchmark for Odesa & Odesa Oblast (46.48 N, 30.73 E):
@@ -649,8 +650,11 @@ export function calculateSolarConstructor(input: ConstructorCalcInput): Construc
     .filter((l) => l.critical)
     .reduce((sum, l) => sum + (l.watts * l.qty * l.hoursPerDay) / 1000, 0);
 
-  // Critical loads run across active ~16h waking window + inverter self-consumption (~50W 1-ph / ~90W 3-ph)
-  const inverterIdleKw = input.phases === 3 ? 0.09 : 0.05;
+  // Critical loads run across active ~16h waking window + inverter self-consumption from engineer spec (45W 1-ph / 80W 3-ph)
+  const inverterIdleKw =
+    (input.phases === 3
+      ? appliancesData.rules.inverterIdleWhPerHour['3']
+      : appliancesData.rules.inverterIdleWhPerHour['1']) / 1000;
   const blackoutHourlyKwh = Math.max(
     criticalDailyKwh / 16 + inverterIdleKw,
     (dailyConsumptionKwh / 24) * 0.75 + inverterIdleKw,

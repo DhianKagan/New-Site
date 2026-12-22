@@ -1146,6 +1146,46 @@ async function startServer() {
     }
   });
 
+  app.get('/api/public/bootstrap', asyncHandler(async (_req, res) => {
+    const hasEnvPassword = Boolean(process.env.ADMIN_PASSWORD?.trim());
+    const hasSetupToken = Boolean(process.env.ADMIN_SETUP_TOKEN?.trim());
+    const allowPreviewSetupWithoutToken = !IS_PROD && !isDatabaseConfigured() && !hasSetupToken;
+
+    const [
+      exchangeRate,
+      nbuRate,
+      analytics,
+      socialLinks,
+      master,
+      dbHash,
+      googleEnabled,
+    ] = await Promise.all([
+      getActiveStorefrontRate().catch(() => null),
+      getNbuUsdRate(false).catch(() => null),
+      getPublicAnalyticsConfig().catch(() => null),
+      getSocialLinks().catch(() => null),
+      getMasterAdminRecordSync().catch(() => null),
+      getSetting('admin_password_hash').catch(() => null),
+      isFirebaseAuthConfigured().catch(() => false),
+    ]);
+
+    const hasDbHash = Boolean(dbHash || master?.passwordHash);
+    const configured = hasEnvPassword || hasDbHash;
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      exchangeRate,
+      nbuRate,
+      config: analytics ? { ...analytics, socialLinks } : null,
+      authStatus: {
+        configured,
+        mode: configured ? 'login' : 'setup',
+        googleEnabled,
+        setupTokenRequired: !configured && !hasEnvPassword && !allowPreviewSetupWithoutToken,
+        setupTokenConfigured: hasSetupToken,
+      },
+    });
+  }));
+
   app.get('/api/public/config', asyncHandler(async (req, res) => {
     const cached = await getCachedHttpEntryWithRedis(singletonCache, 'singleton', 'public_config');
     if (cached) {
@@ -1238,8 +1278,9 @@ async function startServer() {
       getLatestCatalogOrProjectUpdatedAt(),
     ]);
 
+    const publicItems = items.map((item) => ({ ...item, sourceUrl: '' }));
     const body = JSON.stringify({
-      items,
+      items: publicItems,
       facets,
       meta: {
         environment: process.env.NODE_ENV || 'development',

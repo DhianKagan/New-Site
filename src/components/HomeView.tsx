@@ -1768,7 +1768,7 @@ export function HomeView({
 
         return (
           <>
-            <section id="payback-calculator" className="relative overflow-hidden isolate ec-section border-b border-sky-200/45">
+            <section id="payback-calculator" className="relative overflow-hidden isolate ec-section ec-cv-auto border-b border-sky-200/45">
               <span id="battery-sizing-calculator" className="sr-only" aria-hidden="true" />
               <VideoBackground
                 position="absolute"
@@ -2072,7 +2072,7 @@ export function HomeView({
       })()}
 
       {/* Featured Solutions & Hardware Showcase */}
-      <section id="home-kits" className="relative overflow-hidden isolate ec-section">
+      <section id="home-kits" className="relative overflow-hidden isolate ec-section ec-cv-auto">
         <VideoBackground
           position="absolute"
           tone="light"
@@ -2175,7 +2175,7 @@ export function HomeView({
       </section>
 
       {/* Engineering Audit Split */}
-      <section className="relative overflow-hidden isolate ec-section border-y border-sky-200/45">
+      <section className="relative overflow-hidden isolate ec-section ec-cv-auto border-y border-sky-200/45">
         <VideoBackground
           position="absolute"
           tone="light"

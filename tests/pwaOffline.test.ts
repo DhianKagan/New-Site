@@ -34,7 +34,7 @@ test('vite.config.ts configures VitePWA manifest, critical precaching, and runti
   assert.ok(viteConfig.includes("cacheName: 'api-catalog-cache'"));
   assert.ok(viteConfig.includes("cacheName: 'storefront-assets-cache'"));
   assert.ok(viteConfig.includes("navigateFallback: '/index.html'"));
-  assert.ok(viteConfig.includes('enabled: true'));
+  assert.ok(viteConfig.includes("enabled: process.env.VITE_PWA_DEV === 'true'"));
   assert.doesNotMatch(viteConfig, /globPatterns:\s*\[[\s\S]*?(logo_mark\.svg|pwa-192x192\.png|icon\.svg|favicon\.ico)/);
 });
 

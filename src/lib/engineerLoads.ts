@@ -270,6 +270,7 @@ export function calculateEngineerLoadBudget(input: EngineerLoadCalcInput): Engin
 
   let continuousWh = 0;
   let steadyContinuousNominalW = 0;
+  let steadyPeakNominalW = 0;
   let maxInductiveSurgeW = 0;
   let activeContinuousCount = 0;
 
@@ -279,8 +280,10 @@ export function calculateEngineerLoadBudget(input: EngineerLoadCalcInput): Engin
     activeContinuousCount += 1;
     const boundedHours = Math.min(48, sel.hours);
     continuousWh += spec.avgWhPerHour * sel.qty * boundedHours;
-    // Continuous appliances using avgWhPerHour are realistically weighted vs burst nominal
+    // Use avgWhPerHour for average continuous energy draw display
     steadyContinuousNominalW += spec.avgWhPerHour * sel.qty;
+    // Excel engineer rule: check inverter capacity using nominal/peak power
+    steadyPeakNominalW += spec.nominalW * sel.qty;
     maxInductiveSurgeW = Math.max(maxInductiveSurgeW, spec.peakW);
   }
 
@@ -305,10 +308,10 @@ export function calculateEngineerLoadBudget(input: EngineerLoadCalcInput): Engin
         ? (activeShortPeaks[0] ?? 0) + (activeShortPeaks[1] ?? 0)
         : (activeShortPeaks[0] ?? 0);
 
-  const simultaneousBaseW = Math.round(steadyContinuousNominalW + concurrentShortW);
+  const simultaneousBaseW = Math.round(steadyPeakNominalW * 0.75 + concurrentShortW);
   const simultaneousPeakW = Math.max(
     simultaneousBaseW,
-    Math.round(steadyContinuousNominalW * 0.75 + maxInductiveSurgeW),
+    Math.round(steadyPeakNominalW * 0.65 + maxInductiveSurgeW),
   );
 
   // Engineer rule:

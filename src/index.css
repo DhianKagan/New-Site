@@ -613,6 +613,11 @@
   }
 }
 
+.video-bg-tint-overlay-section {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
 .ec-banner {
   --ec-x: 45%;
   --ec-y: 20%;
@@ -625,17 +630,15 @@
     ),
     linear-gradient(
       142deg,
-      rgba(248, 251, 255, 0.86) 0%,
-      rgba(222, 239, 255, 0.82) 28%,
-      rgba(202, 232, 255, 0.8) 56%,
-      rgba(214, 244, 252, 0.84) 80%,
-      rgba(240, 249, 255, 0.88) 100%
+      rgba(248, 251, 255, 0.94) 0%,
+      rgba(222, 239, 255, 0.91) 28%,
+      rgba(202, 232, 255, 0.9) 56%,
+      rgba(214, 244, 252, 0.92) 80%,
+      rgba(240, 249, 255, 0.95) 100%
     );
   background-size: 100% 100%, 175% 320%;
   background-position: 0% 0%, var(--ec-x, 45%) var(--ec-y, 20%);
-  backdrop-filter: blur(22px) saturate(1.55);
-  -webkit-backdrop-filter: blur(22px) saturate(1.55);
-  border-bottom: 1px solid rgba(191, 219, 254, 0.68);
+  border-bottom: 1px solid rgba(191, 219, 254, 0.72);
   padding-block: 2rem;
 }
 
@@ -657,23 +660,22 @@
     ),
     linear-gradient(
       146deg,
-      rgba(248, 251, 255, 0.86) 0%,
-      rgba(222, 239, 255, 0.82) 28%,
-      rgba(202, 232, 255, 0.8) 56%,
-      rgba(214, 244, 252, 0.84) 80%,
-      rgba(240, 249, 255, 0.88) 100%
+      rgba(248, 251, 255, 0.94) 0%,
+      rgba(222, 239, 255, 0.92) 28%,
+      rgba(202, 232, 255, 0.9) 56%,
+      rgba(214, 244, 252, 0.92) 80%,
+      rgba(240, 249, 255, 0.95) 100%
     );
   background-size: 100% 100%, 175% 320%;
   background-position: 0% 0%, var(--ec-x, 42%) var(--ec-y, 35%);
-  backdrop-filter: blur(22px) saturate(1.55);
-  -webkit-backdrop-filter: blur(22px) saturate(1.55);
-  border: 1px solid rgba(191, 219, 254, 0.72);
-  box-shadow: 0 14px 36px rgba(6, 28, 58, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  border: 1px solid rgba(191, 219, 254, 0.78);
+  box-shadow: 0 14px 36px rgba(6, 28, 58, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .ec-glass-card {
   --ec-x: 48%;
   --ec-y: 35%;
+  contain: layout style;
   background-image:
     radial-gradient(
       80% 90% at var(--ec-x, 48%) calc(100% - var(--ec-y, 35%)),
@@ -683,17 +685,15 @@
     ),
     linear-gradient(
       150deg,
-      rgba(255, 255, 255, 0.92) 0%,
-      rgba(242, 248, 255, 0.89) 34%,
-      rgba(232, 243, 255, 0.87) 68%,
-      rgba(248, 252, 255, 0.93) 100%
+      rgba(255, 255, 255, 0.96) 0%,
+      rgba(242, 248, 255, 0.94) 34%,
+      rgba(232, 243, 255, 0.93) 68%,
+      rgba(248, 252, 255, 0.96) 100%
     );
   background-size: 100% 100%, 175% 320%;
   background-position: 0% 0%, var(--ec-x, 48%) var(--ec-y, 35%);
-  backdrop-filter: blur(20px) saturate(1.45);
-  -webkit-backdrop-filter: blur(20px) saturate(1.45);
-  border: 1px solid rgba(191, 219, 254, 0.75);
-  box-shadow: 0 12px 28px rgba(6, 28, 58, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.92);
+  border: 1px solid rgba(191, 219, 254, 0.8);
+  box-shadow: 0 10px 24px rgba(6, 28, 58, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
 .ec-glass-sapphire {
@@ -709,18 +709,16 @@
     ),
     linear-gradient(
       158deg,
-      rgba(14, 34, 92, 0.93) 0%,
-      rgba(11, 68, 138, 0.91) 34%,
-      rgba(8, 86, 128, 0.9) 68%,
-      rgba(7, 74, 98, 0.92) 100%
+      rgba(14, 34, 92, 0.96) 0%,
+      rgba(11, 68, 138, 0.95) 34%,
+      rgba(8, 86, 128, 0.94) 68%,
+      rgba(7, 74, 98, 0.96) 100%
     );
   background-size: 100% 100%, 165% 280%;
   background-position: 0% 0%, var(--ec-x, 45%) var(--ec-y, 35%);
-  backdrop-filter: blur(18px) saturate(1.5);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
   -webkit-font-smoothing: antialiased;
   border: 1px solid rgba(125, 211, 252, 0.36);
-  box-shadow: 0 14px 38px rgba(5, 24, 52, 0.36), inset 0 1px 0 rgba(186, 230, 253, 0.24);
+  box-shadow: 0 14px 36px rgba(5, 24, 52, 0.34), inset 0 1px 0 rgba(186, 230, 253, 0.24);
 }
 
 .ec-modal-surface {
@@ -745,16 +743,16 @@
     );
   background-size: 100% 100%, 220% 220%;
   background-position: 0% 0%, 10% 18%;
-  backdrop-filter: blur(24px) saturate(1.55);
-  -webkit-backdrop-filter: blur(24px) saturate(1.55);
+  backdrop-filter: blur(10px) saturate(1.25);
+  -webkit-backdrop-filter: blur(10px) saturate(1.25);
   border-color: rgba(186, 230, 253, 0.78);
   box-shadow: 0 24px 70px rgba(4, 18, 36, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.9);
 }
 
 .ec-modal-header {
-  background: linear-gradient(180deg, rgba(255, 255, 255, 0.74) 0%, rgba(235, 247, 255, 0.56) 100%);
-  backdrop-filter: blur(18px) saturate(1.5);
-  -webkit-backdrop-filter: blur(18px) saturate(1.5);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.88) 0%, rgba(235, 247, 255, 0.76) 100%);
+  backdrop-filter: blur(8px) saturate(1.2);
+  -webkit-backdrop-filter: blur(8px) saturate(1.2);
   border-color: rgba(11, 102, 178, 0.16);
 }
 
@@ -789,15 +787,15 @@
     );
   background-size: 100% 100%, 220% 220%;
   background-position: 0% 0%, 10% 18%;
-  backdrop-filter: blur(20px) saturate(1.55);
-  -webkit-backdrop-filter: blur(20px) saturate(1.55);
+  backdrop-filter: blur(10px) saturate(1.25);
+  -webkit-backdrop-filter: blur(10px) saturate(1.25);
   border-color: rgba(125, 211, 252, 0.36);
 }
 
 .ec-modal-header-dark {
-  background: linear-gradient(180deg, rgba(7, 23, 46, 0.82) 0%, rgba(7, 28, 56, 0.62) 100%);
-  backdrop-filter: blur(16px) saturate(1.4);
-  -webkit-backdrop-filter: blur(16px) saturate(1.4);
+  background: linear-gradient(180deg, rgba(7, 23, 46, 0.9) 0%, rgba(7, 28, 56, 0.78) 100%);
+  backdrop-filter: blur(8px) saturate(1.15);
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
 }
 
 /* Crisp high-contrast ink for translucent light blocks & light popups */
@@ -943,8 +941,8 @@
 }
 
 .video-bg-poster-motion {
-  animation: videoBackgroundPosterMotion 24s ease-in-out infinite;
-  will-change: transform;
+  transform: scale(1.03);
+  will-change: auto;
 }
 
 @keyframes ecModalBackdropIn {

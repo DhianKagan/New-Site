@@ -175,7 +175,7 @@ export function HowItWorks({ onOpenLeadModal }: HowItWorksProps) {
           observer.disconnect();
         }
       },
-      { rootMargin: '400px 0px' },
+      { rootMargin: '120px 0px' },
     );
     observer.observe(target);
     return () => observer.disconnect();

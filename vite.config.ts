@@ -168,7 +168,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
+          enabled: process.env.VITE_PWA_DEV === 'true',
           type: 'module',
           navigateFallback: '/index.html',
         },
@@ -196,6 +196,34 @@ export default defineConfig(() => {
           const distAssets = path.resolve(distDir, 'src/assets');
           if (fs.existsSync(distDir) && fs.existsSync(srcAssets)) {
             fs.cpSync(srcAssets, distAssets, {recursive: true, force: true});
+          }
+        },
+      },
+      // Exclude unreferenced dev media (assets/aistudio) and duplicate raster originals
+      // that already have .webp siblings inside dist/ without deleting public/ sources.
+      {
+        name: 'prune-unused-dist-media',
+        apply: 'build',
+        closeBundle(error?: Error): void {
+          if (error) {
+            return;
+          }
+          const distDir = path.resolve(projectDir, 'dist');
+          const distAistudio = path.join(distDir, 'assets', 'aistudio');
+          if (fs.existsSync(distAistudio)) {
+            fs.rmSync(distAistudio, {recursive: true, force: true});
+          }
+          const keepOriginals = new Set(['energocomfort/sto_110kw.jpg']);
+          for (const subDir of ['energocomfort', 'products', 'brands']) {
+            const targetDir = path.join(distDir, 'assets', subDir);
+            if (!fs.existsSync(targetDir)) continue;
+            for (const entry of fs.readdirSync(targetDir)) {
+              if (!/\.(png|jpe?g)$/i.test(entry) || keepOriginals.has(`${subDir}/${entry}`)) continue;
+              const webpSibling = path.join(targetDir, `${entry}.webp`);
+              if (fs.existsSync(webpSibling)) {
+                fs.rmSync(path.join(targetDir, entry), {force: true});
+              }
+            }
           }
         },
       },

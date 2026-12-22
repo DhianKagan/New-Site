@@ -90,8 +90,10 @@ import {
 } from './lib/catalogCache.ts';
 import { prefetchModalChunk, prefetchRouteChunk } from './lib/prefetchChunks.ts';
 import { readSsrInitialState } from './lib/ssrHydration.ts';
-import { HomeView } from './components/HomeView.tsx';
-
+const HomeView = lazyWithRetry(
+  () => import('./components/HomeView.tsx').then((m) => ({ default: m.HomeView })),
+  { componentName: 'HomeView' },
+);
 const CompareBar = lazyWithRetry(
   () => import('./components/CompareBar.tsx').then((m) => ({ default: m.CompareBar })),
   { componentName: 'CompareBar' },
@@ -602,6 +604,8 @@ function AppContent() {
     cachedOrigin: initialCatalogSnapshot.cachedOrigin,
   });
   const inFlightCatalogFetchRef = useRef<Promise<void> | null>(null);
+  const projectsFetchedRef = useRef(false);
+  const bootstrapLoadedRef = useRef(false);
   const hydratedDiagnosticLoggedRef = useRef(false);
   const [projects, setProjects] = useState<ProjectCase[]>(() =>
     ssrInitialState?.projects && ssrInitialState.projects.length > 0 ? ssrInitialState.projects : PROJECTS,
@@ -740,90 +744,79 @@ function AppContent() {
   }, []);
   const [leadEstimateUsd, setLeadEstimateUsd] = useState<number | undefined>(undefined);
 
-  useEffect(() => {
-    let active = true;
-    const loadExchangeRate = async () => {
+  const loadExchangeRate = useCallback(async () => {
+    try {
+      const response = await fetch('/api/public/exchange-rate');
+      if (!response.ok) throw new Error('Комерційний курс тимчасово недоступний');
+      const data = (await response.json()) as { rate?: number };
+      if (data.rate && Number.isFinite(data.rate)) {
+        setUsdUahRate(data.rate);
+        try {
+          localStorage.setItem(OFFLINE_RATE_STORAGE_KEY, String(data.rate));
+        } catch {
+          // ignore storage quota errors
+        }
+      }
+    } catch {
       try {
-        const response = await fetch('/api/public/exchange-rate');
-        if (!response.ok) throw new Error('Комерційний курс тимчасово недоступний');
-        const data = (await response.json()) as { rate?: number };
-        if (active && data.rate && Number.isFinite(data.rate)) {
-          setUsdUahRate(data.rate);
-          try {
-            localStorage.setItem(OFFLINE_RATE_STORAGE_KEY, String(data.rate));
-          } catch {
-            // ignore storage quota errors
-          }
+        const cachedRate = Number(localStorage.getItem(OFFLINE_RATE_STORAGE_KEY));
+        if (Number.isFinite(cachedRate) && cachedRate > 0) {
+          setUsdUahRate(cachedRate);
+          return;
         }
       } catch {
-        if (!active) return;
-        try {
-          const cachedRate = Number(localStorage.getItem(OFFLINE_RATE_STORAGE_KEY));
-          if (Number.isFinite(cachedRate) && cachedRate > 0) {
-            setUsdUahRate(cachedRate);
-            return;
-          }
-        } catch {
-          // ignore storage errors
-        }
-        setUsdUahRate(null);
+        // ignore storage errors
       }
-    };
-    void loadExchangeRate();
-    const timer = window.setInterval(() => void loadExchangeRate(), 5 * 60 * 1000);
-    return () => {
-      active = false;
-      window.clearInterval(timer);
-    };
+      setUsdUahRate(null);
+    }
   }, []);
 
+  const persistNbuRate = useCallback((rate: number, exchangeDate: string) => {
+    const clean = Math.round(rate * 100) / 100;
+    setNbuUsdRate(clean);
+    setNbuRateDate(exchangeDate);
+    try {
+      localStorage.setItem(OFFLINE_NBU_RATE_STORAGE_KEY, JSON.stringify({ rate: clean, exchangeDate }));
+    } catch {
+      // ignore storage quota errors
+    }
+  }, []);
+
+  const loadNbuRate = useCallback(async () => {
+    try {
+      const resp = await fetch('/api/public/nbu-rate');
+      if (resp.ok) {
+        const data = (await resp.json()) as { available?: boolean; rate?: number | null; exchangeDate?: string };
+        if (data.available && data.rate && Number.isFinite(data.rate) && data.rate > 10) {
+          persistNbuRate(data.rate, data.exchangeDate ?? '');
+          return;
+        }
+      }
+    } catch {
+      // Fallback to direct CORS request to bank.gov.ua when local backend route is unavailable
+    }
+
+    try {
+      const directResp = await fetch('https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&json');
+      if (!directResp.ok) return;
+      const rows = (await directResp.json()) as Array<{ rate?: number; exchangedate?: string }>;
+      const row = Array.isArray(rows) ? rows[0] : null;
+      if (row?.rate && Number.isFinite(row.rate) && row.rate > 10) {
+        persistNbuRate(row.rate, String(row.exchangedate ?? ''));
+      }
+    } catch {
+      // Retain cached localStorage NBU rate if offline
+    }
+  }, [persistNbuRate]);
+
   useEffect(() => {
-    let active = true;
-    const persistNbu = (rate: number, exchangeDate: string) => {
-      const clean = Math.round(rate * 100) / 100;
-      setNbuUsdRate(clean);
-      setNbuRateDate(exchangeDate);
-      try {
-        localStorage.setItem(OFFLINE_NBU_RATE_STORAGE_KEY, JSON.stringify({ rate: clean, exchangeDate }));
-      } catch {
-        // ignore storage quota errors
-      }
-    };
-
-    const loadNbuRate = async () => {
-      try {
-        const resp = await fetch('/api/public/nbu-rate');
-        if (resp.ok) {
-          const data = (await resp.json()) as { available?: boolean; rate?: number | null; exchangeDate?: string };
-          if (active && data.available && data.rate && Number.isFinite(data.rate) && data.rate > 10) {
-            persistNbu(data.rate, data.exchangeDate ?? '');
-            return;
-          }
-        }
-      } catch {
-        // Fallback to direct CORS request to bank.gov.ua when local backend route is unavailable
-      }
-
-      try {
-        const directResp = await fetch('https://bank.gov.ua/NBUStatService/v1/statdirectory/exchange?valcode=USD&json');
-        if (!directResp.ok) return;
-        const rows = (await directResp.json()) as Array<{ rate?: number; exchangedate?: string }>;
-        const row = Array.isArray(rows) ? rows[0] : null;
-        if (active && row?.rate && Number.isFinite(row.rate) && row.rate > 10) {
-          persistNbu(row.rate, String(row.exchangedate ?? ''));
-        }
-      } catch {
-        // Retain cached localStorage NBU rate if offline
-      }
-    };
-
-    void loadNbuRate();
+    const rateTimer = window.setInterval(() => void loadExchangeRate(), 5 * 60 * 1000);
     const nbuTimer = window.setInterval(() => void loadNbuRate(), 15 * 60 * 1000);
     return () => {
-      active = false;
+      window.clearInterval(rateTimer);
       window.clearInterval(nbuTimer);
     };
-  }, []);
+  }, [loadExchangeRate, loadNbuRate]);
 
   const effectiveUsdUahRate = useMemo(() => usdUahRate ?? nbuUsdRate ?? 42, [usdUahRate, nbuUsdRate]);
   const rateDisplayMeta = useMemo<ExchangeRateDisplayMeta>(
@@ -911,7 +904,7 @@ function AppContent() {
       const currentProducts = productsRef.current;
 
       try {
-        const resp = await fetch('/api/catalog', { cache: 'no-cache' });
+        const resp = await fetch('/api/catalog');
         const isJson = resp.headers.get('content-type')?.includes('application/json');
         if (resp.ok && isJson) {
           const data = (await resp.json()) as {
@@ -1149,43 +1142,82 @@ function AppContent() {
 
   useEffect(() => {
     void fetchCatalog();
-    void fetchProjects();
-    void fetchAuthStatus();
 
-    let timeoutId: number | undefined;
-    let idleId: number | undefined;
-    const schedulePublicConfig = () => {
-      if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
-        idleId = window.requestIdleCallback(() => {
-          void fetchPublicConfig();
-        }, { timeout: 3000 });
-      } else {
-        timeoutId = window.setTimeout(() => {
-          void fetchPublicConfig();
-        }, 2500);
-      }
-    };
+    if (bootstrapLoadedRef.current) return;
+    bootstrapLoadedRef.current = true;
+    let active = true;
 
-    const onLoad = () => {
-      timeoutId = window.setTimeout(schedulePublicConfig, 1200);
-    };
+    const loadBootstrap = async () => {
+      try {
+        const resp = await fetch('/api/public/bootstrap');
+        const isJson = resp.headers.get('content-type')?.includes('application/json');
+        if (!resp.ok || !isJson) throw new Error('Bootstrap unavailable');
+        const data = (await resp.json()) as {
+          exchangeRate?: { rate?: number } | null;
+          nbuRate?: { available?: boolean; rate?: number | null; exchangeDate?: string } | null;
+          config?: (AnalyticsConfig & { socialLinks?: SocialLinksConfig }) | null;
+          authStatus?: AdminAuthStatus | null;
+        };
+        if (!active) return;
 
-    if (typeof document !== 'undefined' && document.readyState === 'complete') {
-      onLoad();
-    } else if (typeof window !== 'undefined') {
-      window.addEventListener('load', onLoad, { once: true });
-    }
-
-    return () => {
-      if (typeof window !== 'undefined') {
-        window.removeEventListener('load', onLoad);
-        if (timeoutId !== undefined) window.clearTimeout(timeoutId);
-        if (idleId !== undefined && typeof window.cancelIdleCallback === 'function') {
-          window.cancelIdleCallback(idleId);
+        if (data.exchangeRate?.rate && Number.isFinite(data.exchangeRate.rate)) {
+          setUsdUahRate(data.exchangeRate.rate);
+          try {
+            localStorage.setItem(OFFLINE_RATE_STORAGE_KEY, String(data.exchangeRate.rate));
+          } catch {
+            // ignore storage quota errors
+          }
+        } else {
+          void loadExchangeRate();
         }
+
+        if (data.nbuRate?.available && data.nbuRate.rate && Number.isFinite(data.nbuRate.rate) && data.nbuRate.rate > 10) {
+          persistNbuRate(data.nbuRate.rate, data.nbuRate.exchangeDate ?? '');
+        } else {
+          void loadNbuRate();
+        }
+
+        if (data.authStatus) {
+          setAuthStatus(data.authStatus);
+          setApiAvailable(true);
+        }
+
+        if (data.config) {
+          const cfg = data.config;
+          const scheduleAnalytics = () => {
+            initAnalytics(cfg);
+            setAnalyticsReady(true);
+          };
+          if (cfg.socialLinks) {
+            setSocialLinks(cfg.socialLinks);
+          }
+          if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(scheduleAnalytics, { timeout: 3000 });
+          } else {
+            window.setTimeout(scheduleAnalytics, 1200);
+          }
+        }
+      } catch {
+        if (!active) return;
+        void loadExchangeRate();
+        void loadNbuRate();
+        void fetchAuthStatus();
+        void fetchPublicConfig();
       }
     };
-  }, [fetchCatalog, fetchProjects, fetchPublicConfig, fetchAuthStatus]);
+
+    void loadBootstrap();
+    return () => {
+      active = false;
+    };
+  }, [fetchCatalog, fetchPublicConfig, fetchAuthStatus, loadExchangeRate, loadNbuRate, persistNbuRate]);
+
+  useEffect(() => {
+    if ((view === 'home' || view === 'projects') && !projectsFetchedRef.current) {
+      projectsFetchedRef.current = true;
+      void fetchProjects();
+    }
+  }, [view, fetchProjects]);
 
   useEffect(() => {
     if (adminToken) {
