@@ -31,6 +31,7 @@ import type { ExpandableDetailItem } from './ExpandableDetailModal.tsx';
 import { SliderNumberField } from './SliderNumberField.tsx';
 import { SmartImage } from './SmartImage.tsx';
 import { VideoBackground } from './VideoBackground.tsx';
+import { BelowFoldLazy } from './BelowFoldLazy.tsx';
 import { getAttributionSummary, resolveAnalyticsMoney, track, trackEvent, type Property, type Scenario } from '../lib/analytics.ts';
 import { type ExchangeRateDisplayMeta } from '../lib/currency.ts';
 import {
@@ -1181,11 +1182,11 @@ export function HomeView({
       </section>
 
       {/* Interactive 3D How It Works Section */}
-      <div className="ec-cv-auto">
+      <BelowFoldLazy minHeight={520}>
         <Suspense fallback={null}>
           <HowItWorks onOpenLeadModal={onOpenLeadModal} />
         </Suspense>
-      </div>
+      </BelowFoldLazy>
 
       {/* Single-Tab Unified 3-Block Calculator + Matched Catalog Solutions */}
       {(() => {
@@ -2519,21 +2520,21 @@ export function HomeView({
       </section>
 
       {/* Engineering Team & Certifications */}
-      <div className="ec-cv-auto">
+      <BelowFoldLazy minHeight={480}>
         <Suspense fallback={null}>
           <OurTeamSection
             onOpenLeadModal={onOpenLeadModal}
             onNavigateProjects={onNavigateProjects}
           />
         </Suspense>
-      </div>
+      </BelowFoldLazy>
 
       {/* Dedicated FAQ Accordion Section */}
-      <div className="ec-cv-auto">
+      <BelowFoldLazy minHeight={420}>
         <Suspense fallback={null}>
           <FaqSection onOpenLeadModal={onOpenLeadModal} />
         </Suspense>
-      </div>
+      </BelowFoldLazy>
 
       {/* Engineering Brief -> Direct CRM & Telegram */}
       <section id="home-request" className="relative overflow-hidden isolate border-t border-sky-200/45 ec-section ec-cv-auto">

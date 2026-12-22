@@ -195,10 +195,6 @@ export function initDynamicBlockGradients(): () => void {
     }
   };
 
-  window.addEventListener('scroll', scheduleUpdate, { passive: true, capture: true });
-  window.addEventListener('resize', scheduleUpdate, { passive: true });
-  reducedMotionQuery?.addEventListener?.('change', handleReducedMotionChange);
-
   let syncRafId = 0;
   const scheduleSyncObserved = () => {
     if (syncRafId) return;
@@ -224,13 +220,29 @@ export function initDynamicBlockGradients(): () => void {
           scheduleSyncObserved();
         })
       : null;
-  mutationObserver?.observe(rootEl, { childList: true, subtree: true });
 
-  syncObservedElements();
+  let activated = false;
+  const activate = () => {
+    if (activated) return;
+    activated = true;
+    window.removeEventListener('scroll', activate, true);
+    window.removeEventListener('resize', activate);
+    mutationObserver?.observe(rootEl, { childList: true, subtree: true });
+    syncObservedElements();
+    scheduleUpdate();
+  };
+
+  window.addEventListener('scroll', activate, { passive: true, capture: true });
+  window.addEventListener('resize', activate, { passive: true });
+  window.addEventListener('scroll', scheduleUpdate, { passive: true, capture: true });
+  window.addEventListener('resize', scheduleUpdate, { passive: true });
+  reducedMotionQuery?.addEventListener?.('change', handleReducedMotionChange);
 
   return () => {
     if (rafId) window.cancelAnimationFrame(rafId);
     if (syncRafId) window.cancelAnimationFrame(syncRafId);
+    window.removeEventListener('scroll', activate, true);
+    window.removeEventListener('resize', activate);
     window.removeEventListener('scroll', scheduleUpdate, true);
     window.removeEventListener('resize', scheduleUpdate);
     reducedMotionQuery?.removeEventListener?.('change', handleReducedMotionChange);
