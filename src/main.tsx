@@ -5,21 +5,38 @@ import './index.css';
 
 if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
   const scheduleSwRegistration = () => {
-    const startSw = () => {
-      void import('virtual:pwa-register')
-        .then(({registerSW}) => {
-          registerSW({
-            immediate: false,
-          });
-        })
-        .catch(() => {
-          // Ignore transient SW registration failures
-        });
+    let started = false;
+    const events = ['pointerdown', 'keydown', 'scroll'] as const;
+    const cleanup = () => {
+      for (const evt of events) {
+        window.removeEventListener(evt, startSw);
+      }
+      window.clearTimeout(fallbackTimer);
     };
-    if (typeof window.requestIdleCallback === 'function') {
-      window.requestIdleCallback(startSw, { timeout: 3000 });
-    } else {
-      window.setTimeout(startSw, 2500);
+    const startSw = () => {
+      if (started) return;
+      started = true;
+      cleanup();
+      const load = () => {
+        void import('virtual:pwa-register')
+          .then(({registerSW}) => {
+            registerSW({
+              immediate: false,
+            });
+          })
+          .catch(() => {
+            // Ignore transient SW registration failures
+          });
+      };
+      if (typeof window.requestIdleCallback === 'function') {
+        window.requestIdleCallback(load, { timeout: 2500 });
+      } else {
+        window.setTimeout(load, 200);
+      }
+    };
+    const fallbackTimer = window.setTimeout(startSw, 4500);
+    for (const evt of events) {
+      window.addEventListener(evt, startSw, { once: true, passive: true });
     }
   };
 
@@ -31,4 +48,14 @@ if (typeof window !== 'undefined' && 'serviceWorker' in navigator) {
 }
 
 createRoot(document.getElementById('root')!).render(<App />);
-initDynamicBlockGradients();
+
+if (typeof window !== 'undefined') {
+  const startGradients = () => {
+    initDynamicBlockGradients();
+  };
+  if (typeof window.requestIdleCallback === 'function') {
+    window.requestIdleCallback(startGradients, { timeout: 2000 });
+  } else {
+    window.setTimeout(startGradients, 1200);
+  }
+}

@@ -909,39 +909,52 @@ function AppContent() {
             meta?: CatalogEnvironmentMeta;
           };
           const rawItems = Array.isArray(data.items) ? data.items : [];
-          const rawServerFingerprint = computeCatalogFingerprint(rawItems);
           const normalizedReport = normalizeAndMergeKits(rawItems, READY_TO_USE_KITS);
-          const normalizedFingerprint = computeCatalogFingerprint(normalizedReport.items);
-          const diffFromCache = diffCatalogItems(currentProducts, normalizedReport.items);
 
-          if (currentProducts.length === 0 || diffFromCache.hasChanges) {
+          if (currentProducts.length === 0 || currentProducts.length !== normalizedReport.items.length) {
             setProducts(normalizedReport.items);
+          } else {
+            const changed = diffCatalogItems(currentProducts, normalizedReport.items);
+            if (changed.hasChanges) {
+              setProducts(normalizedReport.items);
+            }
           }
           setApiAvailable(true);
 
           const nowMs = Date.now();
-          writeCachedCatalog(storage, OFFLINE_CATALOG_STORAGE_KEY, normalizedReport.items, origin, data.meta, nowMs);
+          const serverMeta = data.meta;
           catalogCacheMetaRef.current = { cachedAt: nowMs, cachedOrigin: origin };
 
-          recordCatalogSwrDiagnostics({
-            timestamp: new Date().toISOString(),
-            origin,
-            phase:
-              currentProducts.length > 0 && !diffFromCache.hasChanges
-                ? 'revalidated_unchanged'
-                : 'revalidated_updated',
-            cacheHit: currentProducts.length > 0,
-            cacheAgeMs,
-            cachedOrigin,
-            originMismatch,
-            serverMeta: data.meta,
-            rawServerFingerprint,
-            normalizedFingerprint,
-            repairedKitIds: normalizedReport.repairedKitIds,
-            injectedMissingKitIds: normalizedReport.injectedMissingKitIds,
-            backfilledKitSkuIds: normalizedReport.backfilledKitSkuIds,
-            diffFromCache,
-          });
+          const persistAndDiagnose = () => {
+            writeCachedCatalog(storage, OFFLINE_CATALOG_STORAGE_KEY, normalizedReport.items, origin, serverMeta, nowMs);
+            const rawServerFingerprint = computeCatalogFingerprint(rawItems);
+            const normalizedFingerprint = computeCatalogFingerprint(normalizedReport.items);
+            const diffFromCache = diffCatalogItems(currentProducts, normalizedReport.items);
+            recordCatalogSwrDiagnostics({
+              timestamp: new Date().toISOString(),
+              origin,
+              phase:
+                currentProducts.length > 0 && !diffFromCache.hasChanges
+                  ? 'revalidated_unchanged'
+                  : 'revalidated_updated',
+              cacheHit: currentProducts.length > 0,
+              cacheAgeMs,
+              cachedOrigin,
+              originMismatch,
+              serverMeta,
+              rawServerFingerprint,
+              normalizedFingerprint,
+              repairedKitIds: normalizedReport.repairedKitIds,
+              injectedMissingKitIds: normalizedReport.injectedMissingKitIds,
+              backfilledKitSkuIds: normalizedReport.backfilledKitSkuIds,
+              diffFromCache,
+            });
+          };
+          if (typeof window !== 'undefined' && typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(persistAndDiagnose, { timeout: 2500 });
+          } else {
+            window.setTimeout(persistAndDiagnose, 300);
+          }
           return;
         }
         throw new Error(`Catalog API unavailable (HTTP ${resp.status})`);
