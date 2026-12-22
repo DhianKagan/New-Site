@@ -90,10 +90,7 @@ import {
 } from './lib/catalogCache.ts';
 import { prefetchModalChunk, prefetchRouteChunk } from './lib/prefetchChunks.ts';
 import { readSsrInitialState } from './lib/ssrHydration.ts';
-const HomeView = lazyWithRetry(
-  () => import('./components/HomeView.tsx').then((m) => ({ default: m.HomeView })),
-  { componentName: 'HomeView' },
-);
+import { HomeView } from './components/HomeView.tsx';
 const CompareBar = lazyWithRetry(
   () => import('./components/CompareBar.tsx').then((m) => ({ default: m.CompareBar })),
   { componentName: 'CompareBar' },

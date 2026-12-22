@@ -919,7 +919,7 @@
 
 @keyframes videoBackgroundFadeIn {
   0% {
-    opacity: 0;
+    opacity: 0.94;
   }
   100% {
     opacity: 1;
@@ -927,7 +927,7 @@
 }
 
 .video-bg-fade-in {
-  animation: videoBackgroundFadeIn 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: videoBackgroundFadeIn 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: opacity;
 }
 

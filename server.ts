@@ -558,7 +558,10 @@ async function buildRouteSeoHtml(template: string, req: express.Request, useHtml
     usdUahRate: snapshot.usdUahRate,
     socialLinks: snapshot.socialLinks,
     initialState: {
-      products: snapshot.products,
+      products:
+        rawPath === '/shop' || rawPath.startsWith('/shop/')
+          ? snapshot.products.map((item) => ({ ...item, sourceUrl: '' }))
+          : [],
       projects: snapshot.projects,
       usdUahRate: snapshot.usdUahRate,
       socialLinks: snapshot.socialLinks,
@@ -3370,8 +3373,20 @@ async function startServer() {
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     const publicDir = path.resolve(process.cwd(), 'public');
-    // Serve pre-compressed .br (Brotli) files directly when Accept-Encoding: br
+    const distHtmlPath = path.join(distDir, 'index.html');
+    const distHtmlTemplate = fs.existsSync(distHtmlPath) ? fs.readFileSync(distHtmlPath, 'utf8') : '';
+    // Serve pre-compressed .br/.gz and built dist/ assets before unpruned public/
     app.use(createBrotliStaticMiddleware(distDir, true));
+    app.use(
+      express.static(distDir, {
+        index: false,
+        maxAge: '365d',
+        immutable: true,
+        setHeaders: (res, filePath) => {
+          applyStaticCacheHeaders(res, filePath, true);
+        },
+      }),
+    );
     if (fs.existsSync(publicDir)) {
       app.use(createBrotliStaticMiddleware(publicDir, true));
       app.use(
@@ -3384,18 +3399,6 @@ async function startServer() {
         }),
       );
     }
-    const distHtmlPath = path.join(distDir, 'index.html');
-    const distHtmlTemplate = fs.existsSync(distHtmlPath) ? fs.readFileSync(distHtmlPath, 'utf8') : '';
-    app.use(
-      express.static(distDir, {
-        index: false,
-        maxAge: '365d',
-        immutable: true,
-        setHeaders: (res, filePath) => {
-          applyStaticCacheHeaders(res, filePath, true);
-        },
-      }),
-    );
     app.get('*', asyncHandler(async (req, res) => {
       res.setHeader('Cache-Control', 'no-cache');
       res.setHeader('Link', '</.well-known/ard.json>; rel="ard", </.well-known/ai-catalog.json>; rel="ai-catalog"');

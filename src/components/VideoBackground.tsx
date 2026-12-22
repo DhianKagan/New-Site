@@ -567,7 +567,7 @@ export function VideoBackground({
             <img
               src={resolvedPoster}
               srcSet={posterSrcSet}
-              sizes={posterSrcSet ? '100vw' : undefined}
+              sizes={posterSrcSet ? '(max-width: 1024px) 95vw, 520px' : undefined}
               alt=""
               aria-hidden="true"
               width={1280}
