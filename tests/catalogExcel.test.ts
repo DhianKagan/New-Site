@@ -15,13 +15,16 @@ import {
   readSpreadsheetRows,
 } from '../server/catalogExcel.ts';
 import {
+  batchApplyProductExcelImport,
   batchApplyProductUpdates,
+  deleteProduct,
   getCatalogFacets,
   getProductById,
   listProducts,
   listSitemapProductEntries,
   updateProduct,
 } from '../server/db/catalog.ts';
+import { auditCatalogProducts } from '../src/lib/catalogAudit.ts';
 
 const SAMPLE_PRODUCTS: Product[] = [
   {
@@ -209,14 +212,15 @@ test('catalogExcel: parses localized prices, statuses, and visibility values', (
   assert.equal(normalizeExportStatus({ inStock: false, statusLabel: 'немає в наявності' }), 'Немає в наявності');
 });
 
-test('catalogExcel: import plan detects price/status/visibility updates, duplicates, unknown SKUs, and bad rows', () => {
+test('catalogExcel: import plan detects updates, auto-creates unknown SKUs without photo/desc, and catches duplicates/bad rows', () => {
   const rows = [
     { rowNumber: 1, values: [...EXCEL_CATALOG_HEADERS] },
     { rowNumber: 2, values: ['6116', 'BMS 6116', 'Акумулятори', 'Очікується', '700,00', '590,00', 'Не відображати'] },
     { rowNumber: 3, values: ['8432', 'BMS 8432', 'Акумулятори', 'В наявності', '650,00', null, 'Відображати'] },
     { rowNumber: 4, values: ['6116', 'Duplicate', 'Акумулятори', 'В наявності', 500, null, 'Відображати'] },
-    { rowNumber: 5, values: ['99999', 'Unknown SKU', 'Інвертори', 'В наявності', 1000, null, 'Відображати'] },
+    { rowNumber: 5, values: ['99999', 'Deye SUN-10K New Inverter', 'Інвертори', 'В наявності', 1000, 920, 'Відображати'] },
     { rowNumber: 6, values: ['10026', 'Bad promo', 'Комплектуючі', 'Очікується', 500, 600, 'Не відображати'] },
+    { rowNumber: 7, values: ['88888', '', 'Комплектуючі', 'В наявності', 100, null, 'Не відображати'] },
   ];
 
   const plan = planCatalogExcelImport(rows, SAMPLE_PRODUCTS);
@@ -237,10 +241,127 @@ test('catalogExcel: import plan detects price/status/visibility updates, duplica
     statusLabel: 'В наявності',
     isVisible: true,
   });
-  assert.deepEqual(plan.notFoundSkus, ['99999']);
-  assert.equal(plan.errors.length, 2);
+  assert.equal(plan.notFoundSkus.length, 0);
+  assert.equal(plan.creates.length, 1);
+  assert.equal(plan.creates[0].sku, '99999');
+  assert.equal(plan.creates[0].title, 'Deye SUN-10K New Inverter');
+  assert.equal(plan.creates[0].cat, 'inverters');
+  assert.equal(plan.creates[0].brand, 'Deye');
+  assert.equal(plan.creates[0].price, 920);
+  assert.equal(plan.creates[0].oldPrice, 1000);
+  assert.equal(plan.creates[0].img, '');
+  assert.equal(plan.creates[0].description, '');
+  assert.equal(plan.createPreviews[0].skuAutoRenamed, false);
+  assert.equal(plan.createPreviews[0].needsPhotoAndDescription, true);
+  assert.equal(plan.errors.length, 3);
   assert.match(plan.errors[0].message, /Дублікат/i);
   assert.match(plan.errors[1].message, /Акційна ціна/i);
+  assert.match(plan.errors[2].message, /назви|назва/i);
+});
+
+test('catalogExcel: disambiguates different products sharing the same SKU using title and avoids double-reporting unknown SKUs', () => {
+  const sharedCatalog: Product[] = [
+    {
+      ...SAMPLE_PRODUCTS[0],
+      id: 'panel-tw-470',
+      sku: '50013',
+      title: 'Сонячна панель TW Solar 470 Вт (TWMNH-48HW470) N-type, Dual-glass',
+      cat: 'panels',
+      price: 97,
+      oldPrice: 0,
+      inStock: false,
+      statusLabel: 'Немає в наявності',
+      isVisible: true,
+    },
+    {
+      ...SAMPLE_PRODUCTS[0],
+      id: 'panel-zn-455',
+      sku: '50013',
+      title: 'Сонячна панель ZNSHINE Solar ZXMR-UHLDD96-455 455Wp, Super, Black, Mono (455 Вт)',
+      cat: 'panels',
+      price: 96,
+      oldPrice: 0,
+      inStock: false,
+      statusLabel: 'Немає в наявності',
+      isVisible: true,
+    },
+  ];
+
+  const rows = [
+    { rowNumber: 1, values: [...EXCEL_CATALOG_HEADERS] },
+    { rowNumber: 2, values: ['50013', 'Сонячна панель TW Solar 470 Вт (TWMNH-48HW470) N-type, Dual-glass', 'Сонячні панелі', 'Немає в наявності', 95, null, 'Не відображати'] },
+    { rowNumber: 3, values: ['50013', 'Сонячна панель ZNSHINE Solar ZXMR-UHLDD96-455 455Wp, Super, Black, Mono (455 Вт)', 'Сонячні панелі', 'Немає в наявності', 92, null, 'Не відображати'] },
+    { rowNumber: 4, values: ['50087-4', 'Variant A', 'Комплектуючі', 'В наявності', 9, null, 'Не відображати'] },
+    { rowNumber: 5, values: ['50087-4', 'Variant B', 'Комплектуючі', 'В наявності', 15, null, 'Не відображати'] },
+  ];
+
+  const plan = planCatalogExcelImport(rows, sharedCatalog);
+  assert.equal(plan.errors.length, 0);
+  assert.equal(plan.matchedCount, 2);
+  assert.equal(plan.updates.length, 2);
+  assert.equal(plan.updates[0].id, 'panel-tw-470');
+  assert.equal(plan.updates[0].price, 95);
+  assert.equal(plan.updates[1].id, 'panel-zn-455');
+  assert.equal(plan.updates[1].price, 92);
+  assert.equal(plan.notFoundSkus.length, 0);
+  assert.equal(plan.creates.length, 2);
+  assert.equal(plan.creates[0].sku, '50087-4');
+  assert.equal(plan.creates[0].cat, 'parts');
+  assert.equal(plan.createPreviews[0].categoryLabel, 'Комплектуючі');
+  assert.equal(plan.createPreviews[0].skuAutoRenamed, false);
+  assert.equal(plan.creates[1].sku, '50087-4-2');
+  assert.equal(plan.createPreviews[1].originalSku, '50087-4');
+  assert.equal(plan.createPreviews[1].skuAutoRenamed, true);
+  assert.equal(plan.creates[0].img, '');
+  assert.equal(plan.creates[1].description, '');
+});
+
+test('catalogAudit: detects duplicate SKUs, duplicate titles, missing photos, and missing descriptions', () => {
+  const report = auditCatalogProducts([
+    {
+      ...SAMPLE_PRODUCTS[0],
+      id: 'a',
+      sku: 'DUP-1',
+      title: 'Solar Panel «Alpha» 550W',
+      img: '/img/a.webp',
+      description: 'Valid description',
+    },
+    {
+      ...SAMPLE_PRODUCTS[0],
+      id: 'b',
+      sku: 'dup-1',
+      title: 'Solar Panel Alpha 550W!',
+      img: '',
+      description: '   ',
+    },
+    {
+      ...SAMPLE_PRODUCTS[0],
+      id: 'c',
+      sku: 'UNIQ-2',
+      title: 'Unique Inverter',
+      img: '/img/c.webp',
+      description: '',
+    },
+  ]);
+
+  assert.equal(report.totalProducts, 3);
+  assert.equal(report.duplicateSkuGroups.length, 1);
+  assert.equal(report.duplicateSkuProductsCount, 2);
+  assert.equal(report.duplicateTitleGroups.length, 1);
+  assert.equal(report.duplicateTitleProductsCount, 2);
+  assert.deepEqual(
+    report.missingPhoto.map((p) => p.id),
+    ['b'],
+  );
+  assert.deepEqual(
+    report.missingDescription.map((p) => p.id),
+    ['b', 'c'],
+  );
+  assert.deepEqual(
+    report.missingPhotoOrDescription.map((p) => p.id),
+    ['b', 'c'],
+  );
+  assert.equal(report.totalIssuesCount, 4);
 });
 
 test('catalogExcel: rejects non-excel arbitrary binary payloads', async () => {
@@ -297,5 +418,75 @@ test('catalog visibility: hides hidden products from public list/facets/sitemap 
     assert.equal(restored?.isVisible, true);
   } finally {
     await updateProduct(target.id, orig);
+  }
+});
+
+test('catalogExcel: batchApplyProductExcelImport creates new products and updates existing ones atomically in memory', async () => {
+  if (process.env.DATABASE_URL?.trim()) {
+    return;
+  }
+  const allBefore = await listProducts({ includeHidden: true });
+  const target = allBefore[0];
+  const orig = {
+    price: target.price,
+    oldPrice: target.oldPrice,
+    inStock: target.inStock,
+    statusLabel: target.statusLabel,
+    isVisible: target.isVisible !== false,
+  };
+  const testSku = `TEST-IMPORT-${Date.now()}`;
+  let createdId = '';
+
+  try {
+    const result = await batchApplyProductExcelImport({
+      updates: [
+        {
+          id: target.id,
+          price: 777,
+          oldPrice: 888,
+          inStock: true,
+          statusLabel: 'В наявності',
+          isVisible: true,
+        },
+      ],
+      creates: [
+        {
+          sku: testSku,
+          title: 'Test Auto Created Breaker',
+          cat: 'parts',
+          brand: 'YRO',
+          isKit: false,
+          price: 25,
+          oldPrice: 0,
+          inStock: true,
+          statusLabel: 'В наявності',
+          isVisible: false,
+          img: '',
+          description: '',
+          specs: [],
+        },
+      ],
+    });
+
+    assert.equal(result.updatedCount, 1);
+    assert.equal(result.createdCount, 1);
+    assert.equal(result.createdProducts.length, 1);
+    createdId = result.createdProducts[0].id;
+
+    const updated = await getProductById(target.id);
+    assert.equal(updated?.price, 777);
+    assert.equal(updated?.oldPrice, 888);
+
+    const created = await getProductById(createdId);
+    assert.ok(created);
+    assert.equal(created.sku, testSku);
+    assert.equal(created.img, '');
+    assert.equal(created.description, '');
+    assert.equal(created.isVisible, false);
+  } finally {
+    await updateProduct(target.id, orig);
+    if (createdId) {
+      await deleteProduct(createdId);
+    }
   }
 });

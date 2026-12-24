@@ -69,6 +69,23 @@ export interface ExcelImportChangePreview {
   changedFields: Array<'price' | 'oldPrice' | 'status' | 'visibility'>;
 }
 
+export interface ExcelImportCreatePreview {
+  rowNumber: number;
+  sku: string;
+  originalSku: string;
+  skuAutoRenamed: boolean;
+  title: string;
+  cat: ProductCategory;
+  categoryLabel: string;
+  brand: string;
+  price: number;
+  oldPrice: number;
+  inStock: boolean;
+  statusLabel: string;
+  isVisible: boolean;
+  needsPhotoAndDescription: true;
+}
+
 export interface ExcelImportPlan {
   totalRows: number;
   matchedCount: number;
@@ -80,7 +97,23 @@ export interface ExcelImportPlan {
     statusLabel: string;
     isVisible: boolean;
   }>;
+  creates: Array<{
+    sku: string;
+    title: string;
+    cat: ProductCategory;
+    brand: string;
+    isKit: boolean;
+    price: number;
+    oldPrice: number;
+    inStock: boolean;
+    statusLabel: string;
+    isVisible: boolean;
+    img: string;
+    description: string;
+    specs: [string, string][];
+  }>;
   changes: ExcelImportChangePreview[];
+  createPreviews: ExcelImportCreatePreview[];
   unchangedCount: number;
   notFoundSkus: string[];
   errors: ExcelImportRowError[];
@@ -549,6 +582,143 @@ function isHeaderRow(values: unknown[]): boolean {
   );
 }
 
+function normalizeMatchText(value: string): string {
+  return String(value || '')
+    .toLowerCase()
+    .replace(/[«»"'`’]/g, '')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim();
+}
+
+function matchProductBySkuAndTitle(candidates: Product[], excelTitle: string): Product | null {
+  if (candidates.length === 0) return null;
+  if (candidates.length === 1) return candidates[0];
+
+  const normExcel = normalizeMatchText(excelTitle);
+  if (!normExcel) return null;
+
+  // 1. Exact normalized title match
+  const exactMatches = candidates.filter((p) => normalizeMatchText(p.title) === normExcel);
+  if (exactMatches.length === 1) return exactMatches[0];
+
+  // 2. Prefix / substring containment match
+  const containsMatches = candidates.filter((p) => {
+    const normProd = normalizeMatchText(p.title);
+    if (!normProd) return false;
+    return normProd.includes(normExcel) || normExcel.includes(normProd);
+  });
+  if (containsMatches.length === 1) return containsMatches[0];
+
+  // 3. Token overlap score (require clear single winner)
+  const excelTokens = new Set(normExcel.split(' ').filter((t) => t.length >= 2));
+  if (excelTokens.size === 0) return null;
+
+  const scored = candidates
+    .map((product) => {
+      const prodTokens = new Set(normalizeMatchText(product.title).split(' ').filter((t) => t.length >= 2));
+      let overlap = 0;
+      for (const tok of excelTokens) {
+        if (prodTokens.has(tok)) overlap++;
+      }
+      const union = new Set([...excelTokens, ...prodTokens]).size || 1;
+      return { product, overlap, ratio: overlap / union };
+    })
+    .sort((a, b) => b.ratio - a.ratio || b.overlap - a.overlap);
+
+  const best = scored[0];
+  const second = scored[1];
+  if (best && best.overlap >= 2 && best.ratio >= 0.35 && (!second || best.ratio - second.ratio >= 0.15)) {
+    return best.product;
+  }
+
+  return null;
+}
+
+export function parseCategoryCell(value: unknown): ProductCategory {
+  const normalized = extractCellText(value).trim().toLowerCase();
+  if (!normalized) return 'parts';
+  if (
+    normalized.includes('комплектуюч') ||
+    normalized.includes('комплектующ') ||
+    normalized.includes('запчаст') ||
+    normalized === 'parts'
+  ) {
+    return 'parts';
+  }
+  if (
+    normalized.includes('готов') ||
+    normalized.includes('комплект ') ||
+    normalized === 'комплект' ||
+    normalized === 'комплекти' ||
+    normalized === 'комплекты' ||
+    normalized === 'kits'
+  ) {
+    return 'kits';
+  }
+  if (normalized.includes('інвертор') || normalized.includes('инвертор') || normalized.includes('inverter')) {
+    return 'inverters';
+  }
+  if (normalized.includes('акумулятор') || normalized.includes('аккумулятор') || normalized.includes('акб') || normalized.includes('batter')) {
+    return 'batteries';
+  }
+  if (normalized.includes('панел') || normalized.includes('соняч') || normalized.includes('солнеч') || normalized.includes('panel')) {
+    return 'panels';
+  }
+  return 'parts';
+}
+
+const KNOWN_BRAND_RULES: Array<[RegExp, string]> = [
+  [/\bdeye\b/i, 'Deye'],
+  [/\b(solax|prosolax)\b/i, 'SolaX'],
+  [/\blivoltek\b/i, 'Livoltek'],
+  [/\bhuawei\b/i, 'Huawei'],
+  [/\bsolis\b/i, 'Solis'],
+  [/\bbyd\b/i, 'BYD'],
+  [/\bfelicity/i, 'FelicityESS'],
+  [/\bdyness\b/i, 'Dyness'],
+  [/\bmust\b/i, 'MUST'],
+  [/\bja\s*solar\b/i, 'JA Solar'],
+  [/\btw\s*solar\b/i, 'TW Solar'],
+  [/\btrina\b/i, 'Trina Solar'],
+  [/\blongi\b/i, 'LONGi'],
+  [/\bgcl\b/i, 'GCL'],
+  [/\bznshine\b/i, 'ZNSHINE'],
+  [/\bulica\b/i, 'Ulica Solar'],
+  [/\byro\b|\byrl7\b|\byrsp\b/i, 'YRO'],
+  [/\blitiot\b/i, 'Litiot'],
+  [/\bvictron\b/i, 'Victron'],
+  [/\bpylontech\b/i, 'Pylontech'],
+];
+
+export function inferBrandFromTitle(title: string): string {
+  for (const [pattern, brand] of KNOWN_BRAND_RULES) {
+    if (pattern.test(title)) return brand;
+  }
+  return 'Energo Comfort';
+}
+
+function allocateUniqueSku(baseSku: string, reservedSkus: Set<string>): { sku: string; renamed: boolean } {
+  const cleanBase = baseSku.trim().slice(0, 56) || 'NEW';
+  const baseKey = cleanBase.toLowerCase();
+  if (!reservedSkus.has(baseKey)) {
+    reservedSkus.add(baseKey);
+    return { sku: cleanBase, renamed: false };
+  }
+  let suffix = 2;
+  while (suffix < 1000) {
+    const candidate = `${cleanBase}-${suffix}`.slice(0, 64);
+    const key = candidate.toLowerCase();
+    if (!reservedSkus.has(key)) {
+      reservedSkus.add(key);
+      return { sku: candidate, renamed: true };
+    }
+    suffix++;
+  }
+  const fallback = `${cleanBase}-${Date.now().toString(36).slice(-4)}`.slice(0, 64);
+  reservedSkus.add(fallback.toLowerCase());
+  return { sku: fallback, renamed: true };
+}
+
 export function planCatalogExcelImport(
   rawRows: Array<{ rowNumber: number; values: unknown[] }>,
   existingProducts: Product[],
@@ -556,19 +726,25 @@ export function planCatalogExcelImport(
   const errors: ExcelImportRowError[] = [];
   const notFoundSkus: string[] = [];
   const changes: ExcelImportChangePreview[] = [];
+  const createPreviews: ExcelImportCreatePreview[] = [];
   const updates: ExcelImportPlan['updates'] = [];
+  const creates: ExcelImportPlan['creates'] = [];
   let unchangedCount = 0;
   let matchedCount = 0;
 
-  const productsBySku = new Map<string, Product>();
+  const productsBySku = new Map<string, Product[]>();
+  const reservedSkus = new Set<string>();
   for (const product of existingProducts) {
     const skuKey = String(product.sku || '').trim().toLowerCase();
-    if (skuKey) {
-      productsBySku.set(skuKey, product);
-    }
+    if (!skuKey) continue;
+    reservedSkus.add(skuKey);
+    const list = productsBySku.get(skuKey);
+    if (list) list.push(product);
+    else productsBySku.set(skuKey, [product]);
   }
 
-  const seenSkus = new Set<string>();
+  const seenProductIds = new Set<string>();
+  const seenNewSignatures = new Set<string>();
   const dataRows = rawRows.filter((row, idx) => {
     if (idx === 0 && isHeaderRow(row.values)) return false;
     return row.values.some((v) => extractCellText(v).trim().length > 0);
@@ -577,6 +753,7 @@ export function planCatalogExcelImport(
   for (const row of dataRows) {
     const sku = extractCellText(row.values[0]).trim();
     const title = extractCellText(row.values[1]).trim();
+    const categoryRaw = row.values[2];
     const statusRaw = row.values[3];
     const regularRaw = row.values[4];
     const promoRaw = row.values[5];
@@ -586,20 +763,6 @@ export function planCatalogExcelImport(
       errors.push({ rowNumber: row.rowNumber, sku: '', message: 'Порожній артикул (SKU)' });
       continue;
     }
-
-    const skuKey = sku.toLowerCase();
-    if (seenSkus.has(skuKey)) {
-      errors.push({ rowNumber: row.rowNumber, sku, message: `Дублікат артикулу «${sku}» у файлі` });
-      continue;
-    }
-    seenSkus.add(skuKey);
-
-    const existing = productsBySku.get(skuKey);
-    if (!existing) {
-      notFoundSkus.push(sku);
-      continue;
-    }
-    matchedCount++;
 
     const status = parseStatusCell(statusRaw);
     if (!status) {
@@ -651,6 +814,92 @@ export function planCatalogExcelImport(
       continue;
     }
 
+    const skuKey = sku.toLowerCase();
+    const candidates = productsBySku.get(skuKey);
+
+    // Case 1: SKU not found in DB -> create a new product without photo/description
+    if (!candidates || candidates.length === 0) {
+      if (!title) {
+        errors.push({
+          rowNumber: row.rowNumber,
+          sku,
+          message: 'Не можна створити новий товар без назви (колонка «Назва товару» порожня)',
+        });
+        continue;
+      }
+
+      const newSig = `${skuKey}|${normalizeMatchText(title)}|${priceResult.price}|${status.statusLabel}`;
+      if (seenNewSignatures.has(newSig)) {
+        errors.push({
+          rowNumber: row.rowNumber,
+          sku,
+          message: `Повторний новий рядок у файлі для «${title}» (SKU «${sku}»)`,
+        });
+        continue;
+      }
+      seenNewSignatures.add(newSig);
+
+      const { sku: assignedSku, renamed } = allocateUniqueSku(sku, reservedSkus);
+      const cat = parseCategoryCell(categoryRaw);
+      const brand = inferBrandFromTitle(title);
+
+      creates.push({
+        sku: assignedSku,
+        title: title.slice(0, 220),
+        cat,
+        brand,
+        isKit: cat === 'kits',
+        price: priceResult.price,
+        oldPrice: priceResult.oldPrice,
+        inStock: status.inStock,
+        statusLabel: status.statusLabel,
+        isVisible,
+        img: '',
+        description: '',
+        specs: [],
+      });
+
+      createPreviews.push({
+        rowNumber: row.rowNumber,
+        sku: assignedSku,
+        originalSku: sku,
+        skuAutoRenamed: renamed,
+        title: title.slice(0, 220),
+        cat,
+        categoryLabel: CATEGORY_EXPORT_LABELS[cat],
+        brand,
+        price: priceResult.price,
+        oldPrice: priceResult.oldPrice,
+        inStock: status.inStock,
+        statusLabel: status.statusLabel,
+        isVisible,
+        needsPhotoAndDescription: true,
+      });
+      continue;
+    }
+
+    // Case 2: SKU exists in DB -> match by SKU (+ title when multiple products share the SKU)
+    const existing = matchProductBySkuAndTitle(candidates, title);
+    if (!existing) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        sku,
+        message: `У каталозі кілька товарів із SKU «${sku}», не вдалося однозначно зіставити за назвою «${title || '—'}»`,
+      });
+      continue;
+    }
+
+    if (seenProductIds.has(existing.id)) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        sku,
+        message: `Дублікат товару/модифікації у файлі для «${existing.title}» (SKU «${sku}»)`,
+      });
+      continue;
+    }
+    seenProductIds.add(existing.id);
+    matchedCount++;
+
     const existingVisible = existing.isVisible !== false;
     const changedFields: ExcelImportChangePreview['changedFields'] = [];
     if (existing.price !== priceResult.price) changedFields.push('price');
@@ -701,7 +950,9 @@ export function planCatalogExcelImport(
     totalRows: dataRows.length,
     matchedCount,
     updates,
+    creates,
     changes,
+    createPreviews,
     unchangedCount,
     notFoundSkus,
     errors,

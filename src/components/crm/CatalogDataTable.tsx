@@ -14,6 +14,7 @@ import {
   type SortingState,
 } from '@tanstack/react-table';
 import {
+  AlertTriangle,
   Check,
   Download,
   Eye,
@@ -71,6 +72,8 @@ interface CatalogDataTableProps {
   onOpenCreateModal: () => void;
   onExportExcel?: () => void;
   onImportExcelFile?: (file: File) => void;
+  onOpenAudit?: () => void;
+  auditIssuesCount?: number;
   exportingExcel?: boolean;
   importingExcel?: boolean;
   hiddenCount?: number;
@@ -133,6 +136,8 @@ export function CatalogDataTable({
   onOpenCreateModal,
   onExportExcel,
   onImportExcelFile,
+  onOpenAudit,
+  auditIssuesCount = 0,
   exportingExcel = false,
   importingExcel = false,
   hiddenCount,
@@ -519,6 +524,27 @@ export function CatalogDataTable({
               </>
             )}
           </div>
+          {onOpenAudit && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              onClick={onOpenAudit}
+              className={
+                auditIssuesCount > 0
+                  ? 'border-amber-300 bg-amber-50/70 text-amber-800 hover:bg-amber-100/70'
+                  : 'border-emerald-200 bg-emerald-50/50 text-[#169374] hover:bg-emerald-100/60'
+              }
+            >
+              <AlertTriangle className="w-3.5 h-3.5" />
+              {tr('Перевірка каталогу', 'Проверка каталога')}
+              {auditIssuesCount > 0 && (
+                <span className="ml-0.5 inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded-full bg-amber-600 text-white text-[11px] font-bold tabular-nums">
+                  {auditIssuesCount}
+                </span>
+              )}
+            </Button>
+          )}
           {onExportExcel && (
             <Button
               type="button"

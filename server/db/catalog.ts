@@ -832,6 +832,166 @@ export async function batchApplyProductUpdates(
   return applied;
 }
 
+export async function batchApplyProductExcelImport(params: {
+  updates: Array<{
+    id: string;
+    price: number;
+    oldPrice: number;
+    inStock: boolean;
+    statusLabel: string;
+    isVisible: boolean;
+  }>;
+  creates: Array<{
+    sku: string;
+    title: string;
+    cat: ProductCategory;
+    brand: string;
+    isKit?: boolean;
+    price: number;
+    oldPrice: number;
+    inStock: boolean;
+    statusLabel: string;
+    isVisible: boolean;
+    img?: string;
+    description?: string;
+    specs?: [string, string][];
+  }>;
+}): Promise<{ updatedCount: number; createdCount: number; createdProducts: Product[] }> {
+  const { updates, creates } = params;
+  if (updates.length === 0 && creates.length === 0) {
+    return { updatedCount: 0, createdCount: 0, createdProducts: [] };
+  }
+
+  const makeProductId = (title: string, sku: string, index: number, existingIds: Set<string>): string => {
+    const slugBase = `${title} ${sku}`
+      .toLowerCase()
+      .replace(/[^a-z0-9а-яіїєґ]+/gi, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 44);
+    const stamp = Date.now().toString(36);
+    let candidate = `${slugBase || 'item'}-${stamp}-${index}`;
+    let attempt = 1;
+    while (existingIds.has(candidate)) {
+      candidate = `${slugBase || 'item'}-${stamp}-${index}-${attempt}`;
+      attempt++;
+    }
+    existingIds.add(candidate);
+    return candidate;
+  };
+
+  if (!isDatabaseConfigured()) {
+    const list = getInMemoryCatalog();
+    const byId = new Map(list.map((item, index) => [item.id, index]));
+    const existingIds = new Set(list.map((item) => item.id));
+    let updatedCount = 0;
+    for (const u of updates) {
+      const idx = byId.get(u.id);
+      if (idx === undefined) continue;
+      list[idx] = {
+        ...list[idx],
+        price: Math.max(0, Math.round(Number(u.price) || 0)),
+        oldPrice: Math.max(0, Math.round(Number(u.oldPrice) || 0)),
+        inStock: Boolean(u.inStock),
+        statusLabel: String(u.statusLabel || '').trim() || (u.inStock ? 'В наявності' : 'Немає в наявності'),
+        isVisible: Boolean(u.isVisible),
+      };
+      updatedCount++;
+    }
+
+    const createdProducts: Product[] = [];
+    creates.forEach((c, idx) => {
+      const id = makeProductId(c.title, c.sku, idx, existingIds);
+      const created: Product = {
+        id,
+        sku: String(c.sku || '').trim() || id.slice(0, 8).toUpperCase(),
+        title: String(c.title || '').trim(),
+        cat: c.cat,
+        rawCats: [],
+        brand: String(c.brand || '').trim() || 'Energo Comfort',
+        isKit: Boolean(c.isKit ?? c.cat === 'kits'),
+        price: Math.max(0, Math.round(Number(c.price) || 0)),
+        oldPrice: Math.max(0, Math.round(Number(c.oldPrice) || 0)),
+        inStock: Boolean(c.inStock),
+        statusLabel: String(c.statusLabel || '').trim() || (c.inStock ? 'В наявності' : 'Немає в наявності'),
+        isVisible: Boolean(c.isVisible),
+        img: String(c.img ?? '').trim(),
+        specs: c.specs ?? [],
+        description: String(c.description ?? '').trim(),
+        sourceUrl: '',
+      };
+      list.unshift(created);
+      createdProducts.push(created);
+    });
+
+    if (updatedCount > 0 || createdProducts.length > 0) {
+      await invalidateCatalogCache();
+    }
+    return { updatedCount, createdCount: createdProducts.length, createdProducts };
+  }
+
+  const db = getDb();
+  const now = new Date().toISOString();
+  let updatedCount = 0;
+  const createdProducts: Product[] = [];
+
+  await db.transaction(async (tx) => {
+    for (const u of updates) {
+      const updated = await tx
+        .update(schema.productsTable)
+        .set({
+          price: Math.max(0, Math.round(Number(u.price) || 0)),
+          oldPrice: Math.max(0, Math.round(Number(u.oldPrice) || 0)),
+          inStock: u.inStock ? 1 : 0,
+          statusLabel: String(u.statusLabel || '').trim() || (u.inStock ? 'В наявності' : 'Немає в наявності'),
+          isVisible: u.isVisible ? 1 : 0,
+          updatedAt: now,
+        })
+        .where(eq(schema.productsTable.id, u.id))
+        .returning({ id: schema.productsTable.id });
+      updatedCount += updated.length;
+    }
+
+    const existingRows = await tx.select({ id: schema.productsTable.id }).from(schema.productsTable);
+    const existingIds = new Set(existingRows.map((r) => r.id));
+
+    for (let idx = 0; idx < creates.length; idx++) {
+      const c = creates[idx];
+      const id = makeProductId(c.title, c.sku, idx, existingIds);
+      const [inserted] = await tx
+        .insert(schema.productsTable)
+        .values({
+          id,
+          sku: String(c.sku || '').trim() || id.slice(0, 8).toUpperCase(),
+          title: String(c.title || '').trim(),
+          cat: c.cat,
+          rawCatsJson: '[]',
+          brand: String(c.brand || '').trim() || 'Energo Comfort',
+          isKit: c.isKit ?? c.cat === 'kits' ? 1 : 0,
+          price: Math.max(0, Math.round(Number(c.price) || 0)),
+          oldPrice: Math.max(0, Math.round(Number(c.oldPrice) || 0)),
+          inStock: c.inStock ? 1 : 0,
+          statusLabel: String(c.statusLabel || '').trim() || (c.inStock ? 'В наявності' : 'Немає в наявності'),
+          isVisible: c.isVisible ? 1 : 0,
+          img: String(c.img ?? '').trim(),
+          specsJson: JSON.stringify(c.specs ?? []),
+          description: String(c.description ?? '').trim(),
+          sourceUrl: '',
+          updatedAt: now,
+        })
+        .returning();
+      if (inserted) {
+        createdProducts.push(rowToProduct(inserted));
+      }
+    }
+  });
+
+  if (updatedCount > 0 || createdProducts.length > 0) {
+    await invalidateCatalogCache();
+    await syncCatalogSeedFile();
+  }
+  return { updatedCount, createdCount: createdProducts.length, createdProducts };
+}
+
 export async function deleteProduct(id: string): Promise<boolean> {
   if (!isDatabaseConfigured()) {
     const list = getInMemoryCatalog();

@@ -107,6 +107,7 @@ import {
   updateProductReviewRecord,
   updateProjectCase,
   updateStaffUser,
+  batchApplyProductExcelImport,
   batchApplyProductUpdates,
   updateTask,
   upsertGoogleCustomerAccount,
@@ -116,6 +117,7 @@ import {
   planCatalogExcelImport,
   readSpreadsheetRows,
 } from './server/catalogExcel.ts';
+import { auditCatalogProducts } from './src/lib/catalogAudit.ts';
 import { escapeXml, generateSitemapXml } from './server/sitemap.ts';
 import {
   adminDbQuerySchema,
@@ -3087,6 +3089,13 @@ async function startServer() {
     res.send(buffer);
   }));
 
+  app.get('/api/crm/products/audit', asyncHandler(async (_req, res) => {
+    const allProducts = await listProducts({ includeHidden: true });
+    const report = auditCatalogProducts(allProducts);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(report);
+  }));
+
   app.post('/api/crm/products/import-excel', requireRoles('admin', 'manager'), asyncHandler(async (req, res) => {
     let uploaded: { buffer: Buffer; fileName: string };
     try {
@@ -3109,25 +3118,37 @@ async function startServer() {
     const allProducts = await listProducts({ includeHidden: true });
     const plan = planCatalogExcelImport(parsedRows.rows, allProducts);
 
+    const missingMediaWarning =
+      plan.creates.length > 0
+        ? `Увага: ${plan.creates.length} нових товарів буде створено без фото та опису — додайте картинку й опис у картці товару або через «Перевірку каталогу».`
+        : '';
+
     if (dryRun) {
       res.json({
         dryRun: true,
         totalRows: plan.totalRows,
         matchedCount: plan.matchedCount,
         updatedCount: 0,
+        createdCount: 0,
         wouldUpdateCount: plan.updates.length,
+        wouldCreateCount: plan.creates.length,
         unchangedCount: plan.unchangedCount,
         notFoundSkus: plan.notFoundSkus.slice(0, 200),
         notFoundCount: plan.notFoundSkus.length,
         errors: plan.errors.slice(0, 200),
         errorCount: plan.errors.length,
         changes: plan.changes.slice(0, 200),
+        creates: plan.createPreviews.slice(0, 200),
+        missingMediaWarning,
       });
       return;
     }
 
-    const updatedCount = await batchApplyProductUpdates(plan.updates);
-    if (updatedCount > 0) {
+    const result = await batchApplyProductExcelImport({
+      updates: plan.updates,
+      creates: plan.creates,
+    });
+    if (result.updatedCount > 0 || result.createdCount > 0) {
       invalidatePublicResponseCaches();
     }
 
@@ -3135,14 +3156,21 @@ async function startServer() {
       dryRun: false,
       totalRows: plan.totalRows,
       matchedCount: plan.matchedCount,
-      updatedCount,
+      updatedCount: result.updatedCount,
+      createdCount: result.createdCount,
       wouldUpdateCount: plan.updates.length,
+      wouldCreateCount: plan.creates.length,
       unchangedCount: plan.unchangedCount,
       notFoundSkus: plan.notFoundSkus.slice(0, 200),
       notFoundCount: plan.notFoundSkus.length,
       errors: plan.errors.slice(0, 200),
       errorCount: plan.errors.length,
       changes: plan.changes.slice(0, 200),
+      creates: plan.createPreviews.slice(0, 200),
+      missingMediaWarning:
+        result.createdCount > 0
+          ? `Створено ${result.createdCount} нових товарів без фото та опису. Додайте зображення й опис у картках товарів або через «Перевірку каталогу».`
+          : '',
     });
   }));
 

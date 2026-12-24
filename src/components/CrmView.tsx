@@ -16,6 +16,7 @@ import {
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Activity,
+  AlertTriangle,
   ArrowLeft,
   Banknote,
   BriefcaseBusiness,
@@ -77,6 +78,8 @@ import {
   type CatalogStockFilter,
   type CatalogVisibilityFilter,
 } from './crm/CatalogDataTable.tsx';
+import { CatalogAuditModal, type CatalogAuditTab } from './crm/CatalogAuditModal.tsx';
+import { auditCatalogProducts } from '../lib/catalogAudit.ts';
 import { DealsDataTable } from './crm/DealsDataTable.tsx';
 import { CreateDealModal } from './crm/CreateDealModal.tsx';
 import { DealOrderDetailsModal } from './crm/DealOrderDetailsModal.tsx';
@@ -540,6 +543,9 @@ function CrmWorkspace({
   const [confirmDeleteProd, setConfirmDeleteProd] = useState(false);
   const [prodModalErr, setProdModalErr] = useState('');
   const [catalogMsg, setCatalogMsg] = useState('');
+  const [postImportMediaWarning, setPostImportMediaWarning] = useState('');
+  const [auditModalOpen, setAuditModalOpen] = useState(false);
+  const [auditInitialTab, setAuditInitialTab] = useState<CatalogAuditTab>('all');
   const [exportingExcel, setExportingExcel] = useState(false);
   const [importingExcel, setImportingExcel] = useState(false);
   const [applyingExcelImport, setApplyingExcelImport] = useState(false);
@@ -548,11 +554,13 @@ function CrmWorkspace({
     totalRows: number;
     matchedCount: number;
     wouldUpdateCount: number;
+    wouldCreateCount: number;
     unchangedCount: number;
     notFoundSkus: string[];
     notFoundCount: number;
     errors: Array<{ rowNumber: number; sku: string; message: string }>;
     errorCount: number;
+    missingMediaWarning: string;
     changes: Array<{
       rowNumber: number;
       productId: string;
@@ -562,8 +570,22 @@ function CrmWorkspace({
       after: { price: number; oldPrice: number; inStock: boolean; statusLabel: string; isVisible: boolean };
       changedFields: Array<'price' | 'oldPrice' | 'status' | 'visibility'>;
     }>;
+    creates: Array<{
+      rowNumber: number;
+      sku: string;
+      originalSku: string;
+      skuAutoRenamed: boolean;
+      title: string;
+      categoryLabel: string;
+      brand: string;
+      price: number;
+      oldPrice: number;
+      statusLabel: string;
+      isVisible: boolean;
+    }>;
   } | null>(null);
   const [excelImportErr, setExcelImportErr] = useState('');
+  const catalogAuditReport = useMemo(() => auditCatalogProducts(products), [products]);
 
   // Analytics & Pixel state
   const [metaPixelId, setMetaPixelId] = useState('');
@@ -1338,6 +1360,7 @@ function CrmWorkspace({
   async function handleImportCatalogExcelFile(file: File) {
     setExcelImportErr('');
     setCatalogMsg('');
+    setPostImportMediaWarning('');
     if (file.size > 5 * 1024 * 1024) {
       notify?.({
         type: 'error',
@@ -1358,11 +1381,13 @@ function CrmWorkspace({
         totalRows?: number;
         matchedCount?: number;
         wouldUpdateCount?: number;
+        wouldCreateCount?: number;
         unchangedCount?: number;
         notFoundSkus?: string[];
         notFoundCount?: number;
         errors?: Array<{ rowNumber: number; sku: string; message: string }>;
         errorCount?: number;
+        missingMediaWarning?: string;
         changes?: Array<{
           rowNumber: number;
           productId: string;
@@ -1371,6 +1396,19 @@ function CrmWorkspace({
           before: { price: number; oldPrice: number; inStock: boolean; statusLabel: string; isVisible: boolean };
           after: { price: number; oldPrice: number; inStock: boolean; statusLabel: string; isVisible: boolean };
           changedFields: Array<'price' | 'oldPrice' | 'status' | 'visibility'>;
+        }>;
+        creates?: Array<{
+          rowNumber: number;
+          sku: string;
+          originalSku: string;
+          skuAutoRenamed: boolean;
+          title: string;
+          categoryLabel: string;
+          brand: string;
+          price: number;
+          oldPrice: number;
+          statusLabel: string;
+          isVisible: boolean;
         }>;
       };
       if (!resp.ok) {
@@ -1381,12 +1419,15 @@ function CrmWorkspace({
         totalRows: data.totalRows ?? 0,
         matchedCount: data.matchedCount ?? 0,
         wouldUpdateCount: data.wouldUpdateCount ?? 0,
+        wouldCreateCount: data.wouldCreateCount ?? 0,
         unchangedCount: data.unchangedCount ?? 0,
         notFoundSkus: data.notFoundSkus ?? [],
         notFoundCount: data.notFoundCount ?? 0,
         errors: data.errors ?? [],
         errorCount: data.errorCount ?? 0,
+        missingMediaWarning: data.missingMediaWarning ?? '',
         changes: data.changes ?? [],
+        creates: data.creates ?? [],
       });
     } catch (err) {
       notify?.({
@@ -1412,9 +1453,11 @@ function CrmWorkspace({
       const data = (await resp.json().catch(() => ({}))) as {
         error?: string;
         updatedCount?: number;
+        createdCount?: number;
         unchangedCount?: number;
         notFoundCount?: number;
         errorCount?: number;
+        missingMediaWarning?: string;
       };
       if (!resp.ok) {
         throw new Error(data.error || tr('Помилка застосування імпорту', 'Ошибка применения импорта'));
@@ -1422,16 +1465,23 @@ function CrmWorkspace({
       await syncCatalogWithParent();
       await loadDiagnostics();
       const updatedCount = data.updatedCount ?? 0;
+      const createdCount = data.createdCount ?? 0;
+      const mediaWarning = data.missingMediaWarning || '';
       const msg = tr(
-        `Імпорт Excel завершено: оновлено ${updatedCount} поз., без змін ${data.unchangedCount ?? 0}` +
+        `Імпорт Excel завершено: оновлено ${updatedCount} поз.` +
+          (createdCount > 0 ? `, створено ${createdCount} нових` : '') +
+          `, без змін ${data.unchangedCount ?? 0}` +
           ((data.notFoundCount ?? 0) > 0 ? `, не знайдено SKU: ${data.notFoundCount}` : '') +
           ((data.errorCount ?? 0) > 0 ? `, помилок у рядках: ${data.errorCount}` : ''),
-        `Импорт Excel завершён: обновлено ${updatedCount} поз., без изменений ${data.unchangedCount ?? 0}` +
+        `Импорт Excel завершён: обновлено ${updatedCount} поз.` +
+          (createdCount > 0 ? `, создано ${createdCount} новых` : '') +
+          `, без изменений ${data.unchangedCount ?? 0}` +
           ((data.notFoundCount ?? 0) > 0 ? `, не найдено SKU: ${data.notFoundCount}` : '') +
           ((data.errorCount ?? 0) > 0 ? `, ошибок в строках: ${data.errorCount}` : ''),
       );
       setCatalogMsg(msg);
-      notify?.({ type: 'success', message: msg });
+      setPostImportMediaWarning(mediaWarning);
+      notify?.({ type: 'success', message: msg, description: mediaWarning || undefined });
       setExcelImportPreview(null);
       setExcelImportFile(null);
     } catch (err) {
@@ -2388,6 +2438,34 @@ function CrmWorkspace({
                   </div>
                 )}
 
+                {postImportMediaWarning && (
+                  <div className="px-4 py-3 rounded-xl bg-amber-50 border border-amber-300 text-sm text-amber-900 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-start gap-2.5 min-w-0 flex-1">
+                      <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                      <span className="font-semibold">{postImportMediaWarning}</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAuditInitialTab('no_photo');
+                          setAuditModalOpen(true);
+                        }}
+                        className="h-8 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer"
+                      >
+                        {tr('Відкрити перевірку (додати фото й опис)', 'Открыть проверку (добавить фото и описание)')}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setPostImportMediaWarning('')}
+                        className="h-8 px-2.5 rounded-lg border border-amber-300 text-amber-800 hover:bg-amber-100 text-xs font-semibold cursor-pointer"
+                      >
+                        {tr('Сховати', 'Скрыть')}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
                 <PerformanceProfiler id="CrmView.CatalogProductList" itemCount={(catalogServerQuery.data?.items ?? catalogMatches).length}>
                   <CatalogDataTable
                     products={catalogServerQuery.data?.items ?? catalogMatches}
@@ -2434,6 +2512,11 @@ function CrmWorkspace({
                     onImportExcelFile={(file) => void handleImportCatalogExcelFile(file)}
                     exportingExcel={exportingExcel}
                     importingExcel={importingExcel}
+                    onOpenAudit={() => {
+                      setAuditInitialTab('all');
+                      setAuditModalOpen(true);
+                    }}
+                    auditIssuesCount={catalogAuditReport.totalIssuesCount}
                   />
                 </PerformanceProfiler>
 
@@ -3576,13 +3659,13 @@ function CrmWorkspace({
                   <div className="text-lg font-extrabold text-[#1769aa] tabular-nums">{excelImportPreview.wouldUpdateCount}</div>
                   <div className="text-xs text-sky-700">{tr('Буде оновлено', 'Будет обновлено')}</div>
                 </div>
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200">
+                  <div className="text-lg font-extrabold text-amber-700 tabular-nums">{excelImportPreview.wouldCreateCount}</div>
+                  <div className="text-xs text-amber-700">{tr('Буде створено', 'Будет создано')}</div>
+                </div>
                 <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
                   <div className="text-lg font-extrabold text-[#169374] tabular-nums">{excelImportPreview.unchangedCount}</div>
                   <div className="text-xs text-emerald-700">{tr('Без змін', 'Без изменений')}</div>
-                </div>
-                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200">
-                  <div className="text-lg font-extrabold text-amber-700 tabular-nums">{excelImportPreview.notFoundCount}</div>
-                  <div className="text-xs text-amber-700">{tr('Не знайдено SKU', 'Не найдено SKU')}</div>
                 </div>
                 <div className="p-2.5 rounded-lg bg-red-50 border border-red-200">
                   <div className="text-lg font-extrabold text-red-700 tabular-nums">{excelImportPreview.errorCount}</div>
@@ -3590,63 +3673,139 @@ function CrmWorkspace({
                 </div>
               </div>
 
-              {excelImportPreview.changes.length > 0 && (
-                <div className="border border-slate-200 rounded-xl overflow-hidden">
-                  <div className="max-h-72 overflow-auto">
-                    <table className="w-full text-xs sm:text-sm">
-                      <thead className="bg-[#1D5453] text-white sticky top-0">
-                        <tr>
-                          <th className="px-3 py-2 text-left font-semibold">SKU</th>
-                          <th className="px-3 py-2 text-left font-semibold">{tr('Товар', 'Товар')}</th>
-                          <th className="px-3 py-2 text-left font-semibold">{tr('Зміни', 'Изменения')}</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {excelImportPreview.changes.map((chg) => (
-                          <tr key={`${chg.productId}-${chg.rowNumber}`} className="hover:bg-slate-50">
-                            <td className="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">{chg.sku}</td>
-                            <td className="px-3 py-2 font-medium text-[#0d1f33] max-w-[260px] truncate" title={chg.title}>
-                              {chg.title}
-                            </td>
-                            <td className="px-3 py-2 space-y-0.5 text-xs">
-                              {(chg.changedFields.includes('price') || chg.changedFields.includes('oldPrice')) && (
-                                <div>
-                                  <span className="text-slate-500">{tr('Ціна:', 'Цена:')}</span>{' '}
-                                  <span className="line-through text-slate-400">
-                                    ${chg.before.price}
-                                    {chg.before.oldPrice > chg.before.price ? ` (стара $${chg.before.oldPrice})` : ''}
-                                  </span>{' '}
-                                  →{' '}
-                                  <strong className="text-[#1769aa]">
-                                    ${chg.after.price}
-                                    {chg.after.oldPrice > chg.after.price ? ` (стара $${chg.after.oldPrice})` : ''}
-                                  </strong>
-                                </div>
-                              )}
-                              {chg.changedFields.includes('status') && (
-                                <div>
-                                  <span className="text-slate-500">{tr('Статус:', 'Статус:')}</span>{' '}
-                                  <span className="text-slate-400">{chg.before.statusLabel}</span> →{' '}
-                                  <strong className="text-[#0d1f33]">{chg.after.statusLabel}</strong>
-                                </div>
-                              )}
-                              {chg.changedFields.includes('visibility') && (
-                                <div>
-                                  <span className="text-slate-500">{tr('Сайт:', 'Сайт:')}</span>{' '}
-                                  <span className="text-slate-400">
-                                    {chg.before.isVisible ? tr('Відображати', 'Отображать') : tr('Не відображати', 'Не отображать')}
-                                  </span>{' '}
-                                  →{' '}
-                                  <strong className={chg.after.isVisible ? 'text-[#169374]' : 'text-slate-700'}>
-                                    {chg.after.isVisible ? tr('Відображати', 'Отображать') : tr('Не відображати', 'Не отображать')}
-                                  </strong>
-                                </div>
-                              )}
-                            </td>
+              {excelImportPreview.wouldCreateCount > 0 && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-300 text-xs sm:text-sm text-amber-900 flex items-start gap-2.5">
+                  <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
+                  <div className="font-semibold">
+                    {excelImportPreview.missingMediaWarning ||
+                      tr(
+                        `Увага: ${excelImportPreview.wouldCreateCount} нових товарів буде створено без фото та опису — додайте картинку й опис у картці товару або через «Перевірку каталогу».`,
+                        `Внимание: ${excelImportPreview.wouldCreateCount} новых товаров будет создано без фото и описания — добавьте картинку и описание в карточке товара или через «Проверку каталога».`,
+                      )}
+                  </div>
+                </div>
+              )}
+
+              {excelImportPreview.creates.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-extrabold uppercase tracking-wide text-amber-800">
+                    {tr('Нові товари (будуть створені без фото та опису)', 'Новые товары (будут созданы без фото и описания)')}: {excelImportPreview.wouldCreateCount}
+                  </div>
+                  <div className="border border-amber-200 rounded-xl overflow-hidden">
+                    <div className="max-h-60 overflow-auto">
+                      <table className="w-full text-xs sm:text-sm">
+                        <thead className="bg-amber-700 text-white sticky top-0">
+                          <tr>
+                            <th className="px-3 py-2 text-left font-semibold">{tr('Новий SKU', 'Новый SKU')}</th>
+                            <th className="px-3 py-2 text-left font-semibold">{tr('Товар / категорія', 'Товар / категория')}</th>
+                            <th className="px-3 py-2 text-left font-semibold">{tr('Ціна / статус', 'Цена / статус')}</th>
+                            <th className="px-3 py-2 text-left font-semibold">{tr('Примітка', 'Примечание')}</th>
                           </tr>
-                        ))}
-                      </tbody>
-                    </table>
+                        </thead>
+                        <tbody className="divide-y divide-amber-100 bg-white">
+                          {excelImportPreview.creates.map((item) => (
+                            <tr key={`create-${item.rowNumber}-${item.sku}`} className="hover:bg-amber-50/50">
+                              <td className="px-3 py-2 font-mono text-slate-700 whitespace-nowrap align-top">
+                                <div className="font-semibold">{item.sku}</div>
+                                {item.skuAutoRenamed && (
+                                  <div className="text-[11px] text-amber-700">
+                                    {tr(`було ${item.originalSku}`, `было ${item.originalSku}`)}
+                                  </div>
+                                )}
+                              </td>
+                              <td className="px-3 py-2 max-w-[260px] align-top">
+                                <div className="font-medium text-[#0d1f33] truncate" title={item.title}>
+                                  {item.title}
+                                </div>
+                                <div className="text-[11px] text-slate-500">
+                                  {item.categoryLabel} · {item.brand}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2 text-xs whitespace-nowrap align-top">
+                                <div className="font-bold text-[#0d1f33]">
+                                  ${item.price}
+                                  {item.oldPrice > item.price && (
+                                    <span className="ml-1 font-normal line-through text-slate-400">${item.oldPrice}</span>
+                                  )}
+                                </div>
+                                <div className="text-[11px] text-slate-500">
+                                  {item.statusLabel} · {item.isVisible ? tr('На сайті', 'На сайте') : tr('Приховано', 'Скрыт')}
+                                </div>
+                              </td>
+                              <td className="px-3 py-2 text-[11px] font-semibold text-amber-700 whitespace-nowrap align-top">
+                                {tr('Без фото · Без опису', 'Без фото · Без описания')}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </div>
+              )}
+
+              {excelImportPreview.changes.length > 0 && (
+                <div className="space-y-1.5">
+                  <div className="text-xs font-extrabold uppercase tracking-wide text-slate-600">
+                    {tr('Оновлення існуючих товарів', 'Обновление существующих товаров')}: {excelImportPreview.wouldUpdateCount}
+                  </div>
+                  <div className="border border-slate-200 rounded-xl overflow-hidden">
+                    <div className="max-h-72 overflow-auto">
+                      <table className="w-full text-xs sm:text-sm">
+                        <thead className="bg-[#1D5453] text-white sticky top-0">
+                          <tr>
+                            <th className="px-3 py-2 text-left font-semibold">SKU</th>
+                            <th className="px-3 py-2 text-left font-semibold">{tr('Товар', 'Товар')}</th>
+                            <th className="px-3 py-2 text-left font-semibold">{tr('Зміни', 'Изменения')}</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-slate-100">
+                          {excelImportPreview.changes.map((chg) => (
+                            <tr key={`${chg.productId}-${chg.rowNumber}`} className="hover:bg-slate-50">
+                              <td className="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">{chg.sku}</td>
+                              <td className="px-3 py-2 font-medium text-[#0d1f33] max-w-[260px] truncate" title={chg.title}>
+                                {chg.title}
+                              </td>
+                              <td className="px-3 py-2 space-y-0.5 text-xs">
+                                {(chg.changedFields.includes('price') || chg.changedFields.includes('oldPrice')) && (
+                                  <div>
+                                    <span className="text-slate-500">{tr('Ціна:', 'Цена:')}</span>{' '}
+                                    <span className="line-through text-slate-400">
+                                      ${chg.before.price}
+                                      {chg.before.oldPrice > chg.before.price ? ` (стара $${chg.before.oldPrice})` : ''}
+                                    </span>{' '}
+                                    →{' '}
+                                    <strong className="text-[#1769aa]">
+                                      ${chg.after.price}
+                                      {chg.after.oldPrice > chg.after.price ? ` (стара $${chg.after.oldPrice})` : ''}
+                                    </strong>
+                                  </div>
+                                )}
+                                {chg.changedFields.includes('status') && (
+                                  <div>
+                                    <span className="text-slate-500">{tr('Статус:', 'Статус:')}</span>{' '}
+                                    <span className="text-slate-400">{chg.before.statusLabel}</span> →{' '}
+                                    <strong className="text-[#0d1f33]">{chg.after.statusLabel}</strong>
+                                  </div>
+                                )}
+                                {chg.changedFields.includes('visibility') && (
+                                  <div>
+                                    <span className="text-slate-500">{tr('Сайт:', 'Сайт:')}</span>{' '}
+                                    <span className="text-slate-400">
+                                      {chg.before.isVisible ? tr('Відображати', 'Отображать') : tr('Не відображати', 'Не отображать')}
+                                    </span>{' '}
+                                    →{' '}
+                                    <strong className={chg.after.isVisible ? 'text-[#169374]' : 'text-slate-700'}>
+                                      {chg.after.isVisible ? tr('Відображати', 'Отображать') : tr('Не відображати', 'Не отображать')}
+                                    </strong>
+                                  </div>
+                                )}
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
                   </div>
                 </div>
               )}
@@ -3689,15 +3848,18 @@ function CrmWorkspace({
                 </button>
                 <button
                   type="button"
-                  disabled={applyingExcelImport || excelImportPreview.wouldUpdateCount === 0}
+                  disabled={
+                    applyingExcelImport ||
+                    (excelImportPreview.wouldUpdateCount === 0 && excelImportPreview.wouldCreateCount === 0)
+                  }
                   onClick={() => void handleConfirmExcelImport()}
                   className="h-9 sm:h-10 px-5 rounded-lg bg-[#1D5453] hover:bg-[#164241] disabled:opacity-50 text-white text-sm font-bold cursor-pointer"
                 >
                   {applyingExcelImport
                     ? tr('Застосовуємо...', 'Применяем...')
                     : tr(
-                        `Застосувати зміни (${excelImportPreview.wouldUpdateCount})`,
-                        `Применить изменения (${excelImportPreview.wouldUpdateCount})`,
+                        `Застосувати зміни (${excelImportPreview.wouldUpdateCount + excelImportPreview.wouldCreateCount})`,
+                        `Применить изменения (${excelImportPreview.wouldUpdateCount + excelImportPreview.wouldCreateCount})`,
                       )}
                 </button>
               </div>
@@ -3705,6 +3867,17 @@ function CrmWorkspace({
           )}
         </DialogContent>
       </Dialog>
+
+      <CatalogAuditModal
+        open={auditModalOpen}
+        onOpenChange={setAuditModalOpen}
+        report={catalogAuditReport}
+        initialTab={auditInitialTab}
+        onEditProduct={(p) => {
+          setAuditModalOpen(false);
+          openEditProductModal(p);
+        }}
+      />
 
       <CreateDealModal
         open={createDealOpen}
