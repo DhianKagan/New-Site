@@ -72,7 +72,11 @@ import type {
 import { SmartImage } from './SmartImage.tsx';
 import { SocialChannelIcon, SocialIcons } from './SocialIcons.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog.tsx';
-import { CatalogDataTable, type CatalogStockFilter } from './crm/CatalogDataTable.tsx';
+import {
+  CatalogDataTable,
+  type CatalogStockFilter,
+  type CatalogVisibilityFilter,
+} from './crm/CatalogDataTable.tsx';
 import { DealsDataTable } from './crm/DealsDataTable.tsx';
 import { CreateDealModal } from './crm/CreateDealModal.tsx';
 import { DealOrderDetailsModal } from './crm/DealOrderDetailsModal.tsx';
@@ -177,17 +181,20 @@ function parseCatalogFiltersFromLocation(): {
   q: string;
   cat: 'all' | ProductCategory;
   stock: CatalogStockFilter;
+  visibility: CatalogVisibilityFilter;
 } {
   if (typeof window === 'undefined') {
-    return { q: '', cat: 'all', stock: 'all' };
+    return { q: '', cat: 'all', stock: 'all', visibility: 'all' };
   }
   const params = new URLSearchParams(window.location.search);
   const rawCat = params.get('cat') as ProductCategory | null;
   const rawStock = params.get('stock');
+  const rawVis = params.get('visibility');
   return {
     q: params.get('q') || '',
     cat: rawCat && VALID_CATALOG_CATS.has(rawCat) ? rawCat : 'all',
     stock: rawStock === 'in_stock' || rawStock === 'on_order' ? rawStock : 'all',
+    visibility: rawVis === 'visible' || rawVis === 'hidden' ? rawVis : 'all',
   };
 }
 
@@ -424,11 +431,14 @@ function CrmWorkspace({
     setCreateDealOpen(true);
   }
 
-  // Catalog Manager state (synced with URL query params + TanStack Query -> /api/catalog)
+  // Catalog Manager state (synced with URL query params + TanStack Query -> /api/crm/products)
   const [catQuery, setCatQuery] = useState<string>(() => parseCatalogFiltersFromLocation().q);
   const [debouncedCatQuery, setDebouncedCatQuery] = useState<string>(() => parseCatalogFiltersFromLocation().q);
   const [catFilter, setCatFilter] = useState<'all' | ProductCategory>(() => parseCatalogFiltersFromLocation().cat);
   const [catStockFilter, setCatStockFilter] = useState<CatalogStockFilter>(() => parseCatalogFiltersFromLocation().stock);
+  const [catVisibilityFilter, setCatVisibilityFilter] = useState<CatalogVisibilityFilter>(
+    () => parseCatalogFiltersFromLocation().visibility,
+  );
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -444,6 +454,7 @@ function CrmWorkspace({
       setDebouncedCatQuery(next.q);
       setCatFilter(next.cat);
       setCatStockFilter(next.stock);
+      setCatVisibilityFilter(next.visibility);
     };
     window.addEventListener('popstate', syncFromPopState);
     return () => window.removeEventListener('popstate', syncFromPopState);
@@ -460,15 +471,17 @@ function CrmWorkspace({
     else params.delete('cat');
     if (catStockFilter !== 'all') params.set('stock', catStockFilter);
     else params.delete('stock');
+    if (catVisibilityFilter !== 'all') params.set('visibility', catVisibilityFilter);
+    else params.delete('visibility');
     const nextSearch = `?${params.toString()}`;
     if (window.location.search !== nextSearch) {
       window.history.replaceState({}, '', `/crm${nextSearch}`);
     }
-  }, [crmTab, debouncedCatQuery, catFilter, catStockFilter]);
+  }, [crmTab, debouncedCatQuery, catFilter, catStockFilter, catVisibilityFilter]);
 
   const catalogServerQuery = useQuery<{
     items: Product[];
-    meta?: { totalCount?: number };
+    meta?: { totalCount?: number; visibleCount?: number; hiddenCount?: number };
   }>({
     queryKey: [
       'crm',
@@ -477,6 +490,7 @@ function CrmWorkspace({
         q: debouncedCatQuery.trim(),
         cat: catFilter,
         stock: catStockFilter,
+        visibility: catVisibilityFilter,
       },
     ],
     enabled: crmTab === 'catalog',
@@ -488,14 +502,15 @@ function CrmWorkspace({
       if (trimmed) params.set('q', trimmed);
       if (catFilter !== 'all') params.set('cat', catFilter);
       if (catStockFilter !== 'all') params.set('stock', catStockFilter);
+      if (catVisibilityFilter !== 'all') params.set('visibility', catVisibilityFilter);
       const qs = params.toString();
-      const resp = await fetch(`/api/catalog${qs ? `?${qs}` : ''}`, { signal });
+      const resp = await authFetch(`/api/crm/products${qs ? `?${qs}` : ''}`, { signal });
       if (!resp.ok) {
         throw new Error('Failed to load catalog');
       }
       return (await resp.json()) as {
         items: Product[];
-        meta?: { totalCount?: number };
+        meta?: { totalCount?: number; visibleCount?: number; hiddenCount?: number };
       };
     },
   });
@@ -504,6 +519,7 @@ function CrmWorkspace({
   const [quickPrice, setQuickPrice] = useState('');
   const [quickOldPrice, setQuickOldPrice] = useState('');
   const [quickInStock, setQuickInStock] = useState(true);
+  const [quickIsVisible, setQuickIsVisible] = useState(true);
   const [savingQuickId, setSavingQuickId] = useState<string | null>(null);
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProdId, setEditingProdId] = useState<string | null>(null);
@@ -515,7 +531,8 @@ function CrmWorkspace({
   const [prodPrice, setProdPrice] = useState('');
   const [prodOldPrice, setProdOldPrice] = useState('');
   const [prodInStock, setProdInStock] = useState(true);
-  const [prodStatusLabel, setProdStatusLabel] = useState('в наявності');
+  const [prodStatusLabel, setProdStatusLabel] = useState('В наявності');
+  const [prodIsVisible, setProdIsVisible] = useState(true);
   const [prodImg, setProdImg] = useState('');
   const [prodDescription, setProdDescription] = useState('');
   const [prodSpecs, setProdSpecs] = useState<Array<[string, string]>>([]);
@@ -523,6 +540,30 @@ function CrmWorkspace({
   const [confirmDeleteProd, setConfirmDeleteProd] = useState(false);
   const [prodModalErr, setProdModalErr] = useState('');
   const [catalogMsg, setCatalogMsg] = useState('');
+  const [exportingExcel, setExportingExcel] = useState(false);
+  const [importingExcel, setImportingExcel] = useState(false);
+  const [applyingExcelImport, setApplyingExcelImport] = useState(false);
+  const [excelImportFile, setExcelImportFile] = useState<File | null>(null);
+  const [excelImportPreview, setExcelImportPreview] = useState<{
+    totalRows: number;
+    matchedCount: number;
+    wouldUpdateCount: number;
+    unchangedCount: number;
+    notFoundSkus: string[];
+    notFoundCount: number;
+    errors: Array<{ rowNumber: number; sku: string; message: string }>;
+    errorCount: number;
+    changes: Array<{
+      rowNumber: number;
+      productId: string;
+      sku: string;
+      title: string;
+      before: { price: number; oldPrice: number; inStock: boolean; statusLabel: string; isVisible: boolean };
+      after: { price: number; oldPrice: number; inStock: boolean; statusLabel: string; isVisible: boolean };
+      changedFields: Array<'price' | 'oldPrice' | 'status' | 'visibility'>;
+    }>;
+  } | null>(null);
+  const [excelImportErr, setExcelImportErr] = useState('');
 
   // Analytics & Pixel state
   const [metaPixelId, setMetaPixelId] = useState('');
@@ -921,6 +962,8 @@ function CrmWorkspace({
       if (catFilter !== 'all' && p.cat !== catFilter) return false;
       if (catStockFilter === 'in_stock' && !p.inStock) return false;
       if (catStockFilter === 'on_order' && p.inStock) return false;
+      if (catVisibilityFilter === 'visible' && p.isVisible === false) return false;
+      if (catVisibilityFilter === 'hidden' && p.isVisible !== false) return false;
       if (!q) return true;
       return (
         p.title.toLowerCase().includes(q) ||
@@ -928,7 +971,7 @@ function CrmWorkspace({
         p.brand.toLowerCase().includes(q)
       );
     });
-  }, [products, catQuery, catFilter, catStockFilter]);
+  }, [products, catQuery, catFilter, catStockFilter, catVisibilityFilter]);
 
   const filteredProjects = useMemo(() => {
     const q = projQuery.trim().toLowerCase();
@@ -1045,7 +1088,8 @@ function CrmWorkspace({
     setProdPrice('');
     setProdOldPrice('');
     setProdInStock(true);
-    setProdStatusLabel('в наявності');
+    setProdStatusLabel('В наявності');
+    setProdIsVisible(true);
     setProdImg('');
     setProdDescription('');
     setProdSpecs([['', '']]);
@@ -1064,7 +1108,8 @@ function CrmWorkspace({
     setProdPrice(String(p.price));
     setProdOldPrice(p.oldPrice > 0 ? String(p.oldPrice) : '');
     setProdInStock(p.inStock);
-    setProdStatusLabel(p.statusLabel || (p.inStock ? 'в наявності' : 'під замовлення'));
+    setProdStatusLabel(p.statusLabel || (p.inStock ? 'В наявності' : 'Очікується'));
+    setProdIsVisible(p.isVisible !== false);
     setProdImg(p.img || '');
     setProdDescription(p.description || '');
     setProdSpecs(p.specs.length > 0 ? p.specs.map(([k, v]) => [k, v]) : [['', '']]);
@@ -1123,7 +1168,8 @@ function CrmWorkspace({
         price: Math.max(0, Math.round(Number(prodPrice) || 0)),
         oldPrice: Math.max(0, Math.round(Number(prodOldPrice) || 0)),
         inStock: prodInStock,
-        statusLabel: prodStatusLabel.trim() || (prodInStock ? 'в наявності' : 'під замовлення'),
+        statusLabel: prodStatusLabel.trim() || (prodInStock ? 'В наявності' : 'Очікується'),
+        isVisible: prodIsVisible,
         img: prodImg.trim(),
         specs: cleanedSpecs,
         description: prodDescription.trim(),
@@ -1167,6 +1213,7 @@ function CrmWorkspace({
     setQuickPrice(String(p.price));
     setQuickOldPrice(p.oldPrice > 0 ? String(p.oldPrice) : '');
     setQuickInStock(p.inStock);
+    setQuickIsVisible(p.isVisible !== false);
   }
 
   async function saveQuickEdit(p: Product) {
@@ -1182,7 +1229,8 @@ function CrmWorkspace({
           price: Math.max(0, Math.round(Number(quickPrice) || 0)),
           oldPrice: Math.max(0, Math.round(Number(quickOldPrice) || 0)),
           inStock: quickInStock,
-          statusLabel: quickInStock ? 'в наявності' : 'під замовлення',
+          statusLabel: quickInStock ? 'В наявності' : 'Очікується',
+          isVisible: quickIsVisible,
         },
         successNotification: false,
         errorNotification: false,
@@ -1213,7 +1261,7 @@ function CrmWorkspace({
         id: p.id,
         values: {
           inStock: nextStock,
-          statusLabel: nextStock ? 'в наявності' : 'під замовлення',
+          statusLabel: nextStock ? 'В наявності' : 'Очікується',
         },
         successNotification: false,
         errorNotification: false,
@@ -1222,6 +1270,174 @@ function CrmWorkspace({
       await loadDiagnostics();
     } finally {
       setSavingQuickId(null);
+    }
+  }
+
+  async function handleToggleVisibleQuick(p: Product) {
+    setSavingQuickId(p.id);
+    setCatalogMsg('');
+    try {
+      const nextVisible = p.isVisible === false;
+      await updateProductAsync({
+        resource: 'products',
+        id: p.id,
+        values: {
+          isVisible: nextVisible,
+        },
+        successNotification: false,
+        errorNotification: false,
+      });
+      await syncCatalogWithParent();
+      await loadDiagnostics();
+      notify?.({
+        type: 'success',
+        message: nextVisible
+          ? tr(`Товар «${p.title}» увімкнено на сайті`, `Товар «${p.title}» включён на сайте`)
+          : tr(`Товар «${p.title}» приховано з сайту`, `Товар «${p.title}» скрыт с сайта`),
+      });
+    } catch (err) {
+      notify?.({
+        type: 'error',
+        message: (err as { message?: string })?.message || tr('Помилка зміни видимості', 'Ошибка изменения видимости'),
+      });
+    } finally {
+      setSavingQuickId(null);
+    }
+  }
+
+  async function handleExportCatalogExcel() {
+    setExportingExcel(true);
+    setCatalogMsg('');
+    try {
+      const resp = await authFetch('/api/crm/products/export-excel');
+      if (!resp.ok) {
+        const errData = (await resp.json().catch(() => ({}))) as { error?: string };
+        throw new Error(errData.error || tr('Не вдалося експортувати каталог', 'Не удалось экспортировать каталог'));
+      }
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `catalog-energocomfort-${new Date().toISOString().slice(0, 10)}.xlsx`;
+      a.click();
+      URL.revokeObjectURL(url);
+      notify?.({
+        type: 'success',
+        message: tr('Каталог експортовано у формат Excel (.xlsx)', 'Каталог экспортирован в формат Excel (.xlsx)'),
+      });
+    } catch (err) {
+      notify?.({
+        type: 'error',
+        message: (err as { message?: string })?.message || tr('Помилка експорту Excel', 'Ошибка экспорта Excel'),
+      });
+    } finally {
+      setExportingExcel(false);
+    }
+  }
+
+  async function handleImportCatalogExcelFile(file: File) {
+    setExcelImportErr('');
+    setCatalogMsg('');
+    if (file.size > 5 * 1024 * 1024) {
+      notify?.({
+        type: 'error',
+        message: tr('Файл завеликий. Максимальний розмір — 5 МБ.', 'Файл слишком большой. Максимальный размер — 5 МБ.'),
+      });
+      return;
+    }
+    setImportingExcel(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const resp = await authFetch('/api/crm/products/import-excel?dryRun=1', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        error?: string;
+        totalRows?: number;
+        matchedCount?: number;
+        wouldUpdateCount?: number;
+        unchangedCount?: number;
+        notFoundSkus?: string[];
+        notFoundCount?: number;
+        errors?: Array<{ rowNumber: number; sku: string; message: string }>;
+        errorCount?: number;
+        changes?: Array<{
+          rowNumber: number;
+          productId: string;
+          sku: string;
+          title: string;
+          before: { price: number; oldPrice: number; inStock: boolean; statusLabel: string; isVisible: boolean };
+          after: { price: number; oldPrice: number; inStock: boolean; statusLabel: string; isVisible: boolean };
+          changedFields: Array<'price' | 'oldPrice' | 'status' | 'visibility'>;
+        }>;
+      };
+      if (!resp.ok) {
+        throw new Error(data.error || tr('Не вдалося розібрати Excel-файл', 'Не удалось разобрать Excel-файл'));
+      }
+      setExcelImportFile(file);
+      setExcelImportPreview({
+        totalRows: data.totalRows ?? 0,
+        matchedCount: data.matchedCount ?? 0,
+        wouldUpdateCount: data.wouldUpdateCount ?? 0,
+        unchangedCount: data.unchangedCount ?? 0,
+        notFoundSkus: data.notFoundSkus ?? [],
+        notFoundCount: data.notFoundCount ?? 0,
+        errors: data.errors ?? [],
+        errorCount: data.errorCount ?? 0,
+        changes: data.changes ?? [],
+      });
+    } catch (err) {
+      notify?.({
+        type: 'error',
+        message: (err as { message?: string })?.message || tr('Помилка перевірки Excel-файлу', 'Ошибка проверки Excel-файла'),
+      });
+    } finally {
+      setImportingExcel(false);
+    }
+  }
+
+  async function handleConfirmExcelImport() {
+    if (!excelImportFile) return;
+    setExcelImportErr('');
+    setApplyingExcelImport(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', excelImportFile);
+      const resp = await authFetch('/api/crm/products/import-excel', {
+        method: 'POST',
+        body: formData,
+      });
+      const data = (await resp.json().catch(() => ({}))) as {
+        error?: string;
+        updatedCount?: number;
+        unchangedCount?: number;
+        notFoundCount?: number;
+        errorCount?: number;
+      };
+      if (!resp.ok) {
+        throw new Error(data.error || tr('Помилка застосування імпорту', 'Ошибка применения импорта'));
+      }
+      await syncCatalogWithParent();
+      await loadDiagnostics();
+      const updatedCount = data.updatedCount ?? 0;
+      const msg = tr(
+        `Імпорт Excel завершено: оновлено ${updatedCount} поз., без змін ${data.unchangedCount ?? 0}` +
+          ((data.notFoundCount ?? 0) > 0 ? `, не знайдено SKU: ${data.notFoundCount}` : '') +
+          ((data.errorCount ?? 0) > 0 ? `, помилок у рядках: ${data.errorCount}` : ''),
+        `Импорт Excel завершён: обновлено ${updatedCount} поз., без изменений ${data.unchangedCount ?? 0}` +
+          ((data.notFoundCount ?? 0) > 0 ? `, не найдено SKU: ${data.notFoundCount}` : '') +
+          ((data.errorCount ?? 0) > 0 ? `, ошибок в строках: ${data.errorCount}` : ''),
+      );
+      setCatalogMsg(msg);
+      notify?.({ type: 'success', message: msg });
+      setExcelImportPreview(null);
+      setExcelImportFile(null);
+    } catch (err) {
+      setExcelImportErr((err as { message?: string })?.message || tr('Не вдалося імпортувати каталог', 'Не удалось импортировать каталог'));
+    } finally {
+      setApplyingExcelImport(false);
     }
   }
 
@@ -2176,6 +2392,7 @@ function CrmWorkspace({
                   <CatalogDataTable
                     products={catalogServerQuery.data?.items ?? catalogMatches}
                     totalCatalogCount={catalogServerQuery.data?.meta?.totalCount ?? products.length}
+                    hiddenCount={catalogServerQuery.data?.meta?.hiddenCount}
                     isFetching={catalogServerQuery.isFetching}
                     isError={catalogServerQuery.isError}
                     onRetry={() => void catalogServerQuery.refetch()}
@@ -2184,6 +2401,7 @@ function CrmWorkspace({
                       setDebouncedCatQuery('');
                       setCatFilter('all');
                       setCatStockFilter('all');
+                      setCatVisibilityFilter('all');
                     }}
                     catQuery={catQuery}
                     onCatQueryChange={setCatQuery}
@@ -2191,22 +2409,31 @@ function CrmWorkspace({
                     onCatFilterChange={setCatFilter}
                     stockFilter={catStockFilter}
                     onStockFilterChange={setCatStockFilter}
+                    visibilityFilter={catVisibilityFilter}
+                    onVisibilityFilterChange={setCatVisibilityFilter}
                     quickEditId={quickEditId}
                     quickTitle={quickTitle}
                     quickPrice={quickPrice}
                     quickOldPrice={quickOldPrice}
                     quickInStock={quickInStock}
+                    quickIsVisible={quickIsVisible}
                     savingQuickId={savingQuickId}
                     onQuickTitleChange={setQuickTitle}
                     onQuickPriceChange={setQuickPrice}
                     onQuickOldPriceChange={setQuickOldPrice}
                     onQuickInStockChange={setQuickInStock}
+                    onQuickIsVisibleChange={setQuickIsVisible}
                     onStartQuickEdit={startQuickEdit}
                     onCancelQuickEdit={() => setQuickEditId(null)}
                     onSaveQuickEdit={(p) => void saveQuickEdit(p)}
                     onToggleStockQuick={(p) => void handleToggleStockQuick(p)}
+                    onToggleVisibleQuick={(p) => void handleToggleVisibleQuick(p)}
                     onOpenEditModal={openEditProductModal}
                     onOpenCreateModal={openCreateProductModal}
+                    onExportExcel={() => void handleExportCatalogExcel()}
+                    onImportExcelFile={(file) => void handleImportCatalogExcelFile(file)}
+                    exportingExcel={exportingExcel}
+                    importingExcel={importingExcel}
                   />
                 </PerformanceProfiler>
 
@@ -3118,31 +3345,41 @@ function CrmWorkspace({
                 />
               </div>
 
+              <div>
+                <label className="block text-sm font-bold text-slate-600 mb-1.5">
+                  {tr('Статус наявності на сайті', 'Статус наличия на сайте')}
+                </label>
+                <select
+                  value={
+                    prodInStock
+                      ? 'В наявності'
+                      : prodStatusLabel.toLowerCase().includes('немає') || prodStatusLabel.toLowerCase().includes('нет')
+                        ? 'Немає в наявності'
+                        : 'Очікується'
+                  }
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setProdStatusLabel(val);
+                    setProdInStock(val === 'В наявності');
+                  }}
+                  className="w-full h-9 sm:h-10 px-3 rounded-lg border border-slate-300 text-sm bg-white"
+                >
+                  <option value="В наявності">{tr('В наявності', 'В наличии')}</option>
+                  <option value="Очікується">{tr('Очікується', 'Ожидается')}</option>
+                  <option value="Немає в наявності">{tr('Немає в наявності', 'Нет в наличии')}</option>
+                </select>
+              </div>
+
               <div className="flex items-center">
                 <label className="inline-flex items-center gap-2 text-sm font-semibold text-[#0d1f33] cursor-pointer">
                   <input
                     type="checkbox"
-                    checked={prodInStock}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      setProdInStock(checked);
-                      setProdStatusLabel(checked ? 'в наявності' : 'під замовлення');
-                    }}
-                    className="w-4 h-4 accent-[#1769aa]"
+                    checked={prodIsVisible}
+                    onChange={(e) => setProdIsVisible(e.target.checked)}
+                    className="w-4 h-4 accent-[#169374]"
                   />
-                  Товар у наявності на складі
+                  {tr('Відображати товар на сайті', 'Отображать товар на сайте')}
                 </label>
-              </div>
-
-              <div>
-                <label className="block text-sm font-bold text-slate-600 mb-1.5">{tr('Текст статусу наявності', 'Текст статуса наличия')}</label>
-                <input
-                  type="text"
-                  value={prodStatusLabel}
-                  onChange={(e) => setProdStatusLabel(e.target.value)}
-                  placeholder="в наявності"
-                  className="w-full h-9 sm:h-10 px-3 rounded-lg border border-slate-300 text-sm"
-                />
               </div>
             </div>
 
@@ -3301,6 +3538,171 @@ function CrmWorkspace({
               </div>
             </div>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={excelImportPreview !== null}
+        onOpenChange={(open) => {
+          if (!open && !applyingExcelImport) {
+            setExcelImportPreview(null);
+            setExcelImportFile(null);
+            setExcelImportErr('');
+          }
+        }}
+      >
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto p-5 sm:p-6">
+          <DialogHeader className="pb-3 border-b border-slate-200">
+            <DialogTitle className="text-lg font-extrabold text-[#0d1f33]">
+              {tr('Попередній перегляд імпорту Excel', 'Предпросмотр импорта Excel')}
+            </DialogTitle>
+            <DialogDescription className="text-sm text-slate-500">
+              {excelImportFile?.name || 'catalog.xlsx'} —{' '}
+              {tr(
+                'перевірте зміни цін, статусу та відображення перед застосуванням.',
+                'проверьте изменения цен, статуса и отображения перед применением.',
+              )}
+            </DialogDescription>
+          </DialogHeader>
+
+          {excelImportPreview && (
+            <div className="space-y-4 pt-3">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center">
+                <div className="p-2.5 rounded-lg bg-slate-50 border border-slate-200">
+                  <div className="text-lg font-extrabold text-[#0d1f33] tabular-nums">{excelImportPreview.totalRows}</div>
+                  <div className="text-xs text-slate-500">{tr('Рядків у файлі', 'Строк в файле')}</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-sky-50 border border-sky-200">
+                  <div className="text-lg font-extrabold text-[#1769aa] tabular-nums">{excelImportPreview.wouldUpdateCount}</div>
+                  <div className="text-xs text-sky-700">{tr('Буде оновлено', 'Будет обновлено')}</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200">
+                  <div className="text-lg font-extrabold text-[#169374] tabular-nums">{excelImportPreview.unchangedCount}</div>
+                  <div className="text-xs text-emerald-700">{tr('Без змін', 'Без изменений')}</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200">
+                  <div className="text-lg font-extrabold text-amber-700 tabular-nums">{excelImportPreview.notFoundCount}</div>
+                  <div className="text-xs text-amber-700">{tr('Не знайдено SKU', 'Не найдено SKU')}</div>
+                </div>
+                <div className="p-2.5 rounded-lg bg-red-50 border border-red-200">
+                  <div className="text-lg font-extrabold text-red-700 tabular-nums">{excelImportPreview.errorCount}</div>
+                  <div className="text-xs text-red-700">{tr('Помилок', 'Ошибок')}</div>
+                </div>
+              </div>
+
+              {excelImportPreview.changes.length > 0 && (
+                <div className="border border-slate-200 rounded-xl overflow-hidden">
+                  <div className="max-h-72 overflow-auto">
+                    <table className="w-full text-xs sm:text-sm">
+                      <thead className="bg-[#1D5453] text-white sticky top-0">
+                        <tr>
+                          <th className="px-3 py-2 text-left font-semibold">SKU</th>
+                          <th className="px-3 py-2 text-left font-semibold">{tr('Товар', 'Товар')}</th>
+                          <th className="px-3 py-2 text-left font-semibold">{tr('Зміни', 'Изменения')}</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100">
+                        {excelImportPreview.changes.map((chg) => (
+                          <tr key={`${chg.productId}-${chg.rowNumber}`} className="hover:bg-slate-50">
+                            <td className="px-3 py-2 font-mono text-slate-600 whitespace-nowrap">{chg.sku}</td>
+                            <td className="px-3 py-2 font-medium text-[#0d1f33] max-w-[260px] truncate" title={chg.title}>
+                              {chg.title}
+                            </td>
+                            <td className="px-3 py-2 space-y-0.5 text-xs">
+                              {(chg.changedFields.includes('price') || chg.changedFields.includes('oldPrice')) && (
+                                <div>
+                                  <span className="text-slate-500">{tr('Ціна:', 'Цена:')}</span>{' '}
+                                  <span className="line-through text-slate-400">
+                                    ${chg.before.price}
+                                    {chg.before.oldPrice > chg.before.price ? ` (стара $${chg.before.oldPrice})` : ''}
+                                  </span>{' '}
+                                  →{' '}
+                                  <strong className="text-[#1769aa]">
+                                    ${chg.after.price}
+                                    {chg.after.oldPrice > chg.after.price ? ` (стара $${chg.after.oldPrice})` : ''}
+                                  </strong>
+                                </div>
+                              )}
+                              {chg.changedFields.includes('status') && (
+                                <div>
+                                  <span className="text-slate-500">{tr('Статус:', 'Статус:')}</span>{' '}
+                                  <span className="text-slate-400">{chg.before.statusLabel}</span> →{' '}
+                                  <strong className="text-[#0d1f33]">{chg.after.statusLabel}</strong>
+                                </div>
+                              )}
+                              {chg.changedFields.includes('visibility') && (
+                                <div>
+                                  <span className="text-slate-500">{tr('Сайт:', 'Сайт:')}</span>{' '}
+                                  <span className="text-slate-400">
+                                    {chg.before.isVisible ? tr('Відображати', 'Отображать') : tr('Не відображати', 'Не отображать')}
+                                  </span>{' '}
+                                  →{' '}
+                                  <strong className={chg.after.isVisible ? 'text-[#169374]' : 'text-slate-700'}>
+                                    {chg.after.isVisible ? tr('Відображати', 'Отображать') : tr('Не відображати', 'Не отображать')}
+                                  </strong>
+                                </div>
+                              )}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
+
+              {excelImportPreview.notFoundSkus.length > 0 && (
+                <div className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-800 space-y-1">
+                  <div className="font-bold">
+                    {tr('Не знайдено в каталозі (пропущено):', 'Не найдено в каталоге (пропущено):')}
+                  </div>
+                  <div className="font-mono break-words">{excelImportPreview.notFoundSkus.slice(0, 40).join(', ')}</div>
+                </div>
+              )}
+
+              {excelImportPreview.errors.length > 0 && (
+                <div className="p-3 rounded-xl bg-red-50 border border-red-200 text-xs text-red-700 space-y-1 max-h-36 overflow-auto">
+                  <div className="font-bold">{tr('Помилки в рядках (пропущено):', 'Ошибки в строках (пропущено):')}</div>
+                  {excelImportPreview.errors.slice(0, 30).map((err, i) => (
+                    <div key={`${err.rowNumber}-${i}`}>
+                      Рядок {err.rowNumber}
+                      {err.sku ? ` (SKU ${err.sku})` : ''}: {err.message}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              {excelImportErr && <div className="text-sm font-semibold text-red-600">{excelImportErr}</div>}
+
+              <div className="flex flex-wrap items-center justify-end gap-2.5 pt-3 border-t border-slate-200">
+                <button
+                  type="button"
+                  disabled={applyingExcelImport}
+                  onClick={() => {
+                    setExcelImportPreview(null);
+                    setExcelImportFile(null);
+                    setExcelImportErr('');
+                  }}
+                  className="h-9 sm:h-10 px-4 rounded-lg border border-slate-300 text-sm font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                >
+                  {tr('Скасувати', 'Отмена')}
+                </button>
+                <button
+                  type="button"
+                  disabled={applyingExcelImport || excelImportPreview.wouldUpdateCount === 0}
+                  onClick={() => void handleConfirmExcelImport()}
+                  className="h-9 sm:h-10 px-5 rounded-lg bg-[#1D5453] hover:bg-[#164241] disabled:opacity-50 text-white text-sm font-bold cursor-pointer"
+                >
+                  {applyingExcelImport
+                    ? tr('Застосовуємо...', 'Применяем...')
+                    : tr(
+                        `Застосувати зміни (${excelImportPreview.wouldUpdateCount})`,
+                        `Применить изменения (${excelImportPreview.wouldUpdateCount})`,
+                      )}
+                </button>
+              </div>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
 

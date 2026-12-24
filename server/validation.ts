@@ -272,6 +272,7 @@ export const productCreateSchema = z.object({
   oldPrice: z.coerce.number().min(0).max(5_000_000).optional().default(0),
   inStock: z.boolean().optional().default(true),
   statusLabel: z.string().max(80).optional(),
+  isVisible: z.boolean().optional().default(true),
   img: z
     .string()
     .max(600)

@@ -41,7 +41,7 @@ test('CRM_RESOURCES registers all CRM tabs and hidden auxiliary resources for Re
     assert.ok(visibleTabs.has(tab), `Missing resource tabId for ${tab}`);
   }
 
-  assert.equal(getResourceMeta('products').readUrl, '/api/catalog');
+  assert.equal(getResourceMeta('products').readUrl, '/api/crm/products');
   assert.equal(getResourceMeta('projects').readUrl, '/api/projects');
   assert.equal(getResourceMeta('deals').envelopeListKey, 'deals');
   assert.equal(getResourceMeta('data-management').adminOnly, true);

@@ -162,7 +162,7 @@ export const CRM_RESOURCES: ResourceProps[] = [
       labelUk: 'Каталог обладнання',
       labelRu: 'Каталог оборудования',
       apiResource: 'products',
-      readUrl: '/api/catalog',
+      readUrl: '/api/crm/products',
       envelopeListKey: 'products',
       envelopeSingleKey: 'product',
     } satisfies CrmResourceMeta,

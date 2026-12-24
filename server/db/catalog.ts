@@ -63,6 +63,7 @@ function rowToProduct(r: typeof schema.productsTable.$inferSelect): Product {
     oldPrice: Number(r.oldPrice),
     inStock: Number(r.inStock) === 1,
     statusLabel: r.statusLabel,
+    isVisible: r.isVisible === undefined ? true : Number(r.isVisible) === 1,
     img: preferWebpAssetUrl(r.img),
     specs: safeJsonParse<[string, string][]>(r.specsJson, []),
     description: r.description,
@@ -129,6 +130,7 @@ export async function seedCatalogIfEmpty(): Promise<void> {
           oldPrice: p.oldPrice ?? 0,
           inStock: p.inStock ? 1 : 0,
           statusLabel: p.statusLabel ?? 'в наявності',
+          isVisible: p.isVisible === false ? 0 : 1,
           img: p.img ?? '',
           specsJson: JSON.stringify(p.specs ?? []),
           description: p.description ?? '',
@@ -214,6 +216,7 @@ export async function reconcileSeedCatalogOnStartup(
               oldPrice: p.oldPrice ?? 0,
               inStock: p.inStock ? 1 : 0,
               statusLabel: p.statusLabel ?? 'в наявності',
+              isVisible: p.isVisible === false ? 0 : 1,
               img: p.img ?? '',
               specsJson: JSON.stringify(p.specs ?? []),
               description: p.description ?? '',
@@ -402,6 +405,8 @@ export async function listProducts(filters?: {
   inStockOnly?: boolean;
   stock?: 'all' | 'in_stock' | 'on_order';
   sort?: string;
+  includeHidden?: boolean;
+  visibility?: 'all' | 'visible' | 'hidden';
 }): Promise<Product[]> {
   const hasCat = Boolean(filters?.cat && filters.cat !== 'all');
   const hasBrand = Boolean(filters?.brand && filters.brand !== 'all');
@@ -409,13 +414,21 @@ export async function listProducts(filters?: {
   const hasStock = stockMode !== 'all';
   const hasQuery = Boolean(filters?.q && filters.q.trim());
   const sort = filters?.sort;
+  const visibilityMode: 'all' | 'visible' | 'hidden' =
+    filters?.visibility ?? (filters?.includeHidden ? 'all' : 'visible');
 
   const allItems = await ensureCatalogCache();
-  if (!hasCat && !hasBrand && !hasStock && !hasQuery && !sort) {
-    return allItems.slice();
+  let items = allItems;
+  if (visibilityMode === 'visible') {
+    items = items.filter((p) => p.isVisible !== false);
+  } else if (visibilityMode === 'hidden') {
+    items = items.filter((p) => p.isVisible === false);
   }
 
-  let items = allItems;
+  if (!hasCat && !hasBrand && !hasStock && !hasQuery && !sort) {
+    return items === allItems ? items.slice() : items;
+  }
+
   if (hasCat) {
     items = items.filter((p) =>
       filters!.cat === 'kits'
@@ -459,20 +472,23 @@ export async function listProducts(filters?: {
   return items === allItems ? items.slice() : items;
 }
 
-export async function getCatalogFacets(): Promise<{
+export async function getCatalogFacets(options?: { includeHidden?: boolean }): Promise<{
   total: number;
   byCategory: Record<string, number>;
   brands: Array<{ brand: string; count: number }>;
 }> {
-  if (isRedisConfigured()) {
-    const redisHit = await redisGetJson<{
-      total: number;
-      byCategory: Record<string, number>;
-      brands: Array<{ brand: string; count: number }>;
-    }>(KEY_CATALOG_FACETS);
-    if (redisHit) return redisHit;
-  } else if (cachedCatalogFacets) {
-    return cachedCatalogFacets;
+  const includeHidden = Boolean(options?.includeHidden);
+  if (!includeHidden) {
+    if (isRedisConfigured()) {
+      const redisHit = await redisGetJson<{
+        total: number;
+        byCategory: Record<string, number>;
+        brands: Array<{ brand: string; count: number }>;
+      }>(KEY_CATALOG_FACETS);
+      if (redisHit) return redisHit;
+    } else if (cachedCatalogFacets) {
+      return cachedCatalogFacets;
+    }
   }
 
   let result: {
@@ -481,8 +497,9 @@ export async function getCatalogFacets(): Promise<{
     brands: Array<{ brand: string; count: number }>;
   };
 
-  if (!isDatabaseConfigured()) {
-    const items = await ensureCatalogCache();
+  if (!isDatabaseConfigured() || includeHidden) {
+    const allItems = await ensureCatalogCache();
+    const items = includeHidden ? allItems : allItems.filter((item) => item.isVisible !== false);
     const byCategory: Record<string, number> = {};
     const brandMap = new Map<string, number>();
     for (const item of items) {
@@ -497,15 +514,18 @@ export async function getCatalogFacets(): Promise<{
     result = { total: items.length, byCategory, brands };
   } else {
     const db = getDb();
+    const visibleOnly = eq(schema.productsTable.isVisible, 1);
     const [totalRows, catRows, brandRows] = await Promise.all([
-      db.select({ cnt: count() }).from(schema.productsTable),
+      db.select({ cnt: count() }).from(schema.productsTable).where(visibleOnly),
       db
         .select({ cat: schema.productsTable.cat, cnt: count() })
         .from(schema.productsTable)
+        .where(visibleOnly)
         .groupBy(schema.productsTable.cat),
       db
         .select({ brand: schema.productsTable.brand, cnt: count() })
         .from(schema.productsTable)
+        .where(visibleOnly)
         .groupBy(schema.productsTable.brand)
         .orderBy(desc(count()), asc(schema.productsTable.brand)),
     ]);
@@ -525,10 +545,12 @@ export async function getCatalogFacets(): Promise<{
       brands,
     };
   }
-  if (isRedisConfigured()) {
-    await redisSetJson(KEY_CATALOG_FACETS, result, CATALOG_CACHE_TTL_SEC);
-  } else {
-    cachedCatalogFacets = result;
+  if (!includeHidden) {
+    if (isRedisConfigured()) {
+      await redisSetJson(KEY_CATALOG_FACETS, result, CATALOG_CACHE_TTL_SEC);
+    } else {
+      cachedCatalogFacets = result;
+    }
   }
   return result;
 }
@@ -553,6 +575,7 @@ export async function updateProduct(
     oldPrice?: number;
     inStock?: boolean;
     statusLabel?: string;
+    isVisible?: boolean;
     img?: string;
     specs?: [string, string][];
     description?: string;
@@ -580,6 +603,7 @@ export async function updateProduct(
             ? 'в наявності'
             : 'під замовлення'
           : existing.statusLabel;
+    const isVisible = patch.isVisible !== undefined ? Boolean(patch.isVisible) : existing.isVisible !== false;
     const img = patch.img !== undefined ? String(patch.img).trim() : existing.img;
     const specs = patch.specs !== undefined ? patch.specs : existing.specs;
     const description = patch.description !== undefined ? String(patch.description).trim() : existing.description;
@@ -594,6 +618,7 @@ export async function updateProduct(
       oldPrice,
       inStock,
       statusLabel,
+      isVisible,
       img,
       specs,
       description,
@@ -623,6 +648,7 @@ export async function updateProduct(
           ? 'в наявності'
           : 'під замовлення'
         : existing.statusLabel;
+  const isVisible = patch.isVisible !== undefined ? Boolean(patch.isVisible) : existing.isVisible !== false;
   const img = patch.img !== undefined ? String(patch.img).trim() : existing.img;
   const specsJson = patch.specs !== undefined ? JSON.stringify(patch.specs) : JSON.stringify(existing.specs);
   const description = patch.description !== undefined ? String(patch.description).trim() : existing.description;
@@ -640,6 +666,7 @@ export async function updateProduct(
       oldPrice,
       inStock: inStock ? 1 : 0,
       statusLabel,
+      isVisible: isVisible ? 1 : 0,
       img,
       specsJson,
       description,
@@ -662,6 +689,7 @@ export async function createProduct(input: {
   oldPrice?: number;
   inStock: boolean;
   statusLabel?: string;
+  isVisible?: boolean;
   img?: string;
   specs?: [string, string][];
   description?: string;
@@ -677,6 +705,7 @@ export async function createProduct(input: {
     const isKit = input.isKit ?? input.cat === 'kits';
     const statusLabel =
       input.statusLabel?.trim() || (input.inStock ? 'в наявності' : 'під замовлення');
+    const isVisible = input.isVisible !== false;
     const created: Product = {
       id,
       sku: input.sku.trim() || id.slice(0, 8).toUpperCase(),
@@ -689,6 +718,7 @@ export async function createProduct(input: {
       oldPrice: Math.max(0, Math.round(Number(input.oldPrice) || 0)),
       inStock: input.inStock,
       statusLabel,
+      isVisible,
       img: (input.img ?? '').trim(),
       specs: input.specs ?? [],
       description: (input.description ?? '').trim(),
@@ -709,6 +739,7 @@ export async function createProduct(input: {
   const isKit = input.isKit ?? input.cat === 'kits';
   const statusLabel =
     input.statusLabel?.trim() || (input.inStock ? 'в наявності' : 'під замовлення');
+  const isVisible = input.isVisible !== false;
 
   const [inserted] = await db
     .insert(schema.productsTable)
@@ -724,6 +755,7 @@ export async function createProduct(input: {
       oldPrice: Math.max(0, Math.round(Number(input.oldPrice) || 0)),
       inStock: input.inStock ? 1 : 0,
       statusLabel,
+      isVisible: isVisible ? 1 : 0,
       img: (input.img ?? '').trim(),
       specsJson: JSON.stringify(input.specs ?? []),
       description: (input.description ?? '').trim(),
@@ -735,6 +767,69 @@ export async function createProduct(input: {
   await invalidateCatalogCache();
   await syncCatalogSeedFile();
   return rowToProduct(inserted);
+}
+
+export async function batchApplyProductUpdates(
+  updates: Array<{
+    id: string;
+    price: number;
+    oldPrice: number;
+    inStock: boolean;
+    statusLabel: string;
+    isVisible: boolean;
+  }>,
+): Promise<number> {
+  if (updates.length === 0) return 0;
+
+  if (!isDatabaseConfigured()) {
+    const list = getInMemoryCatalog();
+    const byId = new Map(list.map((item, index) => [item.id, index]));
+    let applied = 0;
+    for (const u of updates) {
+      const idx = byId.get(u.id);
+      if (idx === undefined) continue;
+      list[idx] = {
+        ...list[idx],
+        price: Math.max(0, Math.round(Number(u.price) || 0)),
+        oldPrice: Math.max(0, Math.round(Number(u.oldPrice) || 0)),
+        inStock: Boolean(u.inStock),
+        statusLabel: String(u.statusLabel || '').trim() || (u.inStock ? 'В наявності' : 'Немає в наявності'),
+        isVisible: Boolean(u.isVisible),
+      };
+      applied++;
+    }
+    if (applied > 0) {
+      await invalidateCatalogCache();
+    }
+    return applied;
+  }
+
+  const db = getDb();
+  const now = new Date().toISOString();
+  let applied = 0;
+  await db.transaction(async (tx) => {
+    for (const u of updates) {
+      const updated = await tx
+        .update(schema.productsTable)
+        .set({
+          price: Math.max(0, Math.round(Number(u.price) || 0)),
+          oldPrice: Math.max(0, Math.round(Number(u.oldPrice) || 0)),
+          inStock: u.inStock ? 1 : 0,
+          statusLabel: String(u.statusLabel || '').trim() || (u.inStock ? 'В наявності' : 'Немає в наявності'),
+          isVisible: u.isVisible ? 1 : 0,
+          updatedAt: now,
+        })
+        .where(eq(schema.productsTable.id, u.id))
+        .returning({ id: schema.productsTable.id });
+      applied += updated.length;
+    }
+  });
+
+  if (applied > 0) {
+    await invalidateCatalogCache();
+    await syncCatalogSeedFile();
+  }
+  return applied;
 }
 
 export async function deleteProduct(id: string): Promise<boolean> {
@@ -1118,6 +1213,7 @@ export async function listSitemapProductEntries(): Promise<
   if (!isDatabaseConfigured()) {
     const seedUpdatedAt = getSeedFileMtimeIso(SEED_CATALOG_PATH);
     entries = (await ensureCatalogCache())
+      .filter((p) => p.isVisible !== false)
       .slice()
       .sort((a, b) => a.id.localeCompare(b.id))
       .map((p) => ({
@@ -1136,6 +1232,7 @@ export async function listSitemapProductEntries(): Promise<
         updatedAt: schema.productsTable.updatedAt,
       })
       .from(schema.productsTable)
+      .where(eq(schema.productsTable.isVisible, 1))
       .orderBy(asc(schema.productsTable.id));
 
     entries = rows.map((r) => ({
@@ -1170,6 +1267,7 @@ export async function listSitemapCategoryEntries(): Promise<
     const seedUpdatedAt = getSeedFileMtimeIso(SEED_CATALOG_PATH);
     const counts = new Map<string, number>();
     for (const item of await ensureCatalogCache()) {
+      if (item.isVisible === false) continue;
       const cat = String(item.cat || '');
       counts.set(cat, (counts.get(cat) ?? 0) + 1);
     }
@@ -1185,6 +1283,7 @@ export async function listSitemapCategoryEntries(): Promise<
         itemCount: count(),
       })
       .from(schema.productsTable)
+      .where(eq(schema.productsTable.isVisible, 1))
       .groupBy(schema.productsTable.cat)
       .orderBy(asc(schema.productsTable.cat));
 

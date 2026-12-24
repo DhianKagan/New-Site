@@ -1,0 +1,709 @@
+import ExcelJS from 'exceljs';
+import * as XLSX from 'xlsx';
+import type { Product, ProductCategory } from '../src/types.ts';
+
+export const EXCEL_CATALOG_HEADERS = [
+  'Артикул (SKU)',
+  'Назва товару',
+  'Основна категорія',
+  'Наявність, статус на сайті',
+  'Звичайна ціна',
+  'Акційна ціна',
+  'Відображення',
+] as const;
+
+export const MAX_EXCEL_IMPORT_BYTES = 5 * 1024 * 1024; // 5 MB
+export const MAX_EXCEL_IMPORT_ROWS = 5000;
+
+export const CATEGORY_EXPORT_LABELS: Record<ProductCategory, string> = {
+  kits: 'Готові рішення',
+  inverters: 'Інвертори',
+  batteries: 'Акумулятори',
+  panels: 'Сонячні панелі',
+  parts: 'Комплектуючі',
+};
+
+export type NormalizedExcelStatus = {
+  inStock: boolean;
+  statusLabel: 'В наявності' | 'Очікується' | 'Немає в наявності';
+};
+
+export interface ParsedExcelCatalogRow {
+  rowNumber: number;
+  sku: string;
+  title: string;
+  categoryRaw: string;
+  status: NormalizedExcelStatus;
+  regularPrice: number;
+  promoPrice: number | null;
+  price: number;
+  oldPrice: number;
+  isVisible: boolean;
+}
+
+export interface ExcelImportRowError {
+  rowNumber: number;
+  sku: string;
+  message: string;
+}
+
+export interface ExcelImportChangePreview {
+  rowNumber: number;
+  productId: string;
+  sku: string;
+  title: string;
+  before: {
+    price: number;
+    oldPrice: number;
+    inStock: boolean;
+    statusLabel: string;
+    isVisible: boolean;
+  };
+  after: {
+    price: number;
+    oldPrice: number;
+    inStock: boolean;
+    statusLabel: string;
+    isVisible: boolean;
+  };
+  changedFields: Array<'price' | 'oldPrice' | 'status' | 'visibility'>;
+}
+
+export interface ExcelImportPlan {
+  totalRows: number;
+  matchedCount: number;
+  updates: Array<{
+    id: string;
+    price: number;
+    oldPrice: number;
+    inStock: boolean;
+    statusLabel: string;
+    isVisible: boolean;
+  }>;
+  changes: ExcelImportChangePreview[];
+  unchangedCount: number;
+  notFoundSkus: string[];
+  errors: ExcelImportRowError[];
+}
+
+export function normalizeExportStatus(product: Pick<Product, 'inStock' | 'statusLabel'>): NormalizedExcelStatus['statusLabel'] {
+  const raw = String(product.statusLabel || '').trim().toLowerCase();
+  if (raw.includes('очік') || raw.includes('ожид') || raw.includes('замовлен') || raw.includes('заказ') || raw.includes('expected')) {
+    return 'Очікується';
+  }
+  if (raw.includes('немає') || raw.includes('нет ') || raw === 'нет' || raw.includes('out of stock')) {
+    return 'Немає в наявності';
+  }
+  if (product.inStock) {
+    return 'В наявності';
+  }
+  return 'Немає в наявності';
+}
+
+export function parseStatusCell(value: unknown): NormalizedExcelStatus | null {
+  const normalized = extractCellText(value).trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!normalized) return null;
+
+  if (
+    normalized === 'в наявності' ||
+    normalized === 'в наличии' ||
+    normalized === 'є в наявності' ||
+    normalized === 'есть в наличии' ||
+    normalized === 'наявний' ||
+    normalized === 'in stock' ||
+    normalized === 'available' ||
+    normalized === '1' ||
+    normalized === 'true'
+  ) {
+    return { inStock: true, statusLabel: 'В наявності' };
+  }
+
+  if (
+    normalized === 'очікується' ||
+    normalized === 'ожидается' ||
+    normalized === 'очікується поставка' ||
+    normalized === 'ожидается поставка' ||
+    normalized === 'під замовлення' ||
+    normalized === 'под заказ' ||
+    normalized === 'on order' ||
+    normalized === 'expected' ||
+    normalized === 'pre-order' ||
+    normalized === 'preorder'
+  ) {
+    return { inStock: false, statusLabel: 'Очікується' };
+  }
+
+  if (
+    normalized === 'немає в наявності' ||
+    normalized === 'нет в наличии' ||
+    normalized === 'немає' ||
+    normalized === 'нет' ||
+    normalized === 'out of stock' ||
+    normalized === 'unavailable' ||
+    normalized === '0' ||
+    normalized === 'false'
+  ) {
+    return { inStock: false, statusLabel: 'Немає в наявності' };
+  }
+
+  return null;
+}
+
+export function parseVisibilityCell(value: unknown): boolean | null {
+  const normalized = extractCellText(value).trim().toLowerCase().replace(/\s+/g, ' ');
+  if (!normalized) return null;
+
+  if (
+    normalized === 'відображати' ||
+    normalized === 'отображать' ||
+    normalized === 'показувати' ||
+    normalized === 'показывать' ||
+    normalized === 'так' ||
+    normalized === 'да' ||
+    normalized === 'yes' ||
+    normalized === 'true' ||
+    normalized === '1' ||
+    normalized === 'visible' ||
+    normalized === 'show' ||
+    normalized === 'активний' ||
+    normalized === 'активен'
+  ) {
+    return true;
+  }
+
+  if (
+    normalized === 'не відображати' ||
+    normalized === 'не отображать' ||
+    normalized === 'приховати' ||
+    normalized === 'приховано' ||
+    normalized === 'скрыть' ||
+    normalized === 'скрыто' ||
+    normalized === 'ні' ||
+    normalized === 'нет' ||
+    normalized === 'no' ||
+    normalized === 'false' ||
+    normalized === '0' ||
+    normalized === 'hidden' ||
+    normalized === 'hide'
+  ) {
+    return false;
+  }
+
+  return null;
+}
+
+export function extractCellText(value: unknown): string {
+  if (value === null || value === undefined) return '';
+  if (typeof value === 'string') return value;
+  if (typeof value === 'number') return Number.isFinite(value) ? String(value) : '';
+  if (typeof value === 'boolean') return value ? 'true' : 'false';
+  if (value instanceof Date) return value.toISOString();
+  if (typeof value === 'object') {
+    const obj = value as Record<string, unknown>;
+    if ('result' in obj && obj.result !== undefined) {
+      return extractCellText(obj.result);
+    }
+    if ('richText' in obj && Array.isArray(obj.richText)) {
+      return obj.richText.map((part) => (part && typeof part === 'object' ? String((part as { text?: unknown }).text ?? '') : '')).join('');
+    }
+    if ('text' in obj && typeof obj.text === 'string') {
+      return obj.text;
+    }
+  }
+  return String(value);
+}
+
+export function parsePriceCell(value: unknown): { ok: true; value: number | null } | { ok: false; error: string } {
+  if (value === null || value === undefined) {
+    return { ok: true, value: null };
+  }
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value) || value < 0) {
+      return { ok: false, error: 'Ціна має бути невід’ємним числом' };
+    }
+    if (value > 5_000_000) {
+      return { ok: false, error: 'Ціна перевищує допустимий максимум (5 000 000)' };
+    }
+    return { ok: true, value };
+  }
+
+  const raw = extractCellText(value)
+    .replace(/\u00a0/g, ' ')
+    .replace(/[$€₴]/g, '')
+    .replace(/\b(usd|uah|грн)\b/gi, '')
+    .trim();
+
+  if (!raw || raw === '-' || raw === '—') {
+    return { ok: true, value: null };
+  }
+
+  // Handle localized separators like "2 680,00" or "2,680.00"
+  let cleaned = raw.replace(/\s+/g, '');
+  const hasComma = cleaned.includes(',');
+  const hasDot = cleaned.includes('.');
+  if (hasComma && hasDot) {
+    if (cleaned.lastIndexOf(',') > cleaned.lastIndexOf('.')) {
+      cleaned = cleaned.replace(/\./g, '').replace(',', '.');
+    } else {
+      cleaned = cleaned.replace(/,/g, '');
+    }
+  } else if (hasComma) {
+    cleaned = cleaned.replace(',', '.');
+  }
+
+  if (!/^-?\d+(\.\d+)?$/.test(cleaned)) {
+    return { ok: false, error: `Некоректний формат ціни: «${raw}»` };
+  }
+
+  const num = Number(cleaned);
+  if (!Number.isFinite(num) || num < 0) {
+    return { ok: false, error: 'Ціна має бути невід’ємним числом' };
+  }
+  if (num > 5_000_000) {
+    return { ok: false, error: 'Ціна перевищує допустимий максимум (5 000 000)' };
+  }
+  return { ok: true, value: num };
+}
+
+export function mapProductPricesToExcel(product: Pick<Product, 'price' | 'oldPrice'>): {
+  regularPrice: number;
+  promoPrice: number | null;
+} {
+  const price = Math.max(0, Number(product.price) || 0);
+  const oldPrice = Math.max(0, Number(product.oldPrice) || 0);
+  if (oldPrice > price && price > 0) {
+    return { regularPrice: oldPrice, promoPrice: price };
+  }
+  return { regularPrice: price, promoPrice: null };
+}
+
+export function mapExcelPricesToProduct(
+  regularPrice: number,
+  promoPrice: number | null,
+): { ok: true; price: number; oldPrice: number } | { ok: false; error: string } {
+  const regular = Math.round(regularPrice);
+  if (promoPrice === null || promoPrice === 0) {
+    return { ok: true, price: regular, oldPrice: 0 };
+  }
+  const promo = Math.round(promoPrice);
+  if (promo <= 0) {
+    return { ok: true, price: regular, oldPrice: 0 };
+  }
+  if (regular <= promo) {
+    return {
+      ok: false,
+      error: `Акційна ціна (${promo}) має бути меншою за звичайну (${regular})`,
+    };
+  }
+  return { ok: true, price: promo, oldPrice: regular };
+}
+
+export async function buildCatalogExcelBuffer(products: Product[]): Promise<Buffer> {
+  const workbook = new ExcelJS.Workbook();
+  workbook.creator = 'Energo Comfort CRM';
+  workbook.created = new Date();
+
+  const sheet = workbook.addWorksheet('Каталог', {
+    views: [{ state: 'frozen', ySplit: 1 }],
+  });
+
+  sheet.columns = [
+    { header: EXCEL_CATALOG_HEADERS[0], key: 'sku', width: 16 },
+    { header: EXCEL_CATALOG_HEADERS[1], key: 'title', width: 52 },
+    { header: EXCEL_CATALOG_HEADERS[2], key: 'category', width: 20 },
+    { header: EXCEL_CATALOG_HEADERS[3], key: 'status', width: 26 },
+    { header: EXCEL_CATALOG_HEADERS[4], key: 'regularPrice', width: 16 },
+    { header: EXCEL_CATALOG_HEADERS[5], key: 'promoPrice', width: 16 },
+    { header: EXCEL_CATALOG_HEADERS[6], key: 'visibility', width: 18 },
+  ];
+
+  const headerBorder: Partial<ExcelJS.Borders> = {
+    top: { style: 'thin', color: { argb: 'FF143C3B' } },
+    left: { style: 'thin', color: { argb: 'FF143C3B' } },
+    bottom: { style: 'thin', color: { argb: 'FF143C3B' } },
+    right: { style: 'thin', color: { argb: 'FF143C3B' } },
+  };
+  const cellBorder: Partial<ExcelJS.Borders> = {
+    top: { style: 'thin', color: { argb: 'FFD9E1E2' } },
+    left: { style: 'thin', color: { argb: 'FFD9E1E2' } },
+    bottom: { style: 'thin', color: { argb: 'FFD9E1E2' } },
+    right: { style: 'thin', color: { argb: 'FFD9E1E2' } },
+  };
+
+  const headerRow = sheet.getRow(1);
+  headerRow.height = 28;
+  for (let col = 1; col <= 7; col++) {
+    const cell = headerRow.getCell(col);
+    cell.fill = {
+      type: 'pattern',
+      pattern: 'solid',
+      fgColor: { argb: 'FF1D5453' },
+    };
+    cell.font = {
+      name: 'Calibri',
+      size: 11,
+      bold: true,
+      color: { argb: 'FFFFFFFF' },
+    };
+    cell.alignment = {
+      vertical: 'middle',
+      horizontal: 'center',
+      wrapText: true,
+    };
+    cell.border = headerBorder;
+  }
+
+  const sortedProducts = products.slice().sort((a, b) => a.title.localeCompare(b.title, 'uk'));
+
+  sortedProducts.forEach((product, idx) => {
+    const rowNum = idx + 2;
+    const statusLabel = normalizeExportStatus(product);
+    const { regularPrice, promoPrice } = mapProductPricesToExcel(product);
+    const visibilityLabel = product.isVisible === false ? 'Не відображати' : 'Відображати';
+
+    const row = sheet.addRow([
+      String(product.sku || ''),
+      String(product.title || ''),
+      CATEGORY_EXPORT_LABELS[product.cat] || 'Комплектуючі',
+      statusLabel,
+      regularPrice,
+      promoPrice,
+      visibilityLabel,
+    ]);
+
+    row.height = 22;
+
+    for (let col = 1; col <= 7; col++) {
+      const cell = row.getCell(col);
+      cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1F2937' } };
+      cell.border = cellBorder;
+      cell.alignment = { vertical: 'middle' };
+    }
+
+    row.getCell(1).numFmt = '@';
+    row.getCell(1).alignment = { vertical: 'middle', horizontal: 'left' };
+    row.getCell(2).alignment = { vertical: 'middle', horizontal: 'left', wrapText: true };
+    row.getCell(3).alignment = { vertical: 'middle', horizontal: 'left' };
+
+    const statusCell = row.getCell(4);
+    statusCell.alignment = { vertical: 'middle', horizontal: 'center' };
+    if (statusLabel === 'В наявності') {
+      statusCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE2EFDA' } };
+      statusCell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1E4620' } };
+    } else if (statusLabel === 'Очікується') {
+      statusCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFFF2CC' } };
+      statusCell.font = { name: 'Calibri', size: 10, color: { argb: 'FF7A5600' } };
+    } else {
+      statusCell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFFCE4E4' } };
+      statusCell.font = { name: 'Calibri', size: 10, color: { argb: 'FF8A2C2C' } };
+    }
+
+    const regCell = row.getCell(5);
+    regCell.numFmt = '0.00';
+    regCell.alignment = { vertical: 'middle', horizontal: 'right' };
+
+    const promoCell = row.getCell(6);
+    if (promoPrice !== null) {
+      promoCell.numFmt = '0.00';
+    }
+    promoCell.alignment = { vertical: 'middle', horizontal: 'right' };
+
+    const visCell = row.getCell(7);
+    visCell.alignment = { vertical: 'middle', horizontal: 'left' };
+
+    statusCell.dataValidation = {
+      type: 'list',
+      allowBlank: false,
+      formulae: ['"В наявності,Очікується,Немає в наявності"'],
+      showErrorMessage: true,
+      errorTitle: 'Некоректний статус',
+      error: 'Оберіть: В наявності, Очікується або Немає в наявності',
+    };
+
+    visCell.dataValidation = {
+      type: 'list',
+      allowBlank: false,
+      formulae: ['"Відображати,Не відображати"'],
+      showErrorMessage: true,
+      errorTitle: 'Некоректне значення',
+      error: 'Оберіть: Відображати або Не відображати',
+    };
+
+    // Keep row index aligned for readability in large files
+    void rowNum;
+  });
+
+  sheet.autoFilter = {
+    from: { row: 1, column: 1 },
+    to: { row: Math.max(1, sortedProducts.length + 1), column: 7 },
+  };
+
+  const arrayBuffer = await workbook.xlsx.writeBuffer();
+  return Buffer.from(arrayBuffer);
+}
+
+function isXlsxMagicBytes(buf: Buffer): boolean {
+  return buf.length >= 4 && buf[0] === 0x50 && buf[1] === 0x4b && (buf[2] === 0x03 || buf[2] === 0x05 || buf[2] === 0x07);
+}
+
+function isLegacyXlsMagicBytes(buf: Buffer): boolean {
+  return (
+    buf.length >= 8 &&
+    buf[0] === 0xd0 &&
+    buf[1] === 0xcf &&
+    buf[2] === 0x11 &&
+    buf[3] === 0xe0 &&
+    buf[4] === 0xa1 &&
+    buf[5] === 0xb1 &&
+    buf[6] === 0x1a &&
+    buf[7] === 0xe1
+  );
+}
+
+export async function readSpreadsheetRows(
+  buffer: Buffer,
+  fileName: string,
+): Promise<{ ok: true; rows: Array<{ rowNumber: number; values: unknown[] }> } | { ok: false; error: string }> {
+  if (!buffer || buffer.length === 0) {
+    return { ok: false, error: 'Файл порожній' };
+  }
+  if (buffer.length > MAX_EXCEL_IMPORT_BYTES) {
+    return { ok: false, error: 'Файл завеликий. Максимальний розмір — 5 МБ.' };
+  }
+
+  const lowerName = String(fileName || '').toLowerCase();
+  const isXlsx = isXlsxMagicBytes(buffer);
+  const isXls = isLegacyXlsMagicBytes(buffer);
+
+  if (!isXlsx && !isXls) {
+    return { ok: false, error: 'Непідтримуваний формат файлу. Завантажте Excel-файл (.xlsx або .xls).' };
+  }
+
+  try {
+    if (isXlsx && !lowerName.endsWith('.xls')) {
+      const workbook = new ExcelJS.Workbook();
+      await workbook.xlsx.load(buffer as unknown as ExcelJS.Buffer);
+      const sheet = workbook.worksheets[0];
+      if (!sheet) {
+        return { ok: false, error: 'Excel-файл не містить жодного аркуша.' };
+      }
+
+      const rows: Array<{ rowNumber: number; values: unknown[] }> = [];
+      sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
+        if (rows.length > MAX_EXCEL_IMPORT_ROWS + 1) return;
+        const values = [
+          row.getCell(1).value,
+          row.getCell(2).value,
+          row.getCell(3).value,
+          row.getCell(4).value,
+          row.getCell(5).value,
+          row.getCell(6).value,
+          row.getCell(7).value,
+        ];
+        rows.push({ rowNumber, values });
+      });
+
+      if (rows.length > MAX_EXCEL_IMPORT_ROWS + 1) {
+        return { ok: false, error: `Забагато рядків у файлі. Максимум — ${MAX_EXCEL_IMPORT_ROWS}.` };
+      }
+      return { ok: true, rows };
+    }
+
+    // Fallback for legacy .xls binary workbooks using SheetJS
+    const wb = XLSX.read(buffer, { type: 'buffer', cellFormula: false, cellHTML: false });
+    const firstSheetName = wb.SheetNames[0];
+    if (!firstSheetName) {
+      return { ok: false, error: 'Excel-файл не містить жодного аркуша.' };
+    }
+    const ws = wb.Sheets[firstSheetName];
+    const matrix = XLSX.utils.sheet_to_json<unknown[]>(ws, {
+      header: 1,
+      raw: true,
+      defval: null,
+      blankrows: false,
+    });
+    if (matrix.length > MAX_EXCEL_IMPORT_ROWS + 1) {
+      return { ok: false, error: `Забагато рядків у файлі. Максимум — ${MAX_EXCEL_IMPORT_ROWS}.` };
+    }
+    const rows = matrix.map((arr, idx) => ({
+      rowNumber: idx + 1,
+      values: [0, 1, 2, 3, 4, 5, 6].map((col) => (Array.isArray(arr) ? arr[col] ?? null : null)),
+    }));
+    return { ok: true, rows };
+  } catch {
+    return { ok: false, error: 'Не вдалося прочитати Excel-файл. Перевірте, чи файл не пошкоджений.' };
+  }
+}
+
+function isHeaderRow(values: unknown[]): boolean {
+  const first = extractCellText(values[0]).trim().toLowerCase();
+  const second = extractCellText(values[1]).trim().toLowerCase();
+  const fourth = extractCellText(values[3]).trim().toLowerCase();
+  return (
+    first.includes('артикул') ||
+    first.includes('sku') ||
+    second.includes('назва') ||
+    second.includes('название') ||
+    fourth.includes('наявн') ||
+    fourth.includes('статус')
+  );
+}
+
+export function planCatalogExcelImport(
+  rawRows: Array<{ rowNumber: number; values: unknown[] }>,
+  existingProducts: Product[],
+): ExcelImportPlan {
+  const errors: ExcelImportRowError[] = [];
+  const notFoundSkus: string[] = [];
+  const changes: ExcelImportChangePreview[] = [];
+  const updates: ExcelImportPlan['updates'] = [];
+  let unchangedCount = 0;
+  let matchedCount = 0;
+
+  const productsBySku = new Map<string, Product>();
+  for (const product of existingProducts) {
+    const skuKey = String(product.sku || '').trim().toLowerCase();
+    if (skuKey) {
+      productsBySku.set(skuKey, product);
+    }
+  }
+
+  const seenSkus = new Set<string>();
+  const dataRows = rawRows.filter((row, idx) => {
+    if (idx === 0 && isHeaderRow(row.values)) return false;
+    return row.values.some((v) => extractCellText(v).trim().length > 0);
+  });
+
+  for (const row of dataRows) {
+    const sku = extractCellText(row.values[0]).trim();
+    const title = extractCellText(row.values[1]).trim();
+    const statusRaw = row.values[3];
+    const regularRaw = row.values[4];
+    const promoRaw = row.values[5];
+    const visibilityRaw = row.values[6];
+
+    if (!sku) {
+      errors.push({ rowNumber: row.rowNumber, sku: '', message: 'Порожній артикул (SKU)' });
+      continue;
+    }
+
+    const skuKey = sku.toLowerCase();
+    if (seenSkus.has(skuKey)) {
+      errors.push({ rowNumber: row.rowNumber, sku, message: `Дублікат артикулу «${sku}» у файлі` });
+      continue;
+    }
+    seenSkus.add(skuKey);
+
+    const existing = productsBySku.get(skuKey);
+    if (!existing) {
+      notFoundSkus.push(sku);
+      continue;
+    }
+    matchedCount++;
+
+    const status = parseStatusCell(statusRaw);
+    if (!status) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        sku,
+        message: `Невідомий статус «${extractCellText(statusRaw).trim() || 'порожньо'}». Очікується: В наявності, Очікується або Немає в наявності.`,
+      });
+      continue;
+    }
+
+    const regularParsed = parsePriceCell(regularRaw);
+    if (!regularParsed.ok || regularParsed.value === null) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        sku,
+        message: regularParsed.ok ? 'Порожня звичайна ціна' : regularParsed.error,
+      });
+      continue;
+    }
+
+    const promoParsed = parsePriceCell(promoRaw);
+    if (!promoParsed.ok) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        sku,
+        message: promoParsed.error,
+      });
+      continue;
+    }
+
+    const priceResult = mapExcelPricesToProduct(regularParsed.value, promoParsed.value);
+    if (!priceResult.ok) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        sku,
+        message: priceResult.error,
+      });
+      continue;
+    }
+
+    const isVisible = parseVisibilityCell(visibilityRaw);
+    if (isVisible === null) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        sku,
+        message: `Невідоме значення відображення «${extractCellText(visibilityRaw).trim() || 'порожньо'}». Очікується: Відображати або Не відображати.`,
+      });
+      continue;
+    }
+
+    const existingVisible = existing.isVisible !== false;
+    const changedFields: ExcelImportChangePreview['changedFields'] = [];
+    if (existing.price !== priceResult.price) changedFields.push('price');
+    if (existing.oldPrice !== priceResult.oldPrice) changedFields.push('oldPrice');
+    if (existing.inStock !== status.inStock || normalizeExportStatus(existing) !== status.statusLabel) {
+      changedFields.push('status');
+    }
+    if (existingVisible !== isVisible) changedFields.push('visibility');
+
+    if (changedFields.length === 0) {
+      unchangedCount++;
+      continue;
+    }
+
+    updates.push({
+      id: existing.id,
+      price: priceResult.price,
+      oldPrice: priceResult.oldPrice,
+      inStock: status.inStock,
+      statusLabel: status.statusLabel,
+      isVisible,
+    });
+
+    changes.push({
+      rowNumber: row.rowNumber,
+      productId: existing.id,
+      sku: existing.sku,
+      title: existing.title || title,
+      before: {
+        price: existing.price,
+        oldPrice: existing.oldPrice,
+        inStock: existing.inStock,
+        statusLabel: existing.statusLabel,
+        isVisible: existingVisible,
+      },
+      after: {
+        price: priceResult.price,
+        oldPrice: priceResult.oldPrice,
+        inStock: status.inStock,
+        statusLabel: status.statusLabel,
+        isVisible,
+      },
+      changedFields,
+    });
+  }
+
+  return {
+    totalRows: dataRows.length,
+    matchedCount,
+    updates,
+    changes,
+    unchangedCount,
+    notFoundSkus,
+    errors,
+  };
+}

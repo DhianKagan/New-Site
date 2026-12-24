@@ -22,6 +22,7 @@ export const productsTable = pgTable(
     oldPrice: integer('old_price').notNull().default(0),
     inStock: integer('in_stock').notNull().default(1),
     statusLabel: text('status_label').notNull().default('в наявності'),
+    isVisible: integer('is_visible').notNull().default(1),
     img: text('img').notNull().default(''),
     specsJson: text('specs_json').notNull().default('[]'),
     description: text('description').notNull().default(''),
@@ -31,6 +32,7 @@ export const productsTable = pgTable(
   (table) => [
     index('idx_products_cat_kit_stock').on(table.cat, table.isKit, table.inStock),
     index('idx_products_brand').on(table.brand),
+    index('idx_products_visible').on(table.isVisible),
   ],
 );
 

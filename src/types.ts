@@ -14,6 +14,7 @@ export interface Product {
   inStock: boolean;
   statusLabel: string;
   statusLabelRu?: string;
+  isVisible?: boolean;
   img: string;
   specs: [string, string][];
   specsRu?: [string, string][];

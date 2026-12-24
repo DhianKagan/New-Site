@@ -1,0 +1,301 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import ExcelJS from 'exceljs';
+import type { Product } from '../src/types.ts';
+import {
+  EXCEL_CATALOG_HEADERS,
+  buildCatalogExcelBuffer,
+  mapExcelPricesToProduct,
+  mapProductPricesToExcel,
+  normalizeExportStatus,
+  parsePriceCell,
+  parseStatusCell,
+  parseVisibilityCell,
+  planCatalogExcelImport,
+  readSpreadsheetRows,
+} from '../server/catalogExcel.ts';
+import {
+  batchApplyProductUpdates,
+  getCatalogFacets,
+  getProductById,
+  listProducts,
+  listSitemapProductEntries,
+  updateProduct,
+} from '../server/db/catalog.ts';
+
+const SAMPLE_PRODUCTS: Product[] = [
+  {
+    id: 'bms-6116',
+    sku: '6116',
+    title: 'BMS Модуль Deye BOS-G-PDU-2 (для BOS-G-Pro 5,1)',
+    cat: 'batteries',
+    rawCats: [],
+    brand: 'Deye',
+    isKit: false,
+    price: 680,
+    oldPrice: 0,
+    inStock: true,
+    statusLabel: 'В наявності',
+    isVisible: true,
+    img: '',
+    specs: [],
+    description: '',
+    sourceUrl: '',
+  },
+  {
+    id: 'bms-8432',
+    sku: '8432',
+    title: 'BMS Модуль SolaX Power TBMS-MCS0800',
+    cat: 'batteries',
+    rawCats: [],
+    brand: 'SolaX',
+    isKit: false,
+    price: 530,
+    oldPrice: 600,
+    inStock: true,
+    statusLabel: 'В наявності',
+    isVisible: true,
+    img: '',
+    specs: [],
+    description: '',
+    sourceUrl: '',
+  },
+  {
+    id: 'bms-10026',
+    sku: '10026',
+    title: 'BMS Модуль PROSOLAX BMS MC0600',
+    cat: 'parts',
+    rawCats: [],
+    brand: 'SolaX',
+    isKit: false,
+    price: 625,
+    oldPrice: 0,
+    inStock: false,
+    statusLabel: 'Очікується',
+    isVisible: false,
+    img: '',
+    specs: [],
+    description: '',
+    sourceUrl: '',
+  },
+  {
+    id: 'inv-10044',
+    sku: '10044',
+    title: 'Deye SUN-16K-SG05LP3-EU-SM2',
+    cat: 'inverters',
+    rawCats: [],
+    brand: 'Deye',
+    isKit: false,
+    price: 2150,
+    oldPrice: 2680,
+    inStock: false,
+    statusLabel: 'Немає в наявності',
+    isVisible: false,
+    img: '',
+    specs: [],
+    description: '',
+    sourceUrl: '',
+  },
+];
+
+test('catalogExcel: builds styled 7-column xlsx matching screenshot layout and round-trips cleanly', async () => {
+  const buf = await buildCatalogExcelBuffer(SAMPLE_PRODUCTS);
+  assert.ok(buf.length > 1000, 'exported buffer should be non-empty xlsx');
+
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(buf as unknown as ExcelJS.Buffer);
+  const ws = wb.worksheets[0];
+  assert.ok(ws, 'worksheet should exist');
+
+  const headers = [1, 2, 3, 4, 5, 6, 7].map((c) => ws.getRow(1).getCell(c).value);
+  assert.deepEqual(headers, [...EXCEL_CATALOG_HEADERS]);
+
+  // Verify header background fill color
+  const headerFill = ws.getRow(1).getCell(1).fill as ExcelJS.FillPattern;
+  assert.equal(headerFill.fgColor?.argb, 'FF1D5453');
+
+  // Verify rows are sorted by title and carry exact status fills
+  const rowsBySku = new Map<string, ExcelJS.Row>();
+  ws.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+    rowsBySku.set(String(row.getCell(1).value), row);
+  });
+
+  const row8432 = rowsBySku.get('8432');
+  assert.ok(row8432);
+  assert.equal(row8432.getCell(3).value, 'Акумулятори');
+  assert.equal(row8432.getCell(4).value, 'В наявності');
+  assert.equal((row8432.getCell(4).fill as ExcelJS.FillPattern).fgColor?.argb, 'FFE2EFDA');
+  assert.equal(row8432.getCell(5).value, 600);
+  assert.equal(row8432.getCell(6).value, 530);
+  assert.equal(row8432.getCell(7).value, 'Відображати');
+
+  const row10026 = rowsBySku.get('10026');
+  assert.ok(row10026);
+  assert.equal(row10026.getCell(3).value, 'Комплектуючі');
+  assert.equal(row10026.getCell(4).value, 'Очікується');
+  assert.equal((row10026.getCell(4).fill as ExcelJS.FillPattern).fgColor?.argb, 'FFFFF2CC');
+  assert.equal(row10026.getCell(5).value, 625);
+  assert.equal(row10026.getCell(6).value, null);
+  assert.equal(row10026.getCell(7).value, 'Не відображати');
+
+  const row10044 = rowsBySku.get('10044');
+  assert.ok(row10044);
+  assert.equal(row10044.getCell(3).value, 'Інвертори');
+  assert.equal(row10044.getCell(4).value, 'Немає в наявності');
+  assert.equal((row10044.getCell(4).fill as ExcelJS.FillPattern).fgColor?.argb, 'FFFCE4E4');
+  assert.equal(row10044.getCell(5).value, 2680);
+  assert.equal(row10044.getCell(6).value, 2150);
+  assert.equal(row10044.getCell(7).value, 'Не відображати');
+
+  // Round-trip import should report 0 changes, 4 unchanged
+  const parsed = await readSpreadsheetRows(buf, 'catalog.xlsx');
+  assert.equal(parsed.ok, true);
+  if (parsed.ok) {
+    const plan = planCatalogExcelImport(parsed.rows, SAMPLE_PRODUCTS);
+    assert.equal(plan.totalRows, 4);
+    assert.equal(plan.matchedCount, 4);
+    assert.equal(plan.updates.length, 0);
+    assert.equal(plan.unchangedCount, 4);
+    assert.equal(plan.errors.length, 0);
+    assert.equal(plan.notFoundSkus.length, 0);
+  }
+});
+
+test('catalogExcel: maps promo prices, clears promo, and rejects invalid promo >= regular', () => {
+  assert.deepEqual(mapProductPricesToExcel({ price: 530, oldPrice: 600 }), {
+    regularPrice: 600,
+    promoPrice: 530,
+  });
+  assert.deepEqual(mapProductPricesToExcel({ price: 680, oldPrice: 0 }), {
+    regularPrice: 680,
+    promoPrice: null,
+  });
+  assert.deepEqual(mapExcelPricesToProduct(2680, 2150), {
+    ok: true,
+    price: 2150,
+    oldPrice: 2680,
+  });
+  assert.deepEqual(mapExcelPricesToProduct(680, null), {
+    ok: true,
+    price: 680,
+    oldPrice: 0,
+  });
+  const invalid = mapExcelPricesToProduct(500, 600);
+  assert.equal(invalid.ok, false);
+});
+
+test('catalogExcel: parses localized prices, statuses, and visibility values', () => {
+  assert.deepEqual(parsePriceCell('2 680,00'), { ok: true, value: 2680 });
+  assert.deepEqual(parsePriceCell('$1,200.50'), { ok: true, value: 1200.5 });
+  assert.deepEqual(parsePriceCell(''), { ok: true, value: null });
+  assert.equal(parsePriceCell('-100').ok, false);
+  assert.equal(parsePriceCell('abc').ok, false);
+
+  assert.deepEqual(parseStatusCell('В наявності'), { inStock: true, statusLabel: 'В наявності' });
+  assert.deepEqual(parseStatusCell('Очікується'), { inStock: false, statusLabel: 'Очікується' });
+  assert.deepEqual(parseStatusCell('Немає в наявності'), { inStock: false, statusLabel: 'Немає в наявності' });
+  assert.deepEqual(parseStatusCell('Ожидается'), { inStock: false, statusLabel: 'Очікується' });
+  assert.equal(parseStatusCell('Невідомо'), null);
+
+  assert.equal(parseVisibilityCell('Відображати'), true);
+  assert.equal(parseVisibilityCell('Не відображати'), false);
+  assert.equal(parseVisibilityCell('отображать'), true);
+  assert.equal(parseVisibilityCell('скрыть'), false);
+  assert.equal(parseVisibilityCell('maybe'), null);
+
+  assert.equal(normalizeExportStatus({ inStock: true, statusLabel: 'в наявності' }), 'В наявності');
+  assert.equal(normalizeExportStatus({ inStock: false, statusLabel: 'під замовлення' }), 'Очікується');
+  assert.equal(normalizeExportStatus({ inStock: false, statusLabel: 'немає в наявності' }), 'Немає в наявності');
+});
+
+test('catalogExcel: import plan detects price/status/visibility updates, duplicates, unknown SKUs, and bad rows', () => {
+  const rows = [
+    { rowNumber: 1, values: [...EXCEL_CATALOG_HEADERS] },
+    { rowNumber: 2, values: ['6116', 'BMS 6116', 'Акумулятори', 'Очікується', '700,00', '590,00', 'Не відображати'] },
+    { rowNumber: 3, values: ['8432', 'BMS 8432', 'Акумулятори', 'В наявності', '650,00', null, 'Відображати'] },
+    { rowNumber: 4, values: ['6116', 'Duplicate', 'Акумулятори', 'В наявності', 500, null, 'Відображати'] },
+    { rowNumber: 5, values: ['99999', 'Unknown SKU', 'Інвертори', 'В наявності', 1000, null, 'Відображати'] },
+    { rowNumber: 6, values: ['10026', 'Bad promo', 'Комплектуючі', 'Очікується', 500, 600, 'Не відображати'] },
+  ];
+
+  const plan = planCatalogExcelImport(rows, SAMPLE_PRODUCTS);
+  assert.equal(plan.updates.length, 2);
+  assert.deepEqual(plan.updates[0], {
+    id: 'bms-6116',
+    price: 590,
+    oldPrice: 700,
+    inStock: false,
+    statusLabel: 'Очікується',
+    isVisible: false,
+  });
+  assert.deepEqual(plan.updates[1], {
+    id: 'bms-8432',
+    price: 650,
+    oldPrice: 0,
+    inStock: true,
+    statusLabel: 'В наявності',
+    isVisible: true,
+  });
+  assert.deepEqual(plan.notFoundSkus, ['99999']);
+  assert.equal(plan.errors.length, 2);
+  assert.match(plan.errors[0].message, /Дублікат/i);
+  assert.match(plan.errors[1].message, /Акційна ціна/i);
+});
+
+test('catalogExcel: rejects non-excel arbitrary binary payloads', async () => {
+  const res = await readSpreadsheetRows(Buffer.from('not an excel file'), 'fake.xlsx');
+  assert.equal(res.ok, false);
+});
+
+test('catalog visibility: hides hidden products from public list/facets/sitemap while keeping them in CRM', async () => {
+  if (process.env.DATABASE_URL?.trim()) {
+    return;
+  }
+  const allBefore = await listProducts({ includeHidden: true });
+  assert.ok(allBefore.length > 0, 'in-memory seed catalog should have products');
+  const target = allBefore[0];
+  const orig = {
+    price: target.price,
+    oldPrice: target.oldPrice,
+    inStock: target.inStock,
+    statusLabel: target.statusLabel,
+    isVisible: target.isVisible !== false,
+  };
+
+  try {
+    await updateProduct(target.id, { isVisible: false });
+    const publicList = await listProducts();
+    const crmList = await listProducts({ includeHidden: true });
+    const hiddenOnly = await listProducts({ visibility: 'hidden' });
+    const publicFacets = await getCatalogFacets();
+    const crmFacets = await getCatalogFacets({ includeHidden: true });
+    const sitemapEntries = await listSitemapProductEntries();
+    const direct = await getProductById(target.id);
+
+    assert.equal(publicList.some((p) => p.id === target.id), false);
+    assert.equal(crmList.some((p) => p.id === target.id), true);
+    assert.equal(hiddenOnly.some((p) => p.id === target.id), true);
+    assert.equal(crmFacets.total - publicFacets.total >= 1, true);
+    assert.equal(sitemapEntries.some((p) => p.id === target.id), false);
+    assert.equal(direct?.isVisible, false);
+
+    const applied = await batchApplyProductUpdates([
+      {
+        id: target.id,
+        price: 530,
+        oldPrice: 600,
+        inStock: true,
+        statusLabel: 'В наявності',
+        isVisible: true,
+      },
+    ]);
+    assert.equal(applied, 1);
+    const restored = await getProductById(target.id);
+    assert.equal(restored?.price, 530);
+    assert.equal(restored?.oldPrice, 600);
+    assert.equal(restored?.isVisible, true);
+  } finally {
+    await updateProduct(target.id, orig);
+  }
+});

@@ -13,7 +13,19 @@ import {
   type PaginationState,
   type SortingState,
 } from '@tanstack/react-table';
-import { Check, Loader2, Pencil, Plus, RotateCcw, Search, X } from 'lucide-react';
+import {
+  Check,
+  Download,
+  Eye,
+  EyeOff,
+  Loader2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Search,
+  Upload,
+  X,
+} from 'lucide-react';
 import type { Product, ProductCategory } from '../../types.ts';
 import { tr } from '../../lib/i18n.ts';
 import { SmartImage } from '../SmartImage.tsx';
@@ -26,6 +38,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { SortDirectionIcon, TablePagination } from './TablePagination.tsx';
 
 export type CatalogStockFilter = 'all' | 'in_stock' | 'on_order';
+export type CatalogVisibilityFilter = 'all' | 'visible' | 'hidden';
 
 interface CatalogDataTableProps {
   products: Product[];
@@ -35,22 +48,32 @@ interface CatalogDataTableProps {
   onCatFilterChange: (val: 'all' | ProductCategory) => void;
   stockFilter: CatalogStockFilter;
   onStockFilterChange: (val: CatalogStockFilter) => void;
+  visibilityFilter: CatalogVisibilityFilter;
+  onVisibilityFilterChange: (val: CatalogVisibilityFilter) => void;
   quickEditId: string | null;
   quickTitle: string;
   quickPrice: string;
   quickOldPrice: string;
   quickInStock: boolean;
+  quickIsVisible: boolean;
   savingQuickId: string | null;
   onQuickTitleChange: (val: string) => void;
   onQuickPriceChange: (val: string) => void;
   onQuickOldPriceChange: (val: string) => void;
   onQuickInStockChange: (val: boolean) => void;
+  onQuickIsVisibleChange: (val: boolean) => void;
   onStartQuickEdit: (product: Product) => void;
   onCancelQuickEdit: () => void;
   onSaveQuickEdit: (product: Product) => void;
   onToggleStockQuick: (product: Product) => void;
+  onToggleVisibleQuick: (product: Product) => void;
   onOpenEditModal: (product: Product) => void;
   onOpenCreateModal: () => void;
+  onExportExcel?: () => void;
+  onImportExcelFile?: (file: File) => void;
+  exportingExcel?: boolean;
+  importingExcel?: boolean;
+  hiddenCount?: number;
   totalCatalogCount?: number;
   isFetching?: boolean;
   isError?: boolean;
@@ -87,22 +110,32 @@ export function CatalogDataTable({
   onCatFilterChange,
   stockFilter,
   onStockFilterChange,
+  visibilityFilter,
+  onVisibilityFilterChange,
   quickEditId,
   quickTitle,
   quickPrice,
   quickOldPrice,
   quickInStock,
+  quickIsVisible,
   savingQuickId,
   onQuickTitleChange,
   onQuickPriceChange,
   onQuickOldPriceChange,
   onQuickInStockChange,
+  onQuickIsVisibleChange,
   onStartQuickEdit,
   onCancelQuickEdit,
   onSaveQuickEdit,
   onToggleStockQuick,
+  onToggleVisibleQuick,
   onOpenEditModal,
   onOpenCreateModal,
+  onExportExcel,
+  onImportExcelFile,
+  exportingExcel = false,
+  importingExcel = false,
+  hiddenCount,
   totalCatalogCount,
   isFetching = false,
   isError = false,
@@ -114,9 +147,13 @@ export function CatalogDataTable({
 
   useEffect(() => {
     setPagination((prev) => ({ ...prev, pageIndex: 0 }));
-  }, [catQuery, catFilter, stockFilter]);
+  }, [catQuery, catFilter, stockFilter, visibilityFilter]);
 
   const inStockCount = useMemo(() => products.filter((p) => p.inStock).length, [products]);
+  const computedHiddenCount = useMemo(
+    () => (typeof hiddenCount === 'number' ? hiddenCount : products.filter((p) => p.isVisible === false).length),
+    [hiddenCount, products],
+  );
 
   const columns = useMemo(
     () =>
@@ -201,18 +238,67 @@ export function CatalogDataTable({
                 </label>
               );
             }
+            const rawStatus = String(p.statusLabel || '').toLowerCase();
+            const isOut = !p.inStock && (rawStatus.includes('немає') || rawStatus.includes('нет'));
             return (
               <button
                 type="button"
                 disabled={isBusy}
                 onClick={() => onToggleStockQuick(p)}
                 title={tr('Натисніть, щоб швидко перемкнути наявність', 'Нажмите, чтобы быстро изменить наличие')}
-                className={badgeVariants({
-                  variant: p.inStock ? 'success' : 'warning',
-                  className: 'cursor-pointer hover:brightness-95 disabled:opacity-60',
-                })}
+                className={
+                  isOut
+                    ? 'inline-flex items-center rounded-md border border-red-200 bg-red-50 px-2.5 py-0.5 text-xs font-semibold text-red-700 cursor-pointer hover:brightness-95 disabled:opacity-60 whitespace-nowrap'
+                    : badgeVariants({
+                        variant: p.inStock ? 'success' : 'warning',
+                        className: 'cursor-pointer hover:brightness-95 disabled:opacity-60 whitespace-nowrap',
+                      })
+                }
               >
-                {p.statusLabel || (p.inStock ? tr('В наявності', 'В наличии') : tr('Під замовлення', 'Под заказ'))}
+                {p.statusLabel || (p.inStock ? tr('В наявності', 'В наличии') : tr('Очікується', 'Ожидается'))}
+              </button>
+            );
+          },
+        }),
+        columnHelper.accessor((row) => (row.isVisible === false ? 0 : 1), {
+          id: 'isVisible',
+          header: () => <span>{tr('На сайті', 'На сайте')}</span>,
+          cell: (info) => {
+            const p = info.row.original;
+            const isQuick = quickEditId === p.id;
+            const isBusy = savingQuickId === p.id;
+            const visible = p.isVisible !== false;
+            if (isQuick) {
+              return (
+                <label className="inline-flex items-center gap-1.5 text-xs sm:text-sm font-semibold text-[#0d1f33] cursor-pointer whitespace-nowrap">
+                  <input
+                    type="checkbox"
+                    checked={quickIsVisible}
+                    onChange={(e) => onQuickIsVisibleChange(e.target.checked)}
+                    className="w-4 h-4 accent-[#169374]"
+                  />
+                  {tr('Відображати', 'Отображать')}
+                </label>
+              );
+            }
+            return (
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={() => onToggleVisibleQuick(p)}
+                title={
+                  visible
+                    ? tr('Товар видно на сайті. Натисніть, щоб приховати.', 'Товар виден на сайте. Нажмите, чтобы скрыть.')
+                    : tr('Товар приховано з сайту. Натисніть, щоб показати.', 'Товар скрыт с сайта. Нажмите, чтобы показать.')
+                }
+                className={
+                  visible
+                    ? 'inline-flex items-center gap-1.5 rounded-md border border-emerald-200 bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-[#169374] cursor-pointer hover:bg-emerald-100 disabled:opacity-60 whitespace-nowrap'
+                    : 'inline-flex items-center gap-1.5 rounded-md border border-slate-300 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 cursor-pointer hover:bg-slate-200 disabled:opacity-60 whitespace-nowrap'
+                }
+              >
+                {visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
+                {visible ? tr('Відображати', 'Отображать') : tr('Не відображати', 'Не отображать')}
               </button>
             );
           },
@@ -327,15 +413,18 @@ export function CatalogDataTable({
       quickPrice,
       quickOldPrice,
       quickInStock,
+      quickIsVisible,
       savingQuickId,
       onQuickTitleChange,
       onQuickPriceChange,
       onQuickOldPriceChange,
       onQuickInStockChange,
+      onQuickIsVisibleChange,
       onStartQuickEdit,
       onCancelQuickEdit,
       onSaveQuickEdit,
       onToggleStockQuick,
+      onToggleVisibleQuick,
       onOpenEditModal,
     ],
   );
@@ -389,9 +478,18 @@ export function CatalogDataTable({
           >
             <option value="all">{tr('Будь-яка наявність', 'Любое наличие')}</option>
             <option value="in_stock">{tr('В наявності', 'В наличии')}</option>
-            <option value="on_order">{tr('Під замовлення', 'Под заказ')}</option>
+            <option value="on_order">{tr('Очікується / Немає', 'Ожидается / Нет')}</option>
           </Select>
-          {onResetFilters && (catQuery.trim() !== '' || catFilter !== 'all' || stockFilter !== 'all') && (
+          <Select
+            value={visibilityFilter}
+            onChange={(e) => onVisibilityFilterChange(e.target.value as CatalogVisibilityFilter)}
+            aria-label={tr('Відображення на сайті', 'Отображение на сайте')}
+          >
+            <option value="all">{tr('Усі (видимі й приховані)', 'Все (видимые и скрытые)')}</option>
+            <option value="visible">{tr('Відображати', 'Отображать')}</option>
+            <option value="hidden">{tr('Не відображати', 'Не отображать')}</option>
+          </Select>
+          {onResetFilters && (catQuery.trim() !== '' || catFilter !== 'all' || stockFilter !== 'all' || visibilityFilter !== 'all') && (
             <Button type="button" size="sm" variant="ghost" onClick={onResetFilters} className="text-slate-600">
               <RotateCcw className="w-3.5 h-3.5" />
               {tr('Скинути', 'Сбросить')}
@@ -399,8 +497,8 @@ export function CatalogDataTable({
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <div className="text-xs sm:text-sm font-semibold text-slate-500 tabular-nums flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div className="text-xs sm:text-sm font-semibold text-slate-500 tabular-nums flex items-center gap-1.5 mr-1">
             <span>
               {tr('Позицій:', 'Позиций:')}{' '}
               <strong className="text-[#0d1f33]">
@@ -412,7 +510,49 @@ export function CatalogDataTable({
             <span>
               {tr('В наявності:', 'В наличии:')} <strong className="text-[#169374]">{inStockCount}</strong>
             </span>
+            {computedHiddenCount > 0 && (
+              <>
+                <span aria-hidden="true">·</span>
+                <span>
+                  {tr('Приховані:', 'Скрыты:')} <strong className="text-slate-700">{computedHiddenCount}</strong>
+                </span>
+              </>
+            )}
           </div>
+          {onExportExcel && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={exportingExcel}
+              onClick={onExportExcel}
+              className="border-[#1D5453]/30 text-[#1D5453] hover:bg-[#1D5453]/5"
+            >
+              {exportingExcel ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              {tr('Експорт Excel', 'Экспорт Excel')}
+            </Button>
+          )}
+          {onImportExcelFile && (
+            <label
+              className={`inline-flex items-center justify-center gap-1.5 h-9 px-3 rounded-lg border border-[#1769aa]/30 bg-sky-50/70 hover:bg-sky-100/70 text-xs sm:text-sm font-semibold text-[#1769aa] transition-colors cursor-pointer whitespace-nowrap ${
+                importingExcel ? 'opacity-60 pointer-events-none' : ''
+              }`}
+            >
+              {importingExcel ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Upload className="w-3.5 h-3.5" />}
+              {importingExcel ? tr('Перевірка...', 'Проверка...') : tr('Імпорт Excel', 'Импорт Excel')}
+              <input
+                type="file"
+                accept=".xlsx,.xls,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel"
+                className="hidden"
+                disabled={importingExcel}
+                onChange={(e) => {
+                  const file = e.target.files?.[0];
+                  if (file) onImportExcelFile(file);
+                  e.target.value = '';
+                }}
+              />
+            </label>
+          )}
           <Button type="button" size="sm" onClick={onOpenCreateModal}>
             <Plus className="w-4 h-4" />
             {tr('Додати товар', 'Добавить товар')}
@@ -463,13 +603,16 @@ export function CatalogDataTable({
           <TableBody>
             {table.getRowModel().rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="py-10 text-center text-sm text-slate-500">
+                <TableCell colSpan={7} className="py-10 text-center text-sm text-slate-500">
                   {tr('За вашим запитом товарів не знайдено', 'По вашему запросу товаров не найдено')}
                 </TableCell>
               </TableRow>
             ) : (
               table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
+                <TableRow
+                  key={row.id}
+                  className={row.original.isVisible === false ? 'bg-slate-50/70 opacity-75' : undefined}
+                >
                   {row.getAllCells().map((cell) => (
                     <TableCell key={cell.id} className={cell.column.id === 'brand' ? 'hidden 2xl:table-cell' : undefined}>
                       {flexRender(cell.column.columnDef.cell, cell.getContext())}

@@ -107,9 +107,15 @@ import {
   updateProductReviewRecord,
   updateProjectCase,
   updateStaffUser,
+  batchApplyProductUpdates,
   updateTask,
   upsertGoogleCustomerAccount,
 } from './server/db.ts';
+import {
+  buildCatalogExcelBuffer,
+  planCatalogExcelImport,
+  readSpreadsheetRows,
+} from './server/catalogExcel.ts';
 import { escapeXml, generateSitemapXml } from './server/sitemap.ts';
 import {
   adminDbQuerySchema,
@@ -522,7 +528,10 @@ async function buildRouteSeoHtml(template: string, req: express.Request, useHtml
   if (rawPath.startsWith('/shop/') && !rawPath.startsWith('/shop/category/')) {
     const prodId = decodeURIComponent(rawPath.slice('/shop/'.length).split('/')[0] || '');
     if (prodId) {
-      product = snapshot.products.find((item) => item.id === prodId) ?? (await getProductById(prodId).catch(() => null));
+      const found =
+        snapshot.products.find((item) => item.id === prodId) ??
+        (await getProductById(prodId).catch(() => null));
+      product = found && found.isVisible !== false ? found : null;
     }
   }
 
@@ -1325,7 +1334,7 @@ async function startServer() {
     }
 
     const product = await getProductById(productId);
-    if (!product) {
+    if (!product || product.isVisible === false) {
       res.status(404).json({ error: 'Товар не знайдено' });
       return;
     }
@@ -1376,7 +1385,7 @@ async function startServer() {
     }
 
     const product = await getProductById(productId);
-    if (!product) {
+    if (!product || product.isVisible === false) {
       res.status(404).json({ error: 'Товар не знайдено' });
       return;
     }
@@ -3024,6 +3033,119 @@ async function startServer() {
     res.json(await deleteLocalVolumeFiles(parsed.data.fileNames));
   }));
 
+  app.get('/api/crm/products', asyncHandler(async (req, res) => {
+    const cat = typeof req.query.cat === 'string' ? req.query.cat : undefined;
+    const brand = typeof req.query.brand === 'string' ? req.query.brand : undefined;
+    const q = typeof req.query.q === 'string' ? req.query.q : undefined;
+    const inStockOnly = req.query.inStockOnly === 'true' || req.query.inStockOnly === '1';
+    const stock =
+      req.query.stock === 'in_stock' || req.query.stock === 'on_order' ? req.query.stock : undefined;
+    const visibility =
+      req.query.visibility === 'visible' || req.query.visibility === 'hidden'
+        ? req.query.visibility
+        : 'all';
+    const sort = typeof req.query.sort === 'string' ? req.query.sort : undefined;
+
+    const [items, allItems, facets, latestUpdatedAt] = await Promise.all([
+      listProducts({ cat, brand, q, inStockOnly, stock, sort, includeHidden: true, visibility }),
+      listProducts({ includeHidden: true }),
+      getCatalogFacets({ includeHidden: true }),
+      getLatestCatalogOrProjectUpdatedAt(),
+    ]);
+
+    const visibleCount = allItems.filter((p) => p.isVisible !== false).length;
+    const hiddenCount = allItems.length - visibleCount;
+
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({
+      items,
+      products: items,
+      facets,
+      meta: {
+        totalCount: facets.total,
+        visibleCount,
+        hiddenCount,
+        kitCount: items.filter((p) => p.cat === 'kits' || p.isKit).length,
+        latestUpdatedAt,
+      },
+    });
+  }));
+
+  app.get('/api/crm/products/export-excel', requireRoles('admin', 'manager'), asyncHandler(async (_req, res) => {
+    const allProducts = await listProducts({ includeHidden: true });
+    const buffer = await buildCatalogExcelBuffer(allProducts);
+    const dateSlug = new Date().toISOString().slice(0, 10);
+    res.setHeader('Cache-Control', 'no-store');
+    res.setHeader(
+      'Content-Type',
+      'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    );
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="catalog-energocomfort-${dateSlug}.xlsx"`,
+    );
+    res.send(buffer);
+  }));
+
+  app.post('/api/crm/products/import-excel', requireRoles('admin', 'manager'), asyncHandler(async (req, res) => {
+    let uploaded: { buffer: Buffer; fileName: string };
+    try {
+      uploaded = await parseMultipartGeneralUpload(req);
+    } catch (err) {
+      if (err instanceof UploadValidationError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+
+    const dryRun = req.query.dryRun === '1' || req.query.dryRun === 'true';
+    const parsedRows = await readSpreadsheetRows(uploaded.buffer, uploaded.fileName);
+    if (!parsedRows.ok) {
+      res.status(400).json({ error: parsedRows.error });
+      return;
+    }
+
+    const allProducts = await listProducts({ includeHidden: true });
+    const plan = planCatalogExcelImport(parsedRows.rows, allProducts);
+
+    if (dryRun) {
+      res.json({
+        dryRun: true,
+        totalRows: plan.totalRows,
+        matchedCount: plan.matchedCount,
+        updatedCount: 0,
+        wouldUpdateCount: plan.updates.length,
+        unchangedCount: plan.unchangedCount,
+        notFoundSkus: plan.notFoundSkus.slice(0, 200),
+        notFoundCount: plan.notFoundSkus.length,
+        errors: plan.errors.slice(0, 200),
+        errorCount: plan.errors.length,
+        changes: plan.changes.slice(0, 200),
+      });
+      return;
+    }
+
+    const updatedCount = await batchApplyProductUpdates(plan.updates);
+    if (updatedCount > 0) {
+      invalidatePublicResponseCaches();
+    }
+
+    res.json({
+      dryRun: false,
+      totalRows: plan.totalRows,
+      matchedCount: plan.matchedCount,
+      updatedCount,
+      wouldUpdateCount: plan.updates.length,
+      unchangedCount: plan.unchangedCount,
+      notFoundSkus: plan.notFoundSkus.slice(0, 200),
+      notFoundCount: plan.notFoundSkus.length,
+      errors: plan.errors.slice(0, 200),
+      errorCount: plan.errors.length,
+      changes: plan.changes.slice(0, 200),
+    });
+  }));
+
   app.post('/api/crm/products', requireRoles('admin', 'manager'), asyncHandler(async (req, res) => {
     const parsed = productCreateSchema.safeParse(req.body ?? {});
     if (!parsed.success) {
@@ -3041,6 +3163,7 @@ async function startServer() {
       oldPrice: body.oldPrice,
       inStock: body.inStock,
       statusLabel: body.statusLabel,
+      isVisible: body.isVisible,
       img: body.img,
       specs: sanitizeProductSpecs(body.specs),
       description: body.description,
@@ -3066,6 +3189,7 @@ async function startServer() {
       oldPrice: body.oldPrice,
       inStock: body.inStock,
       statusLabel: body.statusLabel,
+      isVisible: body.isVisible,
       img: body.img,
       specs: body.specs !== undefined ? sanitizeProductSpecs(body.specs) : undefined,
       description: body.description,

@@ -245,6 +245,7 @@ export function ShopView({
 
   const filtered = useMemo(() => {
     const baseFiltered = products.filter((p) => {
+      if (p.isVisible === false) return false;
       if (!matchesProductCategory(p, cat)) return false;
       if (!matchesEquipmentTypes(p, selectedEquipmentTypes)) return false;
       if (!matchesBrandFilters(p, selectedBrands, brand)) return false;
@@ -266,10 +267,12 @@ export function ShopView({
     return searched;
   }, [products, cat, selectedEquipmentTypes, brand, selectedBrands, activeMinPowerKw, activeMaxPowerKw, activeMinPrice, activeMaxPrice, usdUahRate, skuFilter, inStockOnly, query, sort]);
 
-  const suggestionPool = useMemo(
-    () => (skuFilter.trim() ? products.filter((p) => matchesSkuFilter(p, skuFilter)) : products),
-    [products, skuFilter],
-  );
+  const suggestionPool = useMemo(() => {
+    const visibleProducts = products.filter((p) => p.isVisible !== false);
+    return skuFilter.trim()
+      ? visibleProducts.filter((p) => matchesSkuFilter(p, skuFilter))
+      : visibleProducts;
+  }, [products, skuFilter]);
 
   const { suggestions, totalMatches: totalSuggestionMatches } = useMemo(
     () => getProductSearchSuggestions(suggestionPool, query, 6),
