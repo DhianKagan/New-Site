@@ -1,5 +1,14 @@
 import type { Product } from '../types.ts';
 import appliancesData from '../data/appliances.json' with { type: 'json' };
+import {
+  extractBatteryCapacityKwh,
+  extractInverterKind,
+  extractPhaseCount,
+  extractProductInverterPowerKw,
+  extractSolarPanelPowerW,
+  extractVoltageSystem,
+  isBatteryAccessory,
+} from './productSpecs.ts';
 
 /**
  * PVGIS-5 (SARAH) benchmark for Odesa & Odesa Oblast (46.48 N, 30.73 E):
@@ -79,11 +88,7 @@ export interface PaybackCalculatorResult {
 }
 
 export function extractProductPowerKw(p: Product): number | null {
-  const haystack = `${p.title} ${p.specs.map(([, v]) => v).join(' ')}`;
-  const match = haystack.match(/(\d+(?:[.,]\d+)?)\s*(?:квт|kw)(?![\s*·]*год)/i);
-  if (!match) return null;
-  const val = Number(match[1].replace(',', '.'));
-  return Number.isFinite(val) ? val : null;
+  return extractProductInverterPowerKw(p);
 }
 
 export function isFullSolarKit(p: Product): boolean {
@@ -95,15 +100,11 @@ export function isFullSolarKit(p: Product): boolean {
 }
 
 export function isOnGridInverter(p: Product): boolean {
-  if (p.cat !== 'inverters') return false;
-  const text = `${p.id} ${p.title} ${p.description}`.toLowerCase();
-  return text.includes('мережев') || text.includes('sun2000') || text.includes('x3-pro') || text.includes('s5-gr') || text.includes('s6-gc') || text.includes('x3-fth') || /-\d+k-g\d*/.test(text);
+  return extractInverterKind(p) === 'ongrid';
 }
 
 export function isHybridInverter(p: Product): boolean {
-  if (p.cat !== 'inverters') return false;
-  const text = `${p.id} ${p.title} ${p.description}`.toLowerCase();
-  return text.includes('гібрид') || text.includes('гибрид') || text.includes('hybrid') || /sg\d+[lh]p|x1-hyb|x1-lite|x3-neo|x3-ult|x3-aelio|h1-hybrid|h3-hybrid/.test(text);
+  return extractInverterKind(p) === 'hybrid';
 }
 
 export function getTurnkeyCapexPerKwUsd(recommendedKw: number, systemMode: PaybackSystemMode): number {
@@ -584,27 +585,15 @@ const RAW_LOAD_FACTORS = Array.from({ length: 24 }, (_, hour) => {
 const LOAD_FACTOR_SUM = RAW_LOAD_FACTORS.reduce((s, v) => s + v, 0) || 24;
 
 export function parseInverterPhases(p: Product): 1 | 3 | null {
-  const specPhase = p.specs.find(([k]) => /мережа|фаз/i.test(k))?.[1] ?? '';
-  const text = `${specPhase} ${p.title} ${p.id}`;
-  if (/1\s*фаз|однофаз|sg\d+lp1|x1-|og648|4024|6248/i.test(text)) return 1;
-  if (/3\s*фаз|трифаз|трехфаз|sg\d+[lh]p3|x3-|gr3p|gc\d+k|ktl/i.test(text)) return 3;
-  return null;
+  return extractPhaseCount(p);
 }
 
 export function isHighVoltageBatteryOrInverter(p: Product): boolean {
-  const text = `${p.title} ${p.specs.map(([k, v]) => `${k} ${v}`).join(' ')}`.toLowerCase();
-  return text.includes('високовольт') || text.includes('high voltage') || text.includes('(hv)') || /\b(?:hp3|ult|h5\.8|h s3\.6|h s5\.1|tb-hr|bos-g)\b/i.test(text);
+  return extractVoltageSystem(p) === 'HV';
 }
 
 export function parsePanelWatts(p: Product): number {
-  const specVal = p.specs.find(([k]) => /потужн|мощн/i.test(k))?.[1] ?? '';
-  const m = `${specVal} ${p.title}`.match(/(\d{3})\s*(?:вт|wp|w)\b/i);
-  if (m) return Number(m[1]);
-  const modelMatch = p.title.match(/[- ](\d{3})(?:\s|$|\/|wp|lb|gd|ht)/i);
-  if (modelMatch && Number(modelMatch[1]) >= 350 && Number(modelMatch[1]) <= 750) {
-    return Number(modelMatch[1]);
-  }
-  return 585;
+  return extractSolarPanelPowerW(p) ?? 585;
 }
 
 export function estimatePanelAreaM2(watts: number): number {
@@ -615,12 +604,7 @@ export function estimatePanelAreaM2(watts: number): number {
 }
 
 export function parseBatteryKwh(p: Product): number {
-  const specVal = p.specs.find(([k]) => /ємність|емкость/i.test(k))?.[1] ?? '';
-  const m = `${specVal} ${p.title} ${p.sku}`.match(/(\d+(?:[.,]\d+)?)\s*(?:квт[*·\s]*год|kwh)/i);
-  if (m) return Number(m[1].replace(',', '.'));
-  const mAh = `${p.title}`.match(/(\d+(?:[.,]\d+)?)\s*v\D+(\d+)\s*ah/i);
-  if (mAh) return Math.round((Number(mAh[1].replace(',', '.')) * Number(mAh[2])) / 100) / 10;
-  return 5.12;
+  return extractBatteryCapacityKwh(p) ?? 5.12;
 }
 
 export function isProductVisible(p: Pick<Product, 'isVisible'>): boolean {
@@ -629,9 +613,9 @@ export function isProductVisible(p: Pick<Product, 'isVisible'>): boolean {
 
 export function isBatteryModule(p: Product): boolean {
   if (!isProductVisible(p) || p.cat !== 'batteries' || p.price <= 0) return false;
-  const text = `${p.id} ${p.title}`.toLowerCase();
-  if (/bms|pdu|блок\s*управл|блок\s*керув|база\s+для/.test(text)) return false;
-  return parseBatteryKwh(p) >= 2.4;
+  if (isBatteryAccessory(p)) return false;
+  const kwh = extractBatteryCapacityKwh(p);
+  return kwh !== null && kwh >= 2.4;
 }
 
 export function calculateSolarConstructor(input: ConstructorCalcInput): ConstructorCalcResult {

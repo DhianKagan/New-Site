@@ -2858,6 +2858,8 @@ function AppContent() {
               isCompared={compareIds.includes(selectedProduct.id)}
               onToggleCompare={handleToggleCompare}
               onNavigateCreditTerms={() => navigateTo('credit-terms')}
+              catalog={products}
+              onSelectProduct={handleSelectProduct}
             />
           </PerformanceProfiler>
         )}

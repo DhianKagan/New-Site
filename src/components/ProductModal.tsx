@@ -13,9 +13,27 @@ import {
   Scale,
   Share2,
   Check,
+  Zap,
+  BatteryCharging,
+  Sun,
+  Gauge,
+  Layers,
+  Cpu,
+  RefreshCw,
+  FileText,
+  ChevronDown,
+  ChevronUp,
+  Info,
 } from 'lucide-react';
 import { buildProductShareUrl, shareOrCopyProductUrl } from '../lib/shareProduct.ts';
 import type { Product, ProductReview } from '../types.ts';
+import {
+  getProductKeySpecBadges,
+  getSecondaryProductSpecs,
+  type ProductSpecBadgeIcon,
+  type ProductSpecBadgeTone,
+} from '../lib/productSpecs.ts';
+import { resolveKitComponents } from '../lib/kitComponents.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { formatUahFromUsd } from '../lib/currency.ts';
 import {
@@ -50,6 +68,64 @@ const CAT_LABELS: Record<string, string> = {
   parts: 'Комплектуючі та захист',
 };
 
+const SPEC_BADGE_TONES: Record<ProductSpecBadgeTone, { wrap: string; icon: string; label: string; value: string }> = {
+  sky: {
+    wrap: 'bg-sky-50/90 border-sky-200/90',
+    icon: 'bg-sky-100 text-[#0b66b2]',
+    label: 'text-[#1c4b75]',
+    value: 'text-[#07213e]',
+  },
+  emerald: {
+    wrap: 'bg-emerald-50/90 border-emerald-200/90',
+    icon: 'bg-emerald-100 text-[#0f766e]',
+    label: 'text-[#115e59]',
+    value: 'text-[#052e2b]',
+  },
+  amber: {
+    wrap: 'bg-amber-50/90 border-amber-200/90',
+    icon: 'bg-amber-100 text-[#b45309]',
+    label: 'text-[#92400e]',
+    value: 'text-[#451a03]',
+  },
+  indigo: {
+    wrap: 'bg-indigo-50/90 border-indigo-200/90',
+    icon: 'bg-indigo-100 text-[#4338ca]',
+    label: 'text-[#3730a3]',
+    value: 'text-[#1e1b4b]',
+  },
+  slate: {
+    wrap: 'bg-slate-50/95 border-slate-200',
+    icon: 'bg-slate-200/75 text-slate-700',
+    label: 'text-slate-600',
+    value: 'text-[#0d1f33]',
+  },
+};
+
+function SpecBadgeIcon({ icon }: { icon: ProductSpecBadgeIcon }) {
+  const cls = 'w-4 h-4 shrink-0';
+  switch (icon) {
+    case 'power':
+      return <Zap className={cls} />;
+    case 'battery':
+      return <BatteryCharging className={cls} />;
+    case 'panel':
+      return <Sun className={cls} />;
+    case 'voltage':
+      return <Gauge className={cls} />;
+    case 'phases':
+      return <Layers className={cls} />;
+    case 'tech':
+    case 'mppt':
+      return <Cpu className={cls} />;
+    case 'cycles':
+      return <RefreshCw className={cls} />;
+    case 'type':
+    case 'generic':
+    default:
+      return <Info className={cls} />;
+  }
+}
+
 interface ProductModalProps {
   product: Product | null;
   onClose: () => void;
@@ -65,6 +141,8 @@ interface ProductModalProps {
   isCompared?: boolean;
   onToggleCompare?: (product: Product) => void;
   onNavigateCreditTerms?: () => void;
+  catalog?: Product[];
+  onSelectProduct?: (product: Product) => void;
 }
 
 export function ProductModal({
@@ -82,6 +160,8 @@ export function ProductModal({
   isCompared = false,
   onToggleCompare,
   onNavigateCreditTerms,
+  catalog,
+  onSelectProduct,
 }: ProductModalProps) {
   const [creditTermMonths, setCreditTermMonths] = useState<number>(OSCHAD_MAX_TERM_MONTHS);
   const isRussian = getActiveLocale() === 'ru';
@@ -96,6 +176,7 @@ export function ProductModal({
   const [reviewsReloadNonce, setReviewsReloadNonce] = useState(0);
   const [composeNonce, setComposeNonce] = useState(0);
   const [shareStatus, setShareStatus] = useState<'idle' | 'shared' | 'copied' | 'failed'>('idle');
+  const [descExpanded, setDescExpanded] = useState(false);
   const shareResetTimerRef = useRef<number | null>(null);
   const reviewsSectionRef = useRef<HTMLDivElement | null>(null);
 
@@ -112,6 +193,7 @@ export function ProductModal({
   useEffect(() => {
     setComposeNonce(0);
     setShareStatus('idle');
+    setDescExpanded(false);
     if (shareResetTimerRef.current !== null) {
       window.clearTimeout(shareResetTimerRef.current);
       shareResetTimerRef.current = null;
@@ -173,14 +255,20 @@ export function ProductModal({
   }, [productId, onClose]);
 
   const reviewStats = useMemo(() => computeProductReviewStats(reviews), [reviews]);
+  const kitComponents = useMemo(
+    () => (product && (product.isKit || product.cat === 'kits') && catalog ? resolveKitComponents(product, catalog) : []),
+    [product, catalog],
+  );
 
   if (!product) return null;
 
   const title = isRussian ? product.titleRu ?? localizeCatalogText(product.title) : product.title;
-  const specs = isRussian
-    ? product.specsRu ?? product.specs.map(([key, value]) => [localizeCatalogText(key), localizeCatalogText(value)] as [string, string])
-    : product.specs;
-  const description = isRussian ? product.descriptionRu ?? localizeCatalogText(product.description) : product.description;
+  const keySpecBadges = getProductKeySpecBadges(product, isRussian);
+  const extraSpecs = getSecondaryProductSpecs(product, keySpecBadges, isRussian);
+  const description = (
+    isRussian ? product.descriptionRu ?? localizeCatalogText(product.description) : product.description
+  ).trim();
+  const isLongDescription = description.length > 420;
   const canBuyDirect = product.price > 0;
   const discountPct =
     product.oldPrice > product.price && product.price > 0
@@ -227,7 +315,7 @@ export function ProductModal({
       aria-labelledby="product-modal-title"
     >
       <div
-        className="ec-modal-surface rounded-2xl border w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl ec-modal-panel-in"
+        className="ec-modal-surface rounded-2xl border w-full max-w-4xl max-h-[90vh] overflow-y-auto shadow-2xl ec-modal-panel-in"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="ec-modal-header sticky top-0 z-20 flex items-center justify-between px-6 py-4 border-b">
@@ -332,60 +420,137 @@ export function ProductModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 p-6">
-          <div className="bg-white/80 border border-sky-200/75 rounded-xl h-72 md:h-80 overflow-hidden flex items-center justify-center relative">
-            <SmartImage
-              src={product.img}
-              alt={title}
-              progressive
-              placeholderTone={product.cat}
-              className={`w-full h-full ${
-                product.isKit && product.id !== 'vysokovoltna-sistema-solax-x3-ies-p15b15'
-                  ? 'object-cover'
-                  : 'object-contain p-6'
-              }`}
-            />
-            {discountPct > 0 && (
-              <span className="absolute top-3 left-3 z-10 px-2 py-1 rounded-md bg-rose-600 text-white font-mono text-xs font-extrabold">
-                -{discountPct}%
-              </span>
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 p-5 sm:p-6 items-start">
+          {/* Left Column: Photo + High-contrast Description Card */}
+          <div className="md:col-span-5 flex flex-col gap-4">
+            <div className="bg-white border border-sky-200/80 rounded-2xl h-64 sm:h-72 overflow-hidden flex items-center justify-center relative shadow-xs">
+              <SmartImage
+                src={product.img}
+                alt={title}
+                progressive
+                placeholderTone={product.cat}
+                className={`w-full h-full ${
+                  product.isKit && product.id !== 'vysokovoltna-sistema-solax-x3-ies-p15b15'
+                    ? 'object-cover'
+                    : 'object-contain p-5'
+                }`}
+              />
+              {discountPct > 0 && (
+                <span className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-rose-600 text-white font-mono text-xs font-extrabold shadow-xs">
+                  -{discountPct}%
+                </span>
+              )}
+            </div>
+
+            {description && (
+              <section
+                aria-label={tr('Опис товару', 'Описание товара')}
+                className="rounded-2xl border border-sky-200/85 bg-white p-4 sm:p-5 shadow-xs space-y-2.5"
+              >
+                <div className="flex items-center gap-2 pb-2 border-b border-sky-100">
+                  <span className="w-7 h-7 rounded-lg bg-sky-50 text-[#0b66b2] flex items-center justify-center shrink-0">
+                    <FileText className="w-4 h-4" />
+                  </span>
+                  <h3 className="text-xs font-extrabold uppercase tracking-wide text-[#07213e]">
+                    {tr('Опис товару', 'Описание товара')}
+                  </h3>
+                </div>
+                <p
+                  className={`text-sm text-[#0f2740] leading-relaxed whitespace-pre-line ${
+                    isLongDescription && !descExpanded ? 'line-clamp-6' : ''
+                  }`}
+                >
+                  {description}
+                </p>
+                {isLongDescription && (
+                  <button
+                    type="button"
+                    onClick={() => setDescExpanded((prev) => !prev)}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#0b66b2] hover:text-[#084d8a] cursor-pointer pt-0.5"
+                  >
+                    {descExpanded ? (
+                      <>
+                        {tr('Згорнути', 'Свернуть')}
+                        <ChevronUp className="w-3.5 h-3.5" />
+                      </>
+                    ) : (
+                      <>
+                        {tr('Читати повністю', 'Читать полностью')}
+                        <ChevronDown className="w-3.5 h-3.5" />
+                      </>
+                    )}
+                  </button>
+                )}
+              </section>
             )}
           </div>
 
-          <div className="flex flex-col justify-between gap-4">
-            <div>
-              <h2 id="product-modal-title" className="text-xl font-extrabold text-[#0d1f33] leading-tight mb-2.5">
-                {title}
-              </h2>
+          {/* Right Column: Title, Key Specs Badges, Price/Installment, CTAs, Extra Specs & Warranty */}
+          <div className="md:col-span-7 flex flex-col gap-4">
+            <div className="space-y-3">
+              <div>
+                <h2 id="product-modal-title" className="text-xl sm:text-2xl font-extrabold text-[#07213e] leading-snug mb-2.5">
+                  {title}
+                </h2>
 
-              <div className="mb-3 flex flex-wrap items-center gap-2">
-                <button
-                  type="button"
-                  onClick={handleScrollToReviews}
-                  className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs transition-colors cursor-pointer"
-                >
-                  <StarRow rating={reviewStats.count > 0 ? reviewStats.averageRating : 0} size="sm" />
-                  <span className="font-mono font-extrabold text-[#0d1f33] tabular-nums">
-                    {averageRatingLabel}
-                  </span>
-                  <span className="text-slate-500">
-                    ({reviewsLoading && reviewStats.count === 0
-                      ? tr('завантаження...', 'загрузка...')
-                      : formatReviewsCountLabel(reviewStats.count, isRussian)})
-                  </span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={handleScrollToReviews}
+                    className="inline-flex items-center gap-2 px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-xs transition-colors cursor-pointer"
+                  >
+                    <StarRow rating={reviewStats.count > 0 ? reviewStats.averageRating : 0} size="sm" />
+                    <span className="font-mono font-extrabold text-[#0d1f33] tabular-nums">
+                      {averageRatingLabel}
+                    </span>
+                    <span className="text-slate-600">
+                      ({reviewsLoading && reviewStats.count === 0
+                        ? tr('завантаження...', 'загрузка...')
+                        : formatReviewsCountLabel(reviewStats.count, isRussian)})
+                    </span>
+                  </button>
 
-                <button
-                  type="button"
-                  onClick={handleAddReviewClick}
-                  className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50/70 hover:bg-sky-100 text-[#1769aa] text-xs font-bold transition-colors cursor-pointer"
-                >
-                  <MessageSquarePlus className="w-3.5 h-3.5" />
-                  {tr('Додати відгук', 'Добавить отзыв')}
-                </button>
+                  <button
+                    type="button"
+                    onClick={handleAddReviewClick}
+                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-sky-200 bg-sky-50/80 hover:bg-sky-100 text-[#0b66b2] text-xs font-bold transition-colors cursor-pointer"
+                  >
+                    <MessageSquarePlus className="w-3.5 h-3.5" />
+                    {tr('Додати відгук', 'Добавить отзыв')}
+                  </button>
+                </div>
               </div>
 
-              <div className="mb-3">
+              {keySpecBadges.length > 0 && (
+                <div
+                  aria-label={tr('Ключові характеристики', 'Ключевые характеристики')}
+                  className="grid grid-cols-2 sm:grid-cols-2 gap-2"
+                >
+                  {keySpecBadges.map((badge) => {
+                    const tone = SPEC_BADGE_TONES[badge.tone];
+                    return (
+                      <div
+                        key={badge.id}
+                        className={`flex items-center gap-2.5 px-3 py-2.5 rounded-xl border ${tone.wrap}`}
+                      >
+                        <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${tone.icon}`}>
+                          <SpecBadgeIcon icon={badge.icon} />
+                        </span>
+                        <div className="min-w-0">
+                          <div className={`text-[10.5px] font-semibold leading-tight ${tone.label}`}>
+                            {badge.label}
+                          </div>
+                          <div className={`text-sm font-extrabold leading-tight truncate tabular-nums mt-0.5 ${tone.value}`}>
+                            {badge.value}
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
+              <div>
                 {product.price > 0 ? (
                   (() => {
                     const priceUah = usdToUah(product.price, usdUahRate);
@@ -398,18 +563,18 @@ export function ProductModal({
                         : null;
                     return (
                       <div className="space-y-2.5">
-                        <div className="flex flex-wrap items-baseline gap-3">
+                        <div className="flex flex-wrap items-baseline gap-2.5">
                           {credit && credit.eligible ? (
                             <span className="font-mono text-2xl font-extrabold text-[#0b66b2] tabular-nums">
                               {tr('Від', 'От')} {credit.year1MonthlyUah.toLocaleString('uk-UA')} ₴/{tr('міс', 'мес')}
                             </span>
                           ) : (
-                            <span className="font-mono text-2xl font-extrabold text-[#0d1f33] tabular-nums">
+                            <span className="font-mono text-2xl font-extrabold text-[#07213e] tabular-nums">
                               {formatUahFromUsd(product.price, usdUahRate)}
                             </span>
                           )}
                           {credit && credit.eligible && (
-                            <span className="font-mono text-sm font-bold text-[#0d1f33] tabular-nums">
+                            <span className="font-mono text-sm font-bold text-[#0f2740] tabular-nums">
                               ({tr('повна ціна:', 'полная цена:')} {formatUahFromUsd(product.price, usdUahRate)})
                             </span>
                           )}
@@ -421,7 +586,7 @@ export function ProductModal({
                         </div>
 
                         {credit && credit.eligible ? (
-                          <div className="rounded-xl border border-sky-200 bg-[#eff6fc]/90 p-3 space-y-2">
+                          <div className="rounded-xl border border-sky-200 bg-[#eff6fc]/95 p-3 space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-[11px] font-extrabold text-[#07213e]">
                                 {tr('Держпрограма Ощадбанк · 0% у 1-й рік', 'Госпрограмма Ощадбанк · 0% в 1-й год')}
@@ -444,11 +609,11 @@ export function ProductModal({
                               </div>
                             </div>
                             <div className="grid grid-cols-3 gap-2 text-[11px] font-mono">
-                              <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-sky-100">
+                              <div className="rounded-lg bg-white px-2.5 py-1.5 border border-sky-100">
                                 <div className="text-[10px] text-[#1c3d5e] font-sans">{tr('1-й рік (0%)', '1-й год (0%)')}</div>
                                 <div className="font-extrabold text-[#0b66b2] tabular-nums">{formatPlainUah(credit.year1MonthlyUah)}</div>
                               </div>
-                              <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-sky-100">
+                              <div className="rounded-lg bg-white px-2.5 py-1.5 border border-sky-100">
                                 <div className="text-[10px] text-[#1c3d5e] font-sans">
                                   {credit.year2MonthlyUah > 0 ? tr('2-й рік (5%)', '2-й год (5%)') : tr('Комісія 1.5%', 'Комиссия 1.5%')}
                                 </div>
@@ -458,7 +623,7 @@ export function ProductModal({
                                     : formatPlainUah(credit.oneTimeCommissionUah)}
                                 </div>
                               </div>
-                              <div className="rounded-lg bg-white/85 px-2.5 py-1.5 border border-sky-100">
+                              <div className="rounded-lg bg-white px-2.5 py-1.5 border border-sky-100">
                                 <div className="text-[10px] text-[#1c3d5e] font-sans">
                                   {credit.overMaxLimit ? tr('Внесок понад 480к', 'Взнос свыше 480к') : tr('Сума кредиту', 'Сумма кредита')}
                                 </div>
@@ -488,7 +653,7 @@ export function ProductModal({
                             </div>
                           </div>
                         ) : panelConditional?.conditionalEligible ? (
-                          <div className="rounded-xl border border-sky-200 bg-[#eff6fc]/90 p-3 space-y-2">
+                          <div className="rounded-xl border border-sky-200 bg-[#eff6fc]/95 p-3 space-y-2">
                             <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-[11px] font-extrabold text-[#07213e]">
                                 {tr('Розстрочка Ощадбанк 0% · при покупці > 10 000 ₴', 'Рассрочка Ощадбанк 0% · при покупке > 10 000 ₴')}
@@ -543,37 +708,134 @@ export function ProductModal({
                 )}
               </div>
 
-              <div className="flex items-center gap-2 text-xs font-semibold text-[#169374] mb-4">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#0f766e]">
                 <CheckCircle2 className="w-4 h-4 shrink-0" />
                 <span>
                   {isRussian ? product.statusLabelRu ?? (product.inStock ? 'В наличии на складе в Одессе' : 'Поставка под заказ') : product.inStock ? 'В наявності на складі в Одесі' : 'Поставка під замовлення'} · {tr('Офіційна гарантія')}
                 </span>
               </div>
 
-              {specs.length > 0 && (
-                <div className="border border-slate-200 rounded-xl p-3.5 bg-slate-50/70 space-y-2 mb-4">
-                  {specs.map(([k, v]) => (
-                    <div key={k} className="flex justify-between text-xs gap-3">
-                      <span className="text-slate-500">{k}</span>
-                      <span className="font-bold text-[#0d1f33]">{v}</span>
+              {/* Primary CTAs right below price & availability */}
+              <div className="space-y-2 pt-1">
+                <div className="flex flex-wrap gap-2.5">
+                  {canBuyDirect && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onAddToCart(product);
+                        onClose();
+                      }}
+                      className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#0d1f33] hover:text-white text-sm font-bold shadow-xs transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      <ShoppingBag className="w-4 h-4" />
+                      {tr('Додати в кошик', 'Добавить в корзину')}
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onClose();
+                      onRequestQuote(product);
+                    }}
+                    className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#0b66b2] hover:bg-[#08508e] text-white text-sm font-bold shadow-xs transition-colors whitespace-nowrap cursor-pointer"
+                  >
+                    {tr('Оформити в розстрочку 0%', 'Оформить в рассрочку 0%')}
+                    <ArrowUpRight className="w-4 h-4" />
+                  </button>
+                </div>
+                <div className="text-center text-[11px] text-slate-600">
+                  <a
+                    href={COMPANY_INFO.phone1Href}
+                    onClick={() => track({ name: 'phone_click', placement: 'section', scenario: 'unspecified' })}
+                    className="inline-flex items-center gap-1.5 font-semibold text-[#0b66b2] hover:underline"
+                  >
+                    <PhoneCall className="w-3 h-3" />
+                    {tr('Швидке уточнення по телефону:', 'Быстрое уточнение по телефону:')} {COMPANY_INFO.phone1}
+                  </a>
+                </div>
+              </div>
+
+              {kitComponents.length > 0 && (
+                <section
+                  aria-label={tr('Склад комплекту та артикули', 'Состав комплекта и артикулы')}
+                  className="rounded-xl border border-sky-200/90 bg-sky-50/55 p-3.5 space-y-2"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-[11px] font-extrabold uppercase tracking-wide text-[#07213e]">
+                      {tr('Склад комплекту (SKU комплектуючих)', 'Состав комплекта (SKU комплектующих)')}
+                    </div>
+                    <span className="text-[10.5px] font-mono font-semibold text-[#0b66b2]">
+                      {tr('SKU комплекту:', 'SKU комплекта:')} {product.sku}
+                    </span>
+                  </div>
+                  <div className="divide-y divide-sky-100 rounded-lg border border-sky-100 bg-white overflow-hidden">
+                    {kitComponents.map((comp) => {
+                      const compTitle = isRussian
+                        ? comp.product.titleRu ?? localizeCatalogText(comp.product.title)
+                        : comp.product.title;
+                      const roleLabel =
+                        comp.role === 'inverter'
+                          ? tr('Інвертор', 'Инвертор')
+                          : comp.role === 'battery'
+                            ? tr('АКБ', 'АКБ')
+                            : tr('Панелі', 'Панели');
+                      return (
+                        <div
+                          key={`${comp.role}-${comp.product.id}`}
+                          className="px-3 py-2 flex items-center justify-between gap-3 text-xs"
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="text-[10px] font-bold uppercase tracking-wide text-[#0b66b2] shrink-0">
+                                {roleLabel}{comp.qty > 1 ? ` ×${comp.qty}` : ''}
+                              </span>
+                              {onSelectProduct ? (
+                                <button
+                                  type="button"
+                                  onClick={() => onSelectProduct(comp.product)}
+                                  className="font-semibold text-[#07213e] hover:text-[#0b66b2] hover:underline truncate text-left cursor-pointer"
+                                  title={compTitle}
+                                >
+                                  {compTitle}
+                                </button>
+                              ) : (
+                                <span className="font-semibold text-[#07213e] truncate" title={compTitle}>
+                                  {compTitle}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <span className="font-mono text-[11px] font-bold text-[#0f2740] bg-slate-100 border border-slate-200 rounded px-2 py-0.5 whitespace-nowrap shrink-0">
+                            SKU {comp.sku || '—'}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {extraSpecs.length > 0 && (
+                <div className="rounded-xl border border-slate-200 bg-white/95 p-3.5 space-y-2">
+                  <div className="text-[11px] font-extrabold uppercase tracking-wide text-slate-500">
+                    {tr('Додаткові характеристики', 'Дополнительные характеристики')}
+                  </div>
+                  {extraSpecs.map(([k, v]) => (
+                    <div key={k} className="flex justify-between text-xs gap-3 pt-1.5 border-t border-slate-100 first:border-t-0 first:pt-0">
+                      <span className="text-slate-600">{k}</span>
+                      <span className="font-bold text-[#07213e] text-right">{v}</span>
                     </div>
                   ))}
                 </div>
               )}
 
-              {description && (
-                <p className="text-xs text-slate-600 leading-relaxed whitespace-pre-line max-h-36 overflow-y-auto pr-1 mb-4">
-                  {description}
-                </p>
-              )}
-
-              <div className="rounded-xl border border-slate-200 bg-[#f8fafc] p-3 space-y-1.5 text-[11px] text-slate-600">
-                <div className="flex items-center gap-2">
-                  <Truck className="w-3.5 h-3.5 text-[#1769aa] shrink-0" />
+              <div className="rounded-xl border border-slate-200/90 bg-white/80 p-3 space-y-1.5 text-xs text-slate-700">
+                <div className="flex items-start gap-2">
+                  <Truck className="w-3.5 h-3.5 text-[#0b66b2] shrink-0 mt-0.5" />
                   <span>{tr('Самовивіз в Одесі (вул. Європейська, 93) або Нова Пошта по Україні', 'Самовывоз в Одессе (ул. Европейская, 93) или Новая Почта по Украине')}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[#169374] shrink-0" />
+                <div className="flex items-start gap-2">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[#0f766e] shrink-0 mt-0.5" />
                   <span>{tr('Безкоштовна перевірка сумісності інвертора/АКБ · Оплата: готівка, ФОП, ТОВ з ПДВ', 'Бесплатная проверка совместимости инвертора/АКБ · Оплата: наличные, ФЛП, ООО с НДС')}</span>
                 </div>
               </div>
@@ -581,47 +843,7 @@ export function ProductModal({
               <VerifiedWarrantyBadge
                 variant="product"
                 brand={product.brand}
-                className="mt-2.5"
               />
-            </div>
-
-            <div className="space-y-2 pt-3 border-t border-slate-200">
-              <div className="flex flex-wrap gap-2.5">
-                {canBuyDirect && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onAddToCart(product);
-                      onClose();
-                    }}
-                    className="flex-1 inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-lg bg-[#f59e0b] hover:bg-[#d97706] text-[#0d1f33] hover:text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
-                  >
-                    <ShoppingBag className="w-4 h-4" />
-                    {tr('Додати в кошик', 'Добавить в корзину')}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => {
-                    onClose();
-                    onRequestQuote(product);
-                  }}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#1769aa] hover:bg-[#12568c] text-white text-sm font-bold transition-colors whitespace-nowrap cursor-pointer"
-                >
-                  {tr('Оформити в розстрочку 0%', 'Оформить в рассрочку 0%')}
-                  <ArrowUpRight className="w-4 h-4" />
-                </button>
-              </div>
-              <div className="text-center text-[11px] text-slate-500">
-                <a
-                  href={COMPANY_INFO.phone1Href}
-                  onClick={() => track({ name: 'phone_click', placement: 'section', scenario: 'unspecified' })}
-                  className="inline-flex items-center gap-1.5 font-semibold text-[#1769aa] hover:underline"
-                >
-                  <PhoneCall className="w-3 h-3" />
-                  {tr('Швидке уточнення по телефону:', 'Быстрое уточнение по телефону:')} {COMPANY_INFO.phone1}
-                </a>
-              </div>
             </div>
           </div>
         </div>

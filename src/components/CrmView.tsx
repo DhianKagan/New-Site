@@ -548,6 +548,7 @@ function CrmWorkspace({
   const [postImportMediaWarning, setPostImportMediaWarning] = useState('');
   const [auditModalOpen, setAuditModalOpen] = useState(false);
   const [auditInitialTab, setAuditInitialTab] = useState<CatalogAuditTab>('all');
+  const [applyingAuditSkus, setApplyingAuditSkus] = useState(false);
   const [exportingExcel, setExportingExcel] = useState(false);
   const [importingExcel, setImportingExcel] = useState(false);
   const [applyingExcelImport, setApplyingExcelImport] = useState(false);
@@ -1367,6 +1368,39 @@ function CrmWorkspace({
       throw err;
     } finally {
       setBulkUpdatingProducts(false);
+    }
+  }
+
+  async function handleApplyAuditSkuUpdates(updates: Array<{ id: string; sku: string }>) {
+    setApplyingAuditSkus(true);
+    setCatalogMsg('');
+    try {
+      const resp = await authFetch('/api/crm/products/dedupe-skus', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ updates }),
+      });
+      const data = (await resp.json().catch(() => ({}))) as { updatedCount?: number; error?: string };
+      if (!resp.ok) {
+        throw new Error(data.error || tr('Не вдалося оновити SKU товарів', 'Не удалось обновить SKU товаров'));
+      }
+      await syncCatalogWithParent();
+      await loadDiagnostics();
+      const count = Number(data.updatedCount ?? updates.length);
+      const message = tr(
+        `Призначено нові унікальні SKU для ${count} поз.`,
+        `Назначены новые уникальные SKU для ${count} поз.`,
+      );
+      setCatalogMsg(message);
+      notify?.({ type: 'success', message });
+    } catch (err) {
+      const msg =
+        (err as { message?: string })?.message ||
+        tr('Помилка генерації нових SKU', 'Ошибка генерации новых SKU');
+      notify?.({ type: 'error', message: msg });
+      throw err;
+    } finally {
+      setApplyingAuditSkus(false);
     }
   }
 
@@ -3917,7 +3951,10 @@ function CrmWorkspace({
         open={auditModalOpen}
         onOpenChange={setAuditModalOpen}
         report={catalogAuditReport}
+        allProducts={products}
         initialTab={auditInitialTab}
+        applyingSkus={applyingAuditSkus}
+        onApplySkuUpdates={handleApplyAuditSkuUpdates}
         onEditProduct={(p) => {
           setAuditModalOpen(false);
           openEditProductModal(p);

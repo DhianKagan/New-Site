@@ -796,6 +796,153 @@ export async function batchPatchProducts(input: {
   return { updatedCount: updated.length, ids: updated.map((r) => r.id) };
 }
 
+export async function batchUpdateProductSkus(
+  updates: Array<{ id: string; sku: string }>,
+): Promise<{
+  updatedCount: number;
+  updated: Array<{ id: string; sku: string }>;
+  conflicts: string[];
+  notFound: string[];
+}> {
+  const normalizedUpdates = updates.map((item) => ({
+    id: String(item.id || '').trim(),
+    sku: String(item.sku || '').trim(),
+  })).filter((item) => item.id && item.sku);
+
+  if (normalizedUpdates.length === 0) {
+    return { updatedCount: 0, updated: [], conflicts: [], notFound: [] };
+  }
+
+  const seenIds = new Set<string>();
+  const targetSkuCounts = new Map<string, number>();
+  const conflicts: string[] = [];
+
+  for (const item of normalizedUpdates) {
+    if (seenIds.has(item.id)) {
+      conflicts.push(`Повторний ID товару у запиті: ${item.id}`);
+    }
+    seenIds.add(item.id);
+    const skuKey = item.sku.toLowerCase();
+    targetSkuCounts.set(skuKey, (targetSkuCounts.get(skuKey) || 0) + 1);
+  }
+
+  for (const [skuKey, countVal] of targetSkuCounts.entries()) {
+    if (countVal > 1) {
+      conflicts.push(`Дублюється цільовий SKU у запиті: ${skuKey}`);
+    }
+  }
+
+  if (conflicts.length > 0) {
+    return { updatedCount: 0, updated: [], conflicts, notFound: [] };
+  }
+
+  const updateById = new Map(normalizedUpdates.map((item) => [item.id, item.sku]));
+
+  const validateAgainstExisting = (existingRows: Array<{ id: string; sku: string }>) => {
+    const existingById = new Map(existingRows.map((row) => [row.id, String(row.sku || '').trim()]));
+    const notFound: string[] = [];
+    const foundConflicts: string[] = [];
+
+    const ownersBySku = new Map<string, string[]>();
+    for (const row of existingRows) {
+      const nextSku = updateById.get(row.id);
+      const effectiveSku = (nextSku !== undefined ? nextSku : String(row.sku || '')).trim();
+      if (!effectiveSku) continue;
+      const key = effectiveSku.toLowerCase();
+      const owners = ownersBySku.get(key);
+      if (owners) owners.push(row.id);
+      else ownersBySku.set(key, [row.id]);
+    }
+
+    for (const item of normalizedUpdates) {
+      if (!existingById.has(item.id)) {
+        notFound.push(item.id);
+        continue;
+      }
+      const owners = ownersBySku.get(item.sku.toLowerCase()) || [];
+      if (owners.some((ownerId) => ownerId !== item.id)) {
+        foundConflicts.push(`SKU «${item.sku}» вже використовується іншим товаром`);
+      }
+    }
+
+    return {
+      existingById,
+      notFound,
+      conflicts: Array.from(new Set(foundConflicts)),
+    };
+  };
+
+  if (!isDatabaseConfigured()) {
+    const list = getInMemoryCatalog();
+    const check = validateAgainstExisting(list.map((p) => ({ id: p.id, sku: p.sku })));
+    if (check.conflicts.length > 0) {
+      return { updatedCount: 0, updated: [], conflicts: check.conflicts, notFound: check.notFound };
+    }
+    const updated: Array<{ id: string; sku: string }> = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const nextSku = updateById.get(list[i].id);
+      if (nextSku === undefined) continue;
+      list[i] = {
+        ...list[i],
+        sku: nextSku,
+      };
+      updated.push({ id: list[i].id, sku: nextSku });
+    }
+    if (updated.length > 0) {
+      await invalidateCatalogCache();
+    }
+    return { updatedCount: updated.length, updated, conflicts: [], notFound: check.notFound };
+  }
+
+  const db = getDb();
+  const now = new Date().toISOString();
+
+  const txResult = await db.transaction(async (tx) => {
+    const allRows = await tx
+      .select({ id: schema.productsTable.id, sku: schema.productsTable.sku })
+      .from(schema.productsTable);
+
+    const check = validateAgainstExisting(allRows);
+    if (check.conflicts.length > 0) {
+      return { updated: [] as Array<{ id: string; sku: string }>, conflicts: check.conflicts, notFound: check.notFound };
+    }
+
+    const updated: Array<{ id: string; sku: string }> = [];
+    for (const item of normalizedUpdates) {
+      if (!check.existingById.has(item.id)) continue;
+      await tx
+        .update(schema.productsTable)
+        .set({ sku: item.sku, updatedAt: now })
+        .where(eq(schema.productsTable.id, item.id));
+      updated.push(item);
+    }
+
+    return { updated, conflicts: [] as string[], notFound: check.notFound };
+  });
+
+  if (txResult.conflicts.length > 0) {
+    return {
+      updatedCount: 0,
+      updated: [],
+      conflicts: txResult.conflicts,
+      notFound: txResult.notFound,
+    };
+  }
+
+  if (txResult.updated.length > 0) {
+    await invalidateCatalogCache();
+    await syncCatalogSeedFile();
+  }
+
+  return {
+    updatedCount: txResult.updated.length,
+    updated: txResult.updated,
+    conflicts: [],
+    notFound: txResult.notFound,
+  };
+}
+
+
 export async function createProduct(input: {
   title: string;
   sku: string;

@@ -109,6 +109,7 @@ import {
   batchApplyProductExcelImport,
   batchApplyProductUpdates,
   batchPatchProducts,
+  batchUpdateProductSkus,
   updateTask,
   upsertGoogleCustomerAccount,
 } from './server/db.ts';
@@ -145,6 +146,7 @@ import {
   noteCreateSchema,
   orderCreateSchema,
   productBulkPatchSchema,
+  productBulkSkuUpdateSchema,
   productCreateSchema,
   productPatchSchema,
   PRODUCT_REVIEW_ID_REGEX,
@@ -3210,6 +3212,28 @@ async function startServer() {
     const result = await batchPatchProducts(parsed.data);
     invalidatePublicResponseCaches();
     res.json(result);
+  }));
+
+  app.patch('/api/crm/products/dedupe-skus', requireRoles('admin', 'manager'), asyncHandler(async (req, res) => {
+    const parsed = productBulkSkuUpdateSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Некоректні дані для оновлення SKU' });
+      return;
+    }
+    const result = await batchUpdateProductSkus(parsed.data.updates);
+    if (result.conflicts.length > 0) {
+      res.status(409).json({
+        error: result.conflicts[0] || 'Виявлено конфлікт SKU при збереженні',
+        conflicts: result.conflicts,
+      });
+      return;
+    }
+    invalidatePublicResponseCaches();
+    res.json({
+      updatedCount: result.updatedCount,
+      updated: result.updated,
+      notFound: result.notFound,
+    });
   }));
 
   app.patch('/api/crm/products/:id', requireRoles('admin', 'manager'), asyncHandler(async (req, res) => {

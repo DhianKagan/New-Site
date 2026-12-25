@@ -1,4 +1,11 @@
 import type { Product, ProductCategory } from '../types.ts';
+import {
+  extractBatteryCapacityKwh,
+  extractProductInverterPowerKw,
+  extractSolarPanelPowerW,
+} from './productSpecs.ts';
+
+export { extractBatteryCapacityKwh, extractSolarPanelPowerW };
 
 export function getEffectiveProductCategory(product: Product): ProductCategory {
   return product.isKit ? 'kits' : product.cat;
@@ -254,31 +261,7 @@ export const INVERTER_POWER_FILTERS: InverterPowerRangeFilter[] = [
 
 export function extractInverterPowerKw(product: Product): number | null {
   if (product.cat !== 'inverters') return null;
-
-  const powerSpec = product.specs.find(([k]) => /потужн|мощн|power/i.test(k));
-  if (powerSpec) {
-    const rawVal = powerSpec[1].replace(',', '.');
-    const match = rawVal.match(/(\d+(?:\.\d+)?)/);
-    if (match) {
-      const num = Number.parseFloat(match[1]);
-      if (Number.isFinite(num) && num > 0) {
-        const isWattsOnly =
-          /(?:^|\s|\d)(?:Вт|W)(?![a-zA-Zа-яА-ЯіІїЇєЄґҐ])/i.test(rawVal) &&
-          !/(?:кВт|kW)/i.test(rawVal);
-        return isWattsOnly ? num / 1000 : num;
-      }
-    }
-  }
-
-  const titleMatch = product.title
-    .replace(',', '.')
-    .match(/(\d+(?:\.\d+)?)\s*(?:кВт|kW)(?![a-zA-Zа-яА-ЯіІїЇєЄґҐ])/i);
-  if (titleMatch) {
-    const num = Number.parseFloat(titleMatch[1]);
-    if (Number.isFinite(num) && num > 0) return num;
-  }
-
-  return null;
+  return extractProductInverterPowerKw(product);
 }
 
 export function matchesInverterPowerRanges(
@@ -346,6 +329,72 @@ export function matchesInverterPowerBounds(
   if (kw === null) return false;
   if (minKw !== null && kw < minKw) return false;
   if (maxKw !== null && kw > maxKw) return false;
+  return true;
+}
+
+export function extractPanelPowerW(product: Product): number | null {
+  return extractSolarPanelPowerW(product);
+}
+
+export function computePanelPowerBounds(products: Product[]): { min: number; max: number } {
+  let min = Infinity;
+  let max = 0;
+  for (const product of products) {
+    if (product.isVisible === false) continue;
+    const w = extractSolarPanelPowerW(product);
+    if (w === null || w <= 0) continue;
+    if (w < min) min = w;
+    if (w > max) max = w;
+  }
+  if (!Number.isFinite(min) || max <= 0) return { min: 0, max: 0 };
+  return {
+    min: Math.floor(min / 5) * 5,
+    max: Math.ceil(max / 5) * 5,
+  };
+}
+
+export function matchesPanelPowerBounds(
+  product: Product,
+  minW: number | null,
+  maxW: number | null,
+): boolean {
+  if (minW === null && maxW === null) return true;
+  const w = extractSolarPanelPowerW(product);
+  if (w === null) return false;
+  if (minW !== null && w < minW) return false;
+  if (maxW !== null && w > maxW) return false;
+  return true;
+}
+
+export function computeBatteryCapacityBounds(products: Product[]): { min: number; max: number } {
+  let min = Infinity;
+  let max = 0;
+  for (const product of products) {
+    if (product.isVisible === false) continue;
+    if (product.cat !== 'batteries' && !product.isKit && product.cat !== 'kits') continue;
+    const kwh = extractBatteryCapacityKwh(product);
+    if (kwh === null || kwh <= 0) continue;
+    if (kwh < min) min = kwh;
+    if (kwh > max) max = kwh;
+  }
+  if (!Number.isFinite(min) || max <= 0) return { min: 0, max: 0 };
+  return {
+    min: Math.floor(min),
+    max: Math.ceil(max),
+  };
+}
+
+export function matchesBatteryCapacityBounds(
+  product: Product,
+  minKwh: number | null,
+  maxKwh: number | null,
+): boolean {
+  if (minKwh === null && maxKwh === null) return true;
+  if (product.cat !== 'batteries' && !product.isKit && product.cat !== 'kits') return false;
+  const kwh = extractBatteryCapacityKwh(product);
+  if (kwh === null) return false;
+  if (minKwh !== null && kwh < minKwh) return false;
+  if (maxKwh !== null && kwh > maxKwh) return false;
   return true;
 }
 
@@ -448,6 +497,10 @@ export function computeEquipmentTypeCounts(
     powerRanges?: InverterPowerRangeId[];
     minPowerKw?: number | null;
     maxPowerKw?: number | null;
+    minPanelW?: number | null;
+    maxPanelW?: number | null;
+    minBatteryKwh?: number | null;
+    maxBatteryKwh?: number | null;
     inStockOnly?: boolean;
     query?: string;
     skuQuery?: string;
@@ -462,6 +515,10 @@ export function computeEquipmentTypeCounts(
     powerRanges = [],
     minPowerKw = null,
     maxPowerKw = null,
+    minPanelW = null,
+    maxPanelW = null,
+    minBatteryKwh = null,
+    maxBatteryKwh = null,
     inStockOnly = false,
     query = '',
     skuQuery = '',
@@ -475,6 +532,8 @@ export function computeEquipmentTypeCounts(
     if (!matchesBrandFilters(p, selectedBrands, dropdownBrand)) return false;
     if (!matchesInverterPowerRanges(p, powerRanges)) return false;
     if (!matchesInverterPowerBounds(p, minPowerKw, maxPowerKw)) return false;
+    if (!matchesPanelPowerBounds(p, minPanelW, maxPanelW)) return false;
+    if (!matchesBatteryCapacityBounds(p, minBatteryKwh, maxBatteryKwh)) return false;
     if (!matchesPriceRange(p, minPrice, maxPrice, usdUahRate)) return false;
     if (!matchesSkuFilter(p, skuQuery)) return false;
     if (inStockOnly && !p.inStock) return false;
@@ -512,6 +571,10 @@ export function computeFeaturedBrandCounts(
     powerRanges?: InverterPowerRangeId[];
     minPowerKw?: number | null;
     maxPowerKw?: number | null;
+    minPanelW?: number | null;
+    maxPanelW?: number | null;
+    minBatteryKwh?: number | null;
+    maxBatteryKwh?: number | null;
     minPrice?: number | null;
     maxPrice?: number | null;
     usdUahRate?: number | null;
@@ -526,6 +589,10 @@ export function computeFeaturedBrandCounts(
     powerRanges = [],
     minPowerKw = null,
     maxPowerKw = null,
+    minPanelW = null,
+    maxPanelW = null,
+    minBatteryKwh = null,
+    maxBatteryKwh = null,
     minPrice = null,
     maxPrice = null,
     usdUahRate = null,
@@ -538,6 +605,8 @@ export function computeFeaturedBrandCounts(
     if (inStockOnly && !p.inStock) return false;
     if (!matchesInverterPowerRanges(p, powerRanges)) return false;
     if (!matchesInverterPowerBounds(p, minPowerKw, maxPowerKw)) return false;
+    if (!matchesPanelPowerBounds(p, minPanelW, maxPanelW)) return false;
+    if (!matchesBatteryCapacityBounds(p, minBatteryKwh, maxBatteryKwh)) return false;
     if (!matchesPriceRange(p, minPrice, maxPrice, usdUahRate)) return false;
     if (!matchesSkuFilter(p, skuQuery)) return false;
     return true;

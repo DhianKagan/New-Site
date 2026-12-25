@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Search, ChevronLeft, ChevronRight, X, MessageSquarePlus, SlidersHorizontal, Zap, Layers, Scale, Banknote, Calculator, Hash } from 'lucide-react';
+import { Search, ChevronLeft, ChevronRight, X, MessageSquarePlus, SlidersHorizontal, Zap, Layers, Scale, Banknote, Calculator, Hash, Sun, BatteryCharging } from 'lucide-react';
 import type { Product, ProductCategory } from '../types.ts';
 import { PerformanceProfiler } from './PerformanceProfiler.tsx';
 import { ProductCardSkeleton } from './CatalogSkeletons.tsx';
@@ -13,18 +13,22 @@ import { formatUahFromUsd, type ExchangeRateDisplayMeta } from '../lib/currency.
 import { getProductMonthlyAnchor } from '../lib/installment.ts';
 import { tr } from '../lib/i18n.ts';
 import {
+  computeBatteryCapacityBounds,
   computeEquipmentTypeCounts,
   computeFeaturedBrandCounts,
   computeInverterPowerBounds,
+  computePanelPowerBounds,
   computePriceBounds,
   EQUIPMENT_TYPE_FILTERS,
   FEATURED_BRAND_FILTERS,
   filterAndRankProductsBySearch,
   getEffectiveProductCategory,
   getProductSearchSuggestions,
+  matchesBatteryCapacityBounds,
   matchesBrandFilters,
   matchesEquipmentTypes,
   matchesInverterPowerBounds,
+  matchesPanelPowerBounds,
   matchesPriceRange,
   matchesProductCategory,
   matchesSkuFilter,
@@ -99,6 +103,10 @@ export function ShopView({
   const [selectedBrands, setSelectedBrands] = useState<string[]>([]);
   const [powerMinInput, setPowerMinInput] = useState('');
   const [powerMaxInput, setPowerMaxInput] = useState('');
+  const [panelPowerMinInput, setPanelPowerMinInput] = useState('');
+  const [panelPowerMaxInput, setPanelPowerMaxInput] = useState('');
+  const [batteryKwhMinInput, setBatteryKwhMinInput] = useState('');
+  const [batteryKwhMaxInput, setBatteryKwhMaxInput] = useState('');
   const [priceMinInput, setPriceMinInput] = useState('');
   const [priceMaxInput, setPriceMaxInput] = useState('');
   const [sort, setSort] = useState<'default' | 'asc' | 'desc'>('default');
@@ -231,6 +239,20 @@ export function ShopView({
   );
   const hasActivePowerFilter = activeMinPowerKw !== null || activeMaxPowerKw !== null;
 
+  const panelPowerBounds = useMemo(() => computePanelPowerBounds(products), [products]);
+  const { min: activeMinPanelW, max: activeMaxPanelW } = useMemo(
+    () => normalizePriceBounds(panelPowerMinInput, panelPowerMaxInput),
+    [panelPowerMinInput, panelPowerMaxInput],
+  );
+  const hasActivePanelPowerFilter = activeMinPanelW !== null || activeMaxPanelW !== null;
+
+  const batteryKwhBounds = useMemo(() => computeBatteryCapacityBounds(products), [products]);
+  const { min: activeMinBatteryKwh, max: activeMaxBatteryKwh } = useMemo(
+    () => normalizePowerBounds(batteryKwhMinInput, batteryKwhMaxInput),
+    [batteryKwhMinInput, batteryKwhMaxInput],
+  );
+  const hasActiveBatteryKwhFilter = activeMinBatteryKwh !== null || activeMaxBatteryKwh !== null;
+
   const equipmentTypeCounts = useMemo(
     () =>
       computeEquipmentTypeCounts(products, {
@@ -238,6 +260,10 @@ export function ShopView({
         dropdownBrand: brand,
         minPowerKw: activeMinPowerKw,
         maxPowerKw: activeMaxPowerKw,
+        minPanelW: activeMinPanelW,
+        maxPanelW: activeMaxPanelW,
+        minBatteryKwh: activeMinBatteryKwh,
+        maxBatteryKwh: activeMaxBatteryKwh,
         inStockOnly,
         query,
         skuQuery: skuFilter,
@@ -245,7 +271,7 @@ export function ShopView({
         maxPrice: activeMaxPrice,
         usdUahRate,
       }),
-    [products, selectedBrands, brand, activeMinPowerKw, activeMaxPowerKw, inStockOnly, query, skuFilter, activeMinPrice, activeMaxPrice, usdUahRate],
+    [products, selectedBrands, brand, activeMinPowerKw, activeMaxPowerKw, activeMinPanelW, activeMaxPanelW, activeMinBatteryKwh, activeMaxBatteryKwh, inStockOnly, query, skuFilter, activeMinPrice, activeMaxPrice, usdUahRate],
   );
 
   const featuredBrandCounts = useMemo(
@@ -258,11 +284,15 @@ export function ShopView({
         skuQuery: skuFilter,
         minPowerKw: activeMinPowerKw,
         maxPowerKw: activeMaxPowerKw,
+        minPanelW: activeMinPanelW,
+        maxPanelW: activeMaxPanelW,
+        minBatteryKwh: activeMinBatteryKwh,
+        maxBatteryKwh: activeMaxBatteryKwh,
         minPrice: activeMinPrice,
         maxPrice: activeMaxPrice,
         usdUahRate,
       }),
-    [products, cat, selectedEquipmentTypes, inStockOnly, query, skuFilter, activeMinPowerKw, activeMaxPowerKw, activeMinPrice, activeMaxPrice, usdUahRate],
+    [products, cat, selectedEquipmentTypes, inStockOnly, query, skuFilter, activeMinPowerKw, activeMaxPowerKw, activeMinPanelW, activeMaxPanelW, activeMinBatteryKwh, activeMaxBatteryKwh, activeMinPrice, activeMaxPrice, usdUahRate],
   );
 
   const filtered = useMemo(() => {
@@ -272,6 +302,8 @@ export function ShopView({
       if (!matchesEquipmentTypes(p, selectedEquipmentTypes)) return false;
       if (!matchesBrandFilters(p, selectedBrands, brand)) return false;
       if (!matchesInverterPowerBounds(p, activeMinPowerKw, activeMaxPowerKw)) return false;
+      if (!matchesPanelPowerBounds(p, activeMinPanelW, activeMaxPanelW)) return false;
+      if (!matchesBatteryCapacityBounds(p, activeMinBatteryKwh, activeMaxBatteryKwh)) return false;
       if (!matchesPriceRange(p, activeMinPrice, activeMaxPrice, usdUahRate)) return false;
       if (!matchesSkuFilter(p, skuFilter)) return false;
       if (inStockOnly && !p.inStock) return false;
@@ -287,7 +319,7 @@ export function ShopView({
       return [...searched].sort((a, b) => b.price - a.price);
     }
     return searched;
-  }, [products, cat, selectedEquipmentTypes, brand, selectedBrands, activeMinPowerKw, activeMaxPowerKw, activeMinPrice, activeMaxPrice, usdUahRate, skuFilter, inStockOnly, query, sort]);
+  }, [products, cat, selectedEquipmentTypes, brand, selectedBrands, activeMinPowerKw, activeMaxPowerKw, activeMinPanelW, activeMaxPanelW, activeMinBatteryKwh, activeMaxBatteryKwh, activeMinPrice, activeMaxPrice, usdUahRate, skuFilter, inStockOnly, query, sort]);
 
   const suggestionPool = useMemo(() => {
     const visibleProducts = products.filter((p) => p.isVisible !== false);
@@ -382,6 +414,18 @@ export function ShopView({
     setPage(1);
   }
 
+  function handleResetPanelPowerFilter() {
+    setPanelPowerMinInput('');
+    setPanelPowerMaxInput('');
+    setPage(1);
+  }
+
+  function handleResetBatteryKwhFilter() {
+    setBatteryKwhMinInput('');
+    setBatteryKwhMaxInput('');
+    setPage(1);
+  }
+
   function handleDropdownBrandChange(nextBrand: string) {
     if (nextBrand === 'all') {
       setBrand('all');
@@ -421,6 +465,33 @@ export function ShopView({
     }
     return '';
   }, [hasActivePowerFilter, activeMinPowerKw, activeMaxPowerKw]);
+  const activePanelPowerLabel = useMemo(() => {
+    if (!hasActivePanelPowerFilter) return '';
+    if (activeMinPanelW !== null && activeMaxPanelW !== null) {
+      return `${activeMinPanelW}–${activeMaxPanelW} Вт`;
+    }
+    if (activeMinPanelW !== null) {
+      return `${tr('від', 'от')} ${activeMinPanelW} Вт`;
+    }
+    if (activeMaxPanelW !== null) {
+      return `${tr('до', 'до')} ${activeMaxPanelW} Вт`;
+    }
+    return '';
+  }, [hasActivePanelPowerFilter, activeMinPanelW, activeMaxPanelW]);
+  const activeBatteryKwhLabel = useMemo(() => {
+    if (!hasActiveBatteryKwhFilter) return '';
+    const unit = tr('кВт·год', 'кВт·ч');
+    if (activeMinBatteryKwh !== null && activeMaxBatteryKwh !== null) {
+      return `${activeMinBatteryKwh}–${activeMaxBatteryKwh} ${unit}`;
+    }
+    if (activeMinBatteryKwh !== null) {
+      return `${tr('від', 'от')} ${activeMinBatteryKwh} ${unit}`;
+    }
+    if (activeMaxBatteryKwh !== null) {
+      return `${tr('до', 'до')} ${activeMaxBatteryKwh} ${unit}`;
+    }
+    return '';
+  }, [hasActiveBatteryKwhFilter, activeMinBatteryKwh, activeMaxBatteryKwh]);
   const activePriceLabel = useMemo(() => {
     if (!hasActivePriceFilter) return '';
     const formatVal = (val: number) => `${val.toLocaleString('uk-UA')} ${priceCurrencyUnit}`;
@@ -449,6 +520,10 @@ export function ShopView({
     setSelectedBrands([]);
     setPowerMinInput('');
     setPowerMaxInput('');
+    setPanelPowerMinInput('');
+    setPanelPowerMaxInput('');
+    setBatteryKwhMinInput('');
+    setBatteryKwhMaxInput('');
     setPriceMinInput('');
     setPriceMaxInput('');
     setSkuFilter('');
@@ -466,6 +541,10 @@ export function ShopView({
     setSelectedBrands([]);
     setPowerMinInput('');
     setPowerMaxInput('');
+    setPanelPowerMinInput('');
+    setPanelPowerMaxInput('');
+    setBatteryKwhMinInput('');
+    setBatteryKwhMaxInput('');
     setPriceMinInput('');
     setPriceMaxInput('');
     setSkuFilter('');
@@ -1313,6 +1392,297 @@ export function ShopView({
                   </div>
                 )}
               </div>
+
+              {panelPowerBounds.max > 0 &&
+                (cat === 'all' || cat === 'panels' || selectedEquipmentTypes.includes('panels') || hasActivePanelPowerFilter) && (
+                  <div className="pt-4 mt-4 border-t border-sky-200/80">
+                    <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-sky-200/80">
+                      <div className="flex items-center gap-2 text-xs font-extrabold text-[#07213e] uppercase tracking-wide">
+                        <Sun className="w-3.5 h-3.5 text-[#d97706]" />
+                        <span>{tr('Потужність панелі (Вт)', 'Мощность панели (Вт)')}</span>
+                      </div>
+                      {hasActivePanelPowerFilter && (
+                        <button
+                          type="button"
+                          onClick={handleResetPanelPowerFilter}
+                          className="text-[11px] font-bold text-[#0b66b2] hover:underline cursor-pointer"
+                        >
+                          {tr('Скинути', 'Сбросить')}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="relative">
+                        <label htmlFor="shop-panel-power-min" className="block text-[10px] font-bold text-[#1c3d5e] mb-1">
+                          {tr('Від', 'От')}
+                        </label>
+                        <input
+                          id="shop-panel-power-min"
+                          type="number"
+                          min={0}
+                          max={panelPowerBounds.max || 1000}
+                          step={5}
+                          inputMode="numeric"
+                          value={panelPowerMinInput}
+                          onChange={(e) => {
+                            setPanelPowerMinInput(e.target.value);
+                            setPage(1);
+                          }}
+                          placeholder={panelPowerBounds.min > 0 ? String(panelPowerBounds.min) : '0'}
+                          aria-label={tr('Мінімальна потужність панелі (Вт)', 'Минимальная мощность панели (Вт)')}
+                          className="w-full pl-2.5 pr-7 py-1.5 rounded-lg border border-sky-200 bg-white/90 text-xs font-mono font-bold text-[#07213e] placeholder:text-[#1c3d5e]/45 focus:outline-none focus:border-[#0b66b2]"
+                        />
+                        <span className="pointer-events-none absolute right-2 bottom-1.5 text-[10px] font-bold text-[#1c3d5e]/70">
+                          Вт
+                        </span>
+                      </div>
+                      <div className="relative">
+                        <label htmlFor="shop-panel-power-max" className="block text-[10px] font-bold text-[#1c3d5e] mb-1">
+                          {tr('До', 'До')}
+                        </label>
+                        <input
+                          id="shop-panel-power-max"
+                          type="number"
+                          min={0}
+                          max={panelPowerBounds.max || 1000}
+                          step={5}
+                          inputMode="numeric"
+                          value={panelPowerMaxInput}
+                          onChange={(e) => {
+                            setPanelPowerMaxInput(e.target.value);
+                            setPage(1);
+                          }}
+                          placeholder={panelPowerBounds.max > 0 ? String(panelPowerBounds.max) : ''}
+                          aria-label={tr('Максимальна потужність панелі (Вт)', 'Максимальная мощность панели (Вт)')}
+                          className="w-full pl-2.5 pr-7 py-1.5 rounded-lg border border-sky-200 bg-white/90 text-xs font-mono font-bold text-[#07213e] placeholder:text-[#1c3d5e]/45 focus:outline-none focus:border-[#0b66b2]"
+                        />
+                        <span className="pointer-events-none absolute right-2 bottom-1.5 text-[10px] font-bold text-[#1c3d5e]/70">
+                          Вт
+                        </span>
+                      </div>
+                    </div>
+
+                    {panelPowerBounds.max > panelPowerBounds.min && (
+                      <div className="mt-3 space-y-2.5">
+                        <div>
+                          <label htmlFor="shop-panel-power-min-slider" className="flex items-center justify-between text-[11px] font-semibold text-[#1c3d5e] mb-1">
+                            <span>{tr('Мінімум Вт', 'Минимум Вт')}</span>
+                            <span className="font-mono font-bold text-[#0b66b2] tabular-nums">
+                              {activeMinPanelW ?? panelPowerBounds.min} Вт
+                            </span>
+                          </label>
+                          <input
+                            id="shop-panel-power-min-slider"
+                            type="range"
+                            min={panelPowerBounds.min}
+                            max={panelPowerBounds.max}
+                            step={5}
+                            value={Math.min(
+                              activeMaxPanelW ?? panelPowerBounds.max,
+                              Math.max(panelPowerBounds.min, activeMinPanelW ?? panelPowerBounds.min),
+                            )}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              if (val <= panelPowerBounds.min) {
+                                setPanelPowerMinInput('');
+                              } else {
+                                setPanelPowerMinInput(String(val));
+                                if (activeMaxPanelW !== null && val > activeMaxPanelW) {
+                                  setPanelPowerMaxInput(String(val));
+                                }
+                              }
+                              setPage(1);
+                            }}
+                            className="w-full h-1.5 rounded-lg accent-[#d97706] cursor-pointer"
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="shop-panel-power-max-slider" className="flex items-center justify-between text-[11px] font-semibold text-[#1c3d5e] mb-1">
+                            <span>{tr('Максимум Вт', 'Максимум Вт')}</span>
+                            <span className="font-mono font-bold text-[#0b66b2] tabular-nums">
+                              {activeMaxPanelW !== null ? `${activeMaxPanelW} Вт` : tr('Усі', 'Все')}
+                            </span>
+                          </label>
+                          <input
+                            id="shop-panel-power-max-slider"
+                            type="range"
+                            min={panelPowerBounds.min}
+                            max={panelPowerBounds.max}
+                            step={5}
+                            value={Math.max(
+                              activeMinPanelW ?? panelPowerBounds.min,
+                              Math.min(panelPowerBounds.max, activeMaxPanelW ?? panelPowerBounds.max),
+                            )}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              if (val >= panelPowerBounds.max) {
+                                setPanelPowerMaxInput('');
+                              } else {
+                                setPanelPowerMaxInput(String(val));
+                                if (activeMinPanelW !== null && val < activeMinPanelW) {
+                                  setPanelPowerMinInput(String(val));
+                                }
+                              }
+                              setPage(1);
+                            }}
+                            className="w-full h-1.5 rounded-lg accent-[#d97706] cursor-pointer"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
+
+              {batteryKwhBounds.max > 0 &&
+                (cat === 'all' ||
+                  cat === 'batteries' ||
+                  cat === 'kits' ||
+                  selectedEquipmentTypes.includes('batteries') ||
+                  selectedEquipmentTypes.includes('kits') ||
+                  hasActiveBatteryKwhFilter) && (
+                  <div className="pt-4 mt-4 border-t border-sky-200/80">
+                    <div className="flex items-center justify-between gap-2 pb-3 mb-3 border-b border-sky-200/80">
+                      <div className="flex items-center gap-2 text-xs font-extrabold text-[#07213e] uppercase tracking-wide">
+                        <BatteryCharging className="w-3.5 h-3.5 text-[#0d9488]" />
+                        <span>{tr('Ємність АКБ (кВт·год)', 'Ёмкость АКБ (кВт·ч)')}</span>
+                      </div>
+                      {hasActiveBatteryKwhFilter && (
+                        <button
+                          type="button"
+                          onClick={handleResetBatteryKwhFilter}
+                          className="text-[11px] font-bold text-[#0b66b2] hover:underline cursor-pointer"
+                        >
+                          {tr('Скинути', 'Сбросить')}
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2">
+                      <div className="relative">
+                        <label htmlFor="shop-battery-kwh-min" className="block text-[10px] font-bold text-[#1c3d5e] mb-1">
+                          {tr('Від', 'От')}
+                        </label>
+                        <input
+                          id="shop-battery-kwh-min"
+                          type="number"
+                          min={0}
+                          max={batteryKwhBounds.max || 100}
+                          step={0.5}
+                          inputMode="decimal"
+                          value={batteryKwhMinInput}
+                          onChange={(e) => {
+                            setBatteryKwhMinInput(e.target.value);
+                            setPage(1);
+                          }}
+                          placeholder={batteryKwhBounds.min > 0 ? String(batteryKwhBounds.min) : '0'}
+                          aria-label={tr('Мінімальна ємність АКБ (кВт·год)', 'Минимальная ёмкость АКБ (кВт·ч)')}
+                          className="w-full pl-2.5 pr-11 py-1.5 rounded-lg border border-sky-200 bg-white/90 text-xs font-mono font-bold text-[#07213e] placeholder:text-[#1c3d5e]/45 focus:outline-none focus:border-[#0b66b2]"
+                        />
+                        <span className="pointer-events-none absolute right-2 bottom-1.5 text-[9.5px] font-bold text-[#1c3d5e]/70">
+                          {tr('кВт·г', 'кВт·ч')}
+                        </span>
+                      </div>
+                      <div className="relative">
+                        <label htmlFor="shop-battery-kwh-max" className="block text-[10px] font-bold text-[#1c3d5e] mb-1">
+                          {tr('До', 'До')}
+                        </label>
+                        <input
+                          id="shop-battery-kwh-max"
+                          type="number"
+                          min={0}
+                          max={batteryKwhBounds.max || 100}
+                          step={0.5}
+                          inputMode="decimal"
+                          value={batteryKwhMaxInput}
+                          onChange={(e) => {
+                            setBatteryKwhMaxInput(e.target.value);
+                            setPage(1);
+                          }}
+                          placeholder={batteryKwhBounds.max > 0 ? String(batteryKwhBounds.max) : ''}
+                          aria-label={tr('Максимальна ємність АКБ (кВт·год)', 'Максимальная ёмкость АКБ (кВт·ч)')}
+                          className="w-full pl-2.5 pr-11 py-1.5 rounded-lg border border-sky-200 bg-white/90 text-xs font-mono font-bold text-[#07213e] placeholder:text-[#1c3d5e]/45 focus:outline-none focus:border-[#0b66b2]"
+                        />
+                        <span className="pointer-events-none absolute right-2 bottom-1.5 text-[9.5px] font-bold text-[#1c3d5e]/70">
+                          {tr('кВт·г', 'кВт·ч')}
+                        </span>
+                      </div>
+                    </div>
+
+                    {batteryKwhBounds.max > batteryKwhBounds.min && (
+                      <div className="mt-3 space-y-2.5">
+                        <div>
+                          <label htmlFor="shop-battery-kwh-min-slider" className="flex items-center justify-between text-[11px] font-semibold text-[#1c3d5e] mb-1">
+                            <span>{tr('Мінімум кВт·год', 'Минимум кВт·ч')}</span>
+                            <span className="font-mono font-bold text-[#0b66b2] tabular-nums">
+                              {activeMinBatteryKwh ?? batteryKwhBounds.min} {tr('кВт·год', 'кВт·ч')}
+                            </span>
+                          </label>
+                          <input
+                            id="shop-battery-kwh-min-slider"
+                            type="range"
+                            min={batteryKwhBounds.min}
+                            max={batteryKwhBounds.max}
+                            step={0.5}
+                            value={Math.min(
+                              activeMaxBatteryKwh ?? batteryKwhBounds.max,
+                              Math.max(batteryKwhBounds.min, activeMinBatteryKwh ?? batteryKwhBounds.min),
+                            )}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              if (val <= batteryKwhBounds.min) {
+                                setBatteryKwhMinInput('');
+                              } else {
+                                setBatteryKwhMinInput(String(val));
+                                if (activeMaxBatteryKwh !== null && val > activeMaxBatteryKwh) {
+                                  setBatteryKwhMaxInput(String(val));
+                                }
+                              }
+                              setPage(1);
+                            }}
+                            className="w-full h-1.5 rounded-lg accent-[#0d9488] cursor-pointer"
+                          />
+                        </div>
+
+                        <div>
+                          <label htmlFor="shop-battery-kwh-max-slider" className="flex items-center justify-between text-[11px] font-semibold text-[#1c3d5e] mb-1">
+                            <span>{tr('Максимум кВт·год', 'Максимум кВт·ч')}</span>
+                            <span className="font-mono font-bold text-[#0b66b2] tabular-nums">
+                              {activeMaxBatteryKwh !== null
+                                ? `${activeMaxBatteryKwh} ${tr('кВт·год', 'кВт·ч')}`
+                                : tr('Усі', 'Все')}
+                            </span>
+                          </label>
+                          <input
+                            id="shop-battery-kwh-max-slider"
+                            type="range"
+                            min={batteryKwhBounds.min}
+                            max={batteryKwhBounds.max}
+                            step={0.5}
+                            value={Math.max(
+                              activeMinBatteryKwh ?? batteryKwhBounds.min,
+                              Math.min(batteryKwhBounds.max, activeMaxBatteryKwh ?? batteryKwhBounds.max),
+                            )}
+                            onChange={(e) => {
+                              const val = Number(e.target.value);
+                              if (val >= batteryKwhBounds.max) {
+                                setBatteryKwhMaxInput('');
+                              } else {
+                                setBatteryKwhMaxInput(String(val));
+                                if (activeMinBatteryKwh !== null && val < activeMinBatteryKwh) {
+                                  setBatteryKwhMinInput(String(val));
+                                }
+                              }
+                              setPage(1);
+                            }}
+                            className="w-full h-1.5 rounded-lg accent-[#0d9488] cursor-pointer"
+                          />
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                )}
             </aside>
 
             {/* Product Grid & Results */}
@@ -1334,12 +1704,38 @@ export function ShopView({
                   )}
                   {activePowerLabel && (
                     <span className="inline-flex items-center gap-1 text-[11px] text-[#07213e] font-semibold">
-                      <span>{tr('Потужність:', 'Мощность:')} {activePowerLabel}</span>
+                      <span>{tr('Інвертор:', 'Инвертор:')} {activePowerLabel}</span>
                       <button
                         type="button"
                         onClick={handleResetPowerFilter}
                         aria-label={tr('Скинути фільтр потужності', 'Сбросить фильтр мощности')}
                         className="p-0.5 rounded hover:bg-sky-100 text-[#0b66b2] cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  )}
+                  {activePanelPowerLabel && (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[#b45309] font-semibold">
+                      <span>{tr('Панель:', 'Панель:')} {activePanelPowerLabel}</span>
+                      <button
+                        type="button"
+                        onClick={handleResetPanelPowerFilter}
+                        aria-label={tr('Скинути фільтр потужності панелі', 'Сбросить фильтр мощности панели')}
+                        className="p-0.5 rounded hover:bg-amber-100 text-[#b45309] cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  )}
+                  {activeBatteryKwhLabel && (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[#0f766e] font-semibold">
+                      <span>{tr('АКБ:', 'АКБ:')} {activeBatteryKwhLabel}</span>
+                      <button
+                        type="button"
+                        onClick={handleResetBatteryKwhFilter}
+                        aria-label={tr('Скинути фільтр ємності АКБ', 'Сбросить фильтр ёмкости АКБ')}
+                        className="p-0.5 rounded hover:bg-emerald-100 text-[#0f766e] cursor-pointer"
                       >
                         <X className="w-3 h-3" />
                       </button>

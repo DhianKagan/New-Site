@@ -315,6 +315,22 @@ export const productBulkPatchSchema = z
     'Вкажіть статус або видимість для масового оновлення',
   );
 
+export const productBulkSkuUpdateSchema = z.object({
+  updates: z
+    .array(
+      z.object({
+        id: z.string().trim().min(1, 'Некоректний ID товару').max(200),
+        sku: z
+          .string()
+          .trim()
+          .min(1, 'SKU не може бути порожнім')
+          .max(64, 'SKU занадто довгий (макс. 64 символи)'),
+      }),
+    )
+    .min(1, 'Немає товарів для оновлення SKU')
+    .max(500),
+});
+
 export const projectCreateSchema = z.object({
   seg: z.enum(['b2b', 'b2c']).optional().default('b2c'),
   tag: z.string().max(80).optional().default(''),
