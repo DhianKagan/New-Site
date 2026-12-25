@@ -335,6 +335,100 @@ function verifyRawTokenPayload(token: string): Record<string, unknown> | null {
   }
 }
 
+export const STAFF_SESSION_COOKIE_NAME = 'ec_staff_session';
+export const STAFF_SESSION_TTL_SEC = 24 * 60 * 60;
+
+export function parseCookies(cookieHeader: string | undefined): Record<string, string> {
+  const result: Record<string, string> = {};
+  if (!cookieHeader) return result;
+  for (const part of cookieHeader.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx <= 0) continue;
+    const key = part.slice(0, eqIdx).trim();
+    if (!key) continue;
+    const rawVal = part.slice(eqIdx + 1).trim();
+    try {
+      result[key] = decodeURIComponent(rawVal);
+    } catch {
+      result[key] = rawVal;
+    }
+  }
+  return result;
+}
+
+export function readCookieToken(req: Pick<Request, 'headers'>, cookieName: string): string | null {
+  const cookies = parseCookies(req.headers.cookie);
+  const val = cookies[cookieName];
+  return val && val.trim() ? val.trim() : null;
+}
+
+export function serializeStaffSessionCookie(
+  token: string,
+  options: { isHttps: boolean; maxAgeSec?: number },
+): string {
+  const maxAge = Math.max(0, Math.floor(options.maxAgeSec ?? STAFF_SESSION_TTL_SEC));
+  const parts = [
+    `${STAFF_SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/',
+    `Max-Age=${maxAge}`,
+    'HttpOnly',
+  ];
+  if (options.isHttps) {
+    parts.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    parts.push('SameSite=Lax');
+  }
+  return parts.join('; ');
+}
+
+export function setStaffSessionCookie(
+  _req: Request,
+  res: Response,
+  token: string,
+  isHttps: boolean,
+): void {
+  res.append('Set-Cookie', serializeStaffSessionCookie(token, { isHttps, maxAgeSec: STAFF_SESSION_TTL_SEC }));
+}
+
+export function clearStaffSessionCookie(
+  _req: Request,
+  res: Response,
+  isHttps: boolean,
+): void {
+  res.append('Set-Cookie', serializeStaffSessionCookie('', { isHttps, maxAgeSec: 0 }));
+}
+
+export function isSameOriginOrCustomHeader(req: Pick<Request, 'headers'>): boolean {
+  const xRequestedWith = String(req.headers['x-requested-with'] || '').trim();
+  if (xRequestedWith) return true;
+
+  const expectedHostRaw = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (!expectedHostRaw) return false;
+
+  const originHeader = String(req.headers.origin || '').trim();
+  if (originHeader) {
+    try {
+      return new URL(originHeader).host.toLowerCase() === expectedHostRaw;
+    } catch {
+      return false;
+    }
+  }
+
+  const refererHeader = String(req.headers.referer || '').trim();
+  if (refererHeader) {
+    try {
+      return new URL(refererHeader).host.toLowerCase() === expectedHostRaw;
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
 export function createSessionToken(user?: Partial<CrmSessionUser>): string {
   const role: StaffRole = user?.role && VALID_ROLES.has(user.role) ? user.role : 'admin';
   return signEncodedPayload({

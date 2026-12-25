@@ -671,8 +671,10 @@ function AppContent() {
     });
   }, [initialCatalogSnapshot]);
 
-  // Auth tokens held strictly in React memory (never persisted to localStorage)
+  // Auth tokens held strictly in React memory (never persisted to localStorage);
+  // staff/admin sessions are restored across reloads via an HttpOnly server cookie.
   const [adminToken, setAdminToken] = useState<string | null>(null);
+  const [authSessionChecked, setAuthSessionChecked] = useState(false);
   const [clientToken, setClientToken] = useState<string | null>(null);
   const [clientCustomer, setClientCustomer] = useState<CustomerProfile | null>(null);
   const [cabinetRefreshTrigger, setCabinetRefreshTrigger] = useState(0);
@@ -1102,6 +1104,11 @@ function AppContent() {
     });
     if (resp.status === 401) {
       setAdminToken(null);
+      void fetch('/api/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'fetch' },
+      }).catch(() => undefined);
       return;
     }
     if (resp.ok) {
@@ -1243,6 +1250,39 @@ function AppContent() {
       void fetchProjects();
     }
   }, [view, fetchProjects]);
+
+  useEffect(() => {
+    let active = true;
+    const restoreStaffSession = async () => {
+      try {
+        const resp = await fetch('/api/auth/session', {
+          credentials: 'same-origin',
+          cache: 'no-store',
+        });
+        if (!active) return;
+        const isJson = resp.headers.get('content-type')?.includes('application/json');
+        if (resp.ok && isJson) {
+          const data = (await resp.json()) as {
+            authenticated?: boolean;
+            token?: string;
+          };
+          if (active && data.authenticated && typeof data.token === 'string' && data.token.trim()) {
+            setAdminToken(data.token);
+          }
+        }
+      } catch {
+        // Offline or static mode: leave unauthenticated
+      } finally {
+        if (active) {
+          setAuthSessionChecked(true);
+        }
+      }
+    };
+    void restoreStaffSession();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     if (adminToken) {
@@ -1465,6 +1505,7 @@ function AppContent() {
   function handleUnifiedAuthenticated(result: UnifiedAuthResult) {
     if (result.accountType === 'staff') {
       postLoginCabinetTabRef.current = null;
+      setAuthSessionChecked(true);
       setAdminToken(result.token);
       setClientToken(null);
       setClientCustomer(null);
@@ -1502,6 +1543,11 @@ function AppContent() {
 
   const handleAdminLogout = useCallback(() => {
     setAdminToken(null);
+    void fetch('/api/auth/logout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'X-Requested-With': 'fetch' },
+    }).catch(() => undefined);
     void import('./lib/firebaseAuth.ts').then((m) => m.signOutFirebase());
     void fetchAuthStatus();
   }, [fetchAuthStatus]);
@@ -2496,6 +2542,13 @@ function AppContent() {
                       onBackToStore={() => navigateTo('home')}
                     />
                   </PerformanceProfiler>
+                ) : !authSessionChecked ? (
+                  <div className="min-h-[60vh] flex items-center justify-center">
+                    <div className="flex items-center gap-3 px-5 py-3 rounded-xl border border-slate-200 bg-white shadow-xs text-sm font-semibold text-slate-600">
+                      <span className="w-4 h-4 rounded-full border-2 border-[#0b66b2] border-t-transparent animate-spin" />
+                      <span>{tr('Перевірка сесії...', 'Проверка сессии...')}</span>
+                    </div>
+                  </div>
                 ) : (
                   <PerformanceProfiler id="AuthPortalView" trackLoad>
                     <AuthPortalView

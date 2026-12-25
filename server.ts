@@ -164,6 +164,7 @@ import {
   volumeDeleteSchema,
 } from './server/validation.ts';
 import {
+  clearStaffSessionCookie,
   createClientSessionToken,
   createLoginBruteForceGuard,
   createRequireClientAuth,
@@ -172,7 +173,11 @@ import {
   getClientUser,
   getCrmUser,
   hashPassword,
+  isSameOriginOrCustomHeader,
+  readCookieToken,
   requireRoles,
+  setStaffSessionCookie,
+  STAFF_SESSION_COOKIE_NAME,
   verifyClientSessionToken,
   verifyEnvPassword,
   verifyScryptPassword,
@@ -1752,7 +1757,9 @@ async function startServer() {
       role: 'admin' as const,
       assigneeLabel: master.assigneeLabel,
     };
-    res.status(201).json({ accountType: 'staff', token: createSessionToken(adminUser), user: adminUser });
+    const token = createSessionToken(adminUser);
+    setStaffSessionCookie(req, res, token, isRequestHttps(req));
+    res.status(201).json({ accountType: 'staff', token, user: adminUser });
   }));
 
   function formatLockoutMessage(retryAfterSec: number): string {
@@ -1816,7 +1823,9 @@ async function startServer() {
         role: 'admin' as const,
         assigneeLabel: master.assigneeLabel,
       };
-      res.json({ accountType: 'staff', token: createSessionToken(adminUser), user: adminUser });
+      const token = createSessionToken(adminUser);
+      setStaffSessionCookie(req, res, token, isRequestHttps(req));
+      res.json({ accountType: 'staff', token, user: adminUser });
       return;
     }
 
@@ -1842,7 +1851,9 @@ async function startServer() {
         role: staffRecord.user.role,
         assigneeLabel: staffRecord.user.assigneeLabel,
       };
-      res.json({ accountType: 'staff', token: createSessionToken(staffUser), user: staffUser });
+      const token = createSessionToken(staffUser);
+      setStaffSessionCookie(req, res, token, isRequestHttps(req));
+      res.json({ accountType: 'staff', token, user: staffUser });
       return;
     }
 
@@ -1868,6 +1879,7 @@ async function startServer() {
         phone: client.phone,
         city: client.city,
       });
+      clearStaffSessionCookie(req, res, isRequestHttps(req));
       res.json({ accountType: 'client', token, customer: client });
       return;
     }
@@ -1990,9 +2002,11 @@ async function startServer() {
               assigneeLabel: master.assigneeLabel,
             };
 
+      const token = createSessionToken(sessionUser);
+      setStaffSessionCookie(req, res, token, isRequestHttps(req));
       res.json({
         accountType: 'staff',
-        token: createSessionToken(sessionUser),
+        token,
         email: verified.email,
         user: sessionUser,
       });
@@ -2013,6 +2027,7 @@ async function startServer() {
         phone: customer.phone,
         city: customer.city,
       });
+      clearStaffSessionCookie(req, res, isRequestHttps(req));
       res.json({
         accountType: 'client',
         token,
@@ -2026,6 +2041,63 @@ async function startServer() {
 
   app.post('/api/auth/google', authRateLimit, handleUnifiedGoogleAuth);
   app.post('/api/admin/auth/google', authRateLimit, handleUnifiedGoogleAuth);
+
+  const handleStaffSessionRestore = asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const cookieToken = readCookieToken(req, STAFF_SESSION_COOKIE_NAME);
+    if (!cookieToken) {
+      res.json({ authenticated: false });
+      return;
+    }
+    const sessionUser = verifySessionToken(cookieToken);
+    if (!sessionUser) {
+      clearStaffSessionCookie(req, res, isRequestHttps(req));
+      res.json({ authenticated: false });
+      return;
+    }
+
+    let resolvedUser = sessionUser;
+    if (sessionUser.userId !== null) {
+      const fresh = await getStaffAuthStateSync(sessionUser.userId);
+      if (!fresh || !fresh.active || !fresh.canLogin) {
+        clearStaffSessionCookie(req, res, isRequestHttps(req));
+        res.json({ authenticated: false });
+        return;
+      }
+      resolvedUser = {
+        userId: sessionUser.userId,
+        name: fresh.name,
+        login: fresh.login,
+        email: fresh.email,
+        role: fresh.role,
+        assigneeLabel: fresh.assigneeLabel,
+      };
+    }
+
+    const freshToken = createSessionToken(resolvedUser);
+    setStaffSessionCookie(req, res, freshToken, isRequestHttps(req));
+    res.json({
+      authenticated: true,
+      accountType: 'staff',
+      token: freshToken,
+      user: resolvedUser,
+    });
+  });
+
+  const handleStaffLogout = (req: express.Request, res: express.Response) => {
+    if (!isSameOriginOrCustomHeader(req)) {
+      res.status(403).json({ error: 'Запит відхилено перевіркою походження' });
+      return;
+    }
+    res.setHeader('Cache-Control', 'no-store');
+    clearStaffSessionCookie(req, res, isRequestHttps(req));
+    res.json({ ok: true });
+  };
+
+  app.get('/api/auth/session', handleStaffSessionRestore);
+  app.get('/api/admin/auth/session', handleStaffSessionRestore);
+  app.post('/api/auth/logout', handleStaffLogout);
+  app.post('/api/admin/auth/logout', handleStaffLogout);
 
   // Protected Client Cabinet APIs
   app.use('/api/client', createRequireClientAuth(getCustomerAuthStateSync));
