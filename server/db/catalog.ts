@@ -1,11 +1,18 @@
 import fs from 'node:fs';
-import { asc, count, desc, eq, sql } from 'drizzle-orm';
+import path from 'node:path';
+import { asc, count, desc, eq, inArray, sql } from 'drizzle-orm';
 import * as schema from '../schema.ts';
 import type { Product, ProductCategory, ProjectCase, RecentChangeRecord } from '../../src/types.ts';
 import { getDb, isDatabaseConfigured } from './client.ts';
 import { logger } from '../logger.ts';
 import { isRedisConfigured, redisDel, redisGetJson, redisSetJson } from '../redis.ts';
-import { safeJsonParse, SEED_CATALOG_PATH, SEED_PROJECTS_PATH, writeJsonFileAtomic } from './utils.ts';
+import {
+  getUploadsDir,
+  safeJsonParse,
+  SEED_CATALOG_PATH,
+  SEED_PROJECTS_PATH,
+  writeJsonFileAtomic,
+} from './utils.ts';
 import { preferWebpAssetUrl } from '../../src/lib/utils.ts';
 
 const CATALOG_CACHE_TTL_SEC = 300;
@@ -105,6 +112,47 @@ async function syncProjectsSeedFile(): Promise<void> {
   writeJsonFileAtomic(SEED_PROJECTS_PATH, rows.map(rowToProjectCase));
 }
 
+function copySeedProductImagesToUploads(products: Product[]): number {
+  if (!process.env.DATA_DIR?.trim()) return 0;
+  let uploadsDir: string;
+  try {
+    uploadsDir = getUploadsDir();
+  } catch (err) {
+    logger.warn({ err }, 'Could not prepare uploads dir for seed product images copy');
+    return 0;
+  }
+
+  const publicRoot = path.resolve(process.cwd(), 'public');
+  const seen = new Set<string>();
+  let copied = 0;
+
+  for (const product of products) {
+    const rawImg = String(product.img || '').trim().split('?')[0].split('#')[0];
+    if (!rawImg.startsWith('/assets/products/')) continue;
+    const relPath = rawImg.replace(/^\/+/, '');
+    if (seen.has(relPath)) continue;
+    seen.add(relPath);
+
+    const srcPath = path.resolve(publicRoot, relPath);
+    if (!srcPath.startsWith(`${publicRoot}${path.sep}`)) continue;
+    if (!fs.existsSync(srcPath)) continue;
+
+    const destPath = path.join(uploadsDir, path.basename(srcPath));
+    if (fs.existsSync(destPath)) continue;
+    try {
+      fs.copyFileSync(srcPath, destPath);
+      copied += 1;
+    } catch (err) {
+      logger.warn({ err, srcPath, destPath }, 'Failed to copy seed product image to uploads dir');
+    }
+  }
+
+  if (copied > 0) {
+    logger.info({ copied, uploadsDir }, 'Copied seed product images to persistent uploads directory');
+  }
+  return copied;
+}
+
 export async function seedCatalogIfEmpty(): Promise<void> {
   const db = getDb();
   const [cntRow] = await db.select({ cnt: count() }).from(schema.productsTable);
@@ -140,6 +188,7 @@ export async function seedCatalogIfEmpty(): Promise<void> {
         .onConflictDoNothing({ target: schema.productsTable.id });
     }
   });
+  copySeedProductImagesToUploads(raw);
   await invalidateCatalogCache();
 }
 
@@ -677,6 +726,74 @@ export async function updateProduct(
   await invalidateCatalogCache();
   await syncCatalogSeedFile();
   return getProductById(id);
+}
+
+export async function batchPatchProducts(input: {
+  ids: string[];
+  inStock?: boolean;
+  statusLabel?: string;
+  isVisible?: boolean;
+}): Promise<{ updatedCount: number; ids: string[] }> {
+  const uniqueIds = Array.from(new Set(input.ids.map((id) => String(id).trim()).filter(Boolean)));
+  if (uniqueIds.length === 0) return { updatedCount: 0, ids: [] };
+
+  const hasStatusUpdate = input.inStock !== undefined || input.statusLabel !== undefined;
+  const hasVisibilityUpdate = input.isVisible !== undefined;
+  if (!hasStatusUpdate && !hasVisibilityUpdate) return { updatedCount: 0, ids: [] };
+
+  const trimmedStatus = input.statusLabel !== undefined ? String(input.statusLabel).trim() : '';
+  const nextStatusLabel =
+    trimmedStatus || (input.inStock !== undefined ? (input.inStock ? 'В наявності' : 'Під замовлення') : undefined);
+
+  if (!isDatabaseConfigured()) {
+    const idSet = new Set(uniqueIds);
+    const list = getInMemoryCatalog();
+    const updatedIds: string[] = [];
+    for (let i = 0; i < list.length; i += 1) {
+      const existing = list[i];
+      if (!idSet.has(existing.id)) continue;
+      list[i] = {
+        ...existing,
+        ...(input.inStock !== undefined ? { inStock: Boolean(input.inStock) } : {}),
+        ...(nextStatusLabel !== undefined ? { statusLabel: nextStatusLabel } : {}),
+        ...(input.isVisible !== undefined ? { isVisible: Boolean(input.isVisible) } : {}),
+      };
+      updatedIds.push(existing.id);
+    }
+    if (updatedIds.length > 0) {
+      await invalidateCatalogCache();
+    }
+    return { updatedCount: updatedIds.length, ids: updatedIds };
+  }
+
+  const db = getDb();
+  const now = new Date().toISOString();
+  const patchValues: Partial<typeof schema.productsTable.$inferInsert> = {
+    updatedAt: now,
+  };
+  if (input.inStock !== undefined) {
+    patchValues.inStock = input.inStock ? 1 : 0;
+  }
+  if (nextStatusLabel !== undefined) {
+    patchValues.statusLabel = nextStatusLabel;
+  }
+  if (input.isVisible !== undefined) {
+    patchValues.isVisible = input.isVisible ? 1 : 0;
+  }
+
+  const updated = await db.transaction(async (tx) =>
+    tx
+      .update(schema.productsTable)
+      .set(patchValues)
+      .where(inArray(schema.productsTable.id, uniqueIds))
+      .returning({ id: schema.productsTable.id }),
+  );
+
+  if (updated.length > 0) {
+    await invalidateCatalogCache();
+    await syncCatalogSeedFile();
+  }
+  return { updatedCount: updated.length, ids: updated.map((r) => r.id) };
 }
 
 export async function createProduct(input: {

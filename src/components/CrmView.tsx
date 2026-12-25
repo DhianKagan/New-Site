@@ -75,6 +75,7 @@ import { SocialChannelIcon, SocialIcons } from './SocialIcons.tsx';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog.tsx';
 import {
   CatalogDataTable,
+  type BulkProductPatchPayload,
   type CatalogStockFilter,
   type CatalogVisibilityFilter,
 } from './crm/CatalogDataTable.tsx';
@@ -524,6 +525,7 @@ function CrmWorkspace({
   const [quickInStock, setQuickInStock] = useState(true);
   const [quickIsVisible, setQuickIsVisible] = useState(true);
   const [savingQuickId, setSavingQuickId] = useState<string | null>(null);
+  const [bulkUpdatingProducts, setBulkUpdatingProducts] = useState(false);
   const [productModalOpen, setProductModalOpen] = useState(false);
   const [editingProdId, setEditingProdId] = useState<string | null>(null);
   const [prodTitle, setProdTitle] = useState('');
@@ -1324,6 +1326,47 @@ function CrmWorkspace({
       });
     } finally {
       setSavingQuickId(null);
+    }
+  }
+
+  async function handleBulkUpdateProducts(payload: BulkProductPatchPayload) {
+    setBulkUpdatingProducts(true);
+    setCatalogMsg('');
+    try {
+      const resp = await authFetch('/api/crm/products/bulk', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = (await resp.json().catch(() => ({}))) as { updatedCount?: number; error?: string };
+      if (!resp.ok) {
+        throw new Error(data.error || tr('Не вдалося оновити обрані товари', 'Не удалось обновить выбранные товары'));
+      }
+      await syncCatalogWithParent();
+      await loadDiagnostics();
+      const count = Number(data.updatedCount ?? payload.ids.length);
+      const summaryParts: string[] = [];
+      if (payload.statusLabel) summaryParts.push(`${tr('статус', 'статус')}: «${payload.statusLabel}»`);
+      if (payload.isVisible !== undefined) {
+        summaryParts.push(
+          payload.isVisible
+            ? tr('відображати на сайті', 'отображать на сайте')
+            : tr('приховано з сайту', 'скрыто с сайта'),
+        );
+      }
+      const message = summaryParts.length > 0
+        ? tr(`Оновлено товарів: ${count} (${summaryParts.join(', ')})`, `Обновлено товаров: ${count} (${summaryParts.join(', ')})`)
+        : tr(`Оновлено товарів: ${count}`, `Обновлено товаров: ${count}`);
+      setCatalogMsg(message);
+      notify?.({ type: 'success', message });
+    } catch (err) {
+      const msg =
+        (err as { message?: string })?.message ||
+        tr('Помилка масового оновлення товарів', 'Ошибка массового обновления товаров');
+      notify?.({ type: 'error', message: msg });
+      throw err;
+    } finally {
+      setBulkUpdatingProducts(false);
     }
   }
 
@@ -2506,6 +2549,8 @@ function CrmWorkspace({
                     onSaveQuickEdit={(p) => void saveQuickEdit(p)}
                     onToggleStockQuick={(p) => void handleToggleStockQuick(p)}
                     onToggleVisibleQuick={(p) => void handleToggleVisibleQuick(p)}
+                    onBulkUpdateProducts={handleBulkUpdateProducts}
+                    bulkUpdating={bulkUpdatingProducts}
                     onOpenEditModal={openEditProductModal}
                     onOpenCreateModal={openCreateProductModal}
                     onExportExcel={() => void handleExportCatalogExcel()}

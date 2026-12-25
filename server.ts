@@ -108,6 +108,7 @@ import {
   updateStaffUser,
   batchApplyProductExcelImport,
   batchApplyProductUpdates,
+  batchPatchProducts,
   updateTask,
   upsertGoogleCustomerAccount,
 } from './server/db.ts';
@@ -143,6 +144,7 @@ import {
   normalizePhoneInput,
   noteCreateSchema,
   orderCreateSchema,
+  productBulkPatchSchema,
   productCreateSchema,
   productPatchSchema,
   PRODUCT_REVIEW_ID_REGEX,
@@ -3197,6 +3199,17 @@ async function startServer() {
     });
     invalidatePublicResponseCaches();
     res.status(201).json({ product: created });
+  }));
+
+  app.patch('/api/crm/products/bulk', requireRoles('admin', 'manager'), asyncHandler(async (req, res) => {
+    const parsed = productBulkPatchSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Некоректні дані для масового оновлення' });
+      return;
+    }
+    const result = await batchPatchProducts(parsed.data);
+    invalidatePublicResponseCaches();
+    res.json(result);
   }));
 
   app.patch('/api/crm/products/:id', requireRoles('admin', 'manager'), asyncHandler(async (req, res) => {

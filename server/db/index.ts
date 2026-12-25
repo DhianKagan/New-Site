@@ -1,12 +1,6 @@
-import {
-  reconcileSeedCatalogOnStartup,
-  seedCatalogIfEmpty,
-  seedProjectsIfEmpty,
-} from './catalog.ts';
+import { seedCatalogIfEmpty, seedProjectsIfEmpty } from './catalog.ts';
 import { isDatabaseConfigured, runMigrations } from './client.ts';
-import { seedDealsIfEmpty } from './deals.ts';
 import { ensureMasterAdminAccount, seedStaffIfEmpty } from './staff.ts';
-import { backfillContactsAndSeedCrm } from './tasks.ts';
 
 let initPromise: Promise<void> | null = null;
 
@@ -18,9 +12,6 @@ export async function initDatabase(): Promise<void> {
     initPromise = (async () => {
       await runMigrations();
       await seedCatalogIfEmpty();
-      await reconcileSeedCatalogOnStartup();
-      await seedDealsIfEmpty();
-      await backfillContactsAndSeedCrm();
       await seedStaffIfEmpty();
       await ensureMasterAdminAccount();
       await seedProjectsIfEmpty();

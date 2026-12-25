@@ -303,6 +303,18 @@ export const productPatchSchema = z.object({
   description: z.string().max(6000).optional(),
 });
 
+export const productBulkPatchSchema = z
+  .object({
+    ids: z.array(z.string().trim().min(1).max(200)).min(1, 'Оберіть хоча б один товар').max(500),
+    inStock: z.boolean().optional(),
+    statusLabel: z.string().trim().max(80).optional(),
+    isVisible: z.boolean().optional(),
+  })
+  .refine(
+    (data) => data.inStock !== undefined || data.statusLabel !== undefined || data.isVisible !== undefined,
+    'Вкажіть статус або видимість для масового оновлення',
+  );
+
 export const projectCreateSchema = z.object({
   seg: z.enum(['b2b', 'b2c']).optional().default('b2c'),
   tag: z.string().max(80).optional().default(''),

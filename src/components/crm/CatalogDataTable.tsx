@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createColumnHelper,
   createPaginatedRowModel,
@@ -41,6 +41,57 @@ import { SortDirectionIcon, TablePagination } from './TablePagination.tsx';
 export type CatalogStockFilter = 'all' | 'in_stock' | 'on_order';
 export type CatalogVisibilityFilter = 'all' | 'visible' | 'hidden';
 
+export interface BulkProductPatchPayload {
+  ids: string[];
+  inStock?: boolean;
+  statusLabel?: string;
+  isVisible?: boolean;
+}
+
+const BULK_STATUS_OPTIONS = [
+  { value: 'in_stock', labelUk: 'В наявності', labelRu: 'В наличии', inStock: true, statusLabel: 'В наявності' },
+  { value: 'expected', labelUk: 'Очікується', labelRu: 'Ожидается', inStock: false, statusLabel: 'Очікується' },
+  { value: 'on_order', labelUk: 'Під замовлення', labelRu: 'Под заказ', inStock: false, statusLabel: 'Під замовлення' },
+  {
+    value: 'out_of_stock',
+    labelUk: 'Немає в наявності',
+    labelRu: 'Нет в наличии',
+    inStock: false,
+    statusLabel: 'Немає в наявності',
+  },
+] as const;
+
+function SelectAllCheckbox({
+  checked,
+  indeterminate,
+  disabled,
+  onChange,
+}: {
+  checked: boolean;
+  indeterminate: boolean;
+  disabled?: boolean;
+  onChange: () => void;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) {
+      ref.current.indeterminate = indeterminate;
+    }
+  }, [indeterminate]);
+
+  return (
+    <input
+      ref={ref}
+      type="checkbox"
+      checked={checked}
+      disabled={disabled}
+      onChange={onChange}
+      aria-label={tr('Обрати всі товари на сторінці', 'Выбрать все товары на странице')}
+      className="w-4 h-4 rounded accent-[#1769aa] cursor-pointer disabled:opacity-50"
+    />
+  );
+}
+
 interface CatalogDataTableProps {
   products: Product[];
   catQuery: string;
@@ -82,6 +133,8 @@ interface CatalogDataTableProps {
   isError?: boolean;
   onRetry?: () => void;
   onResetFilters?: () => void;
+  onBulkUpdateProducts?: (payload: BulkProductPatchPayload) => Promise<void>;
+  bulkUpdating?: boolean;
 }
 
 const CAT_NAMES: Record<ProductCategory, string> = {
@@ -146,13 +199,70 @@ export function CatalogDataTable({
   isError = false,
   onRetry,
   onResetFilters,
+  onBulkUpdateProducts,
+  bulkUpdating = false,
 }: CatalogDataTableProps) {
   const [sorting, setSorting] = useState<SortingState>([]);
   const [pagination, setPagination] = useState<PaginationState>({ pageIndex: 0, pageSize: 25 });
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkStatusValue, setBulkStatusValue] = useState<string>('in_stock');
 
   useEffect(() => {
     setPagination((prev) => ({ ...prev, pageIndex: 0 }));
   }, [catQuery, catFilter, stockFilter, visibilityFilter]);
+
+  useEffect(() => {
+    const validIds = new Set(products.map((p) => p.id));
+    setSelectedIds((prev) => {
+      if (prev.size === 0) return prev;
+      let changed = false;
+      const next = new Set<string>();
+      for (const id of prev) {
+        if (validIds.has(id)) next.add(id);
+        else changed = true;
+      }
+      return changed ? next : prev;
+    });
+  }, [products]);
+
+  const toggleRowSelection = useCallback((id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }, []);
+
+  const togglePageSelection = useCallback((pageIds: string[]) => {
+    if (pageIds.length === 0) return;
+    setSelectedIds((prev) => {
+      const allSelected = pageIds.every((id) => prev.has(id));
+      const next = new Set(prev);
+      if (allSelected) {
+        for (const id of pageIds) next.delete(id);
+      } else {
+        for (const id of pageIds) next.add(id);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleBulkApply = useCallback(
+    async (patch: Omit<BulkProductPatchPayload, 'ids'>) => {
+      if (!onBulkUpdateProducts || selectedIds.size === 0) return;
+      try {
+        await onBulkUpdateProducts({
+          ids: Array.from(selectedIds),
+          ...patch,
+        });
+        setSelectedIds(new Set());
+      } catch {
+        // Error notification is handled by parent; keep selection so user can retry.
+      }
+    },
+    [onBulkUpdateProducts, selectedIds],
+  );
 
   const inStockCount = useMemo(() => products.filter((p) => p.inStock).length, [products]);
   const computedHiddenCount = useMemo(
@@ -163,6 +273,41 @@ export function CatalogDataTable({
   const columns = useMemo(
     () =>
       columnHelper.columns([
+        ...(onBulkUpdateProducts
+          ? [
+              columnHelper.display({
+                id: 'select',
+                header: (info) => {
+                  const pageIds = info.table.getRowModel().rows.map((row) => row.original.id);
+                  const selectedOnPage = pageIds.filter((id) => selectedIds.has(id)).length;
+                  const allSelected = pageIds.length > 0 && selectedOnPage === pageIds.length;
+                  const someSelected = selectedOnPage > 0 && selectedOnPage < pageIds.length;
+                  return (
+                    <SelectAllCheckbox
+                      checked={allSelected}
+                      indeterminate={someSelected}
+                      disabled={pageIds.length === 0 || bulkUpdating}
+                      onChange={() => togglePageSelection(pageIds)}
+                    />
+                  );
+                },
+                cell: (info) => {
+                  const p = info.row.original;
+                  const isChecked = selectedIds.has(p.id);
+                  return (
+                    <input
+                      type="checkbox"
+                      checked={isChecked}
+                      disabled={bulkUpdating}
+                      onChange={() => toggleRowSelection(p.id)}
+                      aria-label={`${tr('Обрати', 'Выбрать')} ${p.title}`}
+                      className="w-4 h-4 rounded accent-[#1769aa] cursor-pointer disabled:opacity-50"
+                    />
+                  );
+                },
+              }),
+            ]
+          : []),
         columnHelper.accessor('sku', {
           header: () => <span>{tr('Фото / SKU', 'Фото / SKU')}</span>,
           cell: (info) => {
@@ -431,6 +576,11 @@ export function CatalogDataTable({
       onToggleStockQuick,
       onToggleVisibleQuick,
       onOpenEditModal,
+      onBulkUpdateProducts,
+      selectedIds,
+      bulkUpdating,
+      toggleRowSelection,
+      togglePageSelection,
     ],
   );
 
@@ -599,6 +749,99 @@ export function CatalogDataTable({
         </div>
       )}
 
+      {onBulkUpdateProducts && selectedIds.size > 0 && (
+        <Card className="p-3.5 sm:p-4 border-sky-200 bg-sky-50/90 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="inline-flex items-center gap-1.5 rounded-lg bg-[#1769aa] px-2.5 py-1 text-xs sm:text-sm font-bold text-white tabular-nums">
+              {tr('Обрано:', 'Выбрано:')} {selectedIds.size}
+            </span>
+            {products.length > selectedIds.size && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={bulkUpdating}
+                onClick={() => setSelectedIds(new Set(products.map((p) => p.id)))}
+                className="bg-white border-sky-200 text-[#1769aa] hover:bg-sky-100/70"
+              >
+                {tr(`Обрати всі відфільтровані (${products.length})`, `Выбрать все отфильтрованные (${products.length})`)}
+              </Button>
+            )}
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={bulkUpdating}
+              onClick={() => setSelectedIds(new Set())}
+              className="text-slate-600 hover:text-[#0d1f33]"
+            >
+              <X className="w-3.5 h-3.5" />
+              {tr('Скинути вибір', 'Снять выбор')}
+            </Button>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <Select
+                value={bulkStatusValue}
+                disabled={bulkUpdating}
+                onChange={(e) => setBulkStatusValue(e.target.value)}
+                aria-label={tr('Статус для обраних товарів', 'Статус для выбранных товаров')}
+                className="h-9 bg-white text-xs sm:text-sm"
+              >
+                {BULK_STATUS_OPTIONS.map((opt) => (
+                  <option key={opt.value} value={opt.value}>
+                    {tr(opt.labelUk, opt.labelRu)}
+                  </option>
+                ))}
+              </Select>
+              <Button
+                type="button"
+                size="sm"
+                disabled={bulkUpdating}
+                onClick={() => {
+                  const chosen = BULK_STATUS_OPTIONS.find((opt) => opt.value === bulkStatusValue);
+                  if (!chosen) return;
+                  void handleBulkApply({
+                    inStock: chosen.inStock,
+                    statusLabel: chosen.statusLabel,
+                  });
+                }}
+                className="bg-[#1769aa] hover:bg-[#12558a] text-white"
+              >
+                {bulkUpdating ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                {tr('Застосувати статус', 'Применить статус')}
+              </Button>
+            </div>
+
+            <div className="h-6 w-px bg-sky-200 hidden sm:block" aria-hidden="true" />
+
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={bulkUpdating}
+              onClick={() => void handleBulkApply({ isVisible: true })}
+              className="bg-white border-emerald-200 text-[#169374] hover:bg-emerald-50"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              {tr('Відображати', 'Отображать')}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={bulkUpdating}
+              onClick={() => void handleBulkApply({ isVisible: false })}
+              className="bg-white border-slate-300 text-slate-700 hover:bg-slate-100"
+            >
+              <EyeOff className="w-3.5 h-3.5" />
+              {tr('Приховати', 'Скрыть')}
+            </Button>
+          </div>
+        </Card>
+      )}
+
       <Card className="overflow-hidden">
         <Table>
           <TableHeader>
@@ -607,7 +850,16 @@ export function CatalogDataTable({
                 {hg.headers.map((header) => {
                   const canSort = header.column.getCanSort();
                   return (
-                    <TableHead key={header.id} className={header.column.id === 'brand' ? 'hidden 2xl:table-cell' : undefined}>
+                    <TableHead
+                      key={header.id}
+                      className={
+                        header.column.id === 'brand'
+                          ? 'hidden 2xl:table-cell'
+                          : header.column.id === 'select'
+                            ? 'w-10 pr-0'
+                            : undefined
+                      }
+                    >
                       {canSort ? (
                         <button
                           type="button"
@@ -629,23 +881,42 @@ export function CatalogDataTable({
           <TableBody>
             {table.getRowModel().rows.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={7} className="py-10 text-center text-sm text-slate-500">
+                <TableCell colSpan={onBulkUpdateProducts ? 8 : 7} className="py-10 text-center text-sm text-slate-500">
                   {tr('За вашим запитом товарів не знайдено', 'По вашему запросу товаров не найдено')}
                 </TableCell>
               </TableRow>
             ) : (
-              table.getRowModel().rows.map((row) => (
-                <TableRow
-                  key={row.id}
-                  className={row.original.isVisible === false ? 'bg-slate-50/70 opacity-75' : undefined}
-                >
-                  {row.getAllCells().map((cell) => (
-                    <TableCell key={cell.id} className={cell.column.id === 'brand' ? 'hidden 2xl:table-cell' : undefined}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))
+              table.getRowModel().rows.map((row) => {
+                const isSelected = selectedIds.has(row.original.id);
+                const isHidden = row.original.isVisible === false;
+                return (
+                  <TableRow
+                    key={row.id}
+                    className={
+                      isSelected
+                        ? 'bg-sky-50/70'
+                        : isHidden
+                          ? 'bg-slate-50/70 opacity-75'
+                          : undefined
+                    }
+                  >
+                    {row.getAllCells().map((cell) => (
+                      <TableCell
+                        key={cell.id}
+                        className={
+                          cell.column.id === 'brand'
+                            ? 'hidden 2xl:table-cell'
+                            : cell.column.id === 'select'
+                              ? 'w-10 pr-0'
+                              : undefined
+                        }
+                      >
+                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                      </TableCell>
+                    ))}
+                  </TableRow>
+                );
+              })
             )}
           </TableBody>
         </Table>
