@@ -90,6 +90,7 @@ import {
 } from './lib/catalogCache.ts';
 import { prefetchModalChunk, prefetchRouteChunk } from './lib/prefetchChunks.ts';
 import { readSsrInitialState } from './lib/ssrHydration.ts';
+import { getEffectiveProductCategory } from './lib/shopSearch.ts';
 import { HomeView } from './components/HomeView.tsx';
 const CompareBar = lazyWithRetry(
   () => import('./components/CompareBar.tsx').then((m) => ({ default: m.CompareBar })),
@@ -593,6 +594,16 @@ function AppContent() {
   }, [ssrInitialState]);
 
   const [products, setProducts] = useState<Product[]>(initialCatalogSnapshot.items);
+  const visibleCategoryCounts = useMemo(() => {
+    const map: Record<string, number> = { all: 0, kits: 0, inverters: 0, batteries: 0, panels: 0, parts: 0 };
+    for (const p of products) {
+      if (p.isVisible === false) continue;
+      map.all += 1;
+      const effectiveCat = getEffectiveProductCategory(p);
+      map[effectiveCat] = (map[effectiveCat] || 0) + 1;
+    }
+    return map;
+  }, [products]);
   const productsRef = useRef<Product[]>(products);
   productsRef.current = products;
   const catalogCacheMetaRef = useRef<{
@@ -2546,7 +2557,9 @@ function AppContent() {
                       ['batteries', 'Акумулятори LiFePO4'],
                       ['parts', 'Комплектуючі та захист'],
                     ] as const
-                  ).map(([c, label]) => (
+                  )
+                    .filter(([c]) => visibleCategoryCounts.all === 0 || (visibleCategoryCounts[c] ?? 0) > 0)
+                    .map(([c, label]) => (
                     <a
                       key={c}
                       href={`/shop?cat=${c}`}

@@ -175,13 +175,35 @@ export function ShopView({
   }, [savingsCalcOpen]);
 
   const counts = useMemo(() => {
-    const map: Record<string, number> = { all: products.length, kits: 0, inverters: 0, batteries: 0, panels: 0, parts: 0 };
+    const map: Record<string, number> = { all: 0, kits: 0, inverters: 0, batteries: 0, panels: 0, parts: 0 };
     for (const p of products) {
+      if (p.isVisible === false) continue;
+      map.all += 1;
       const effectiveCat = getEffectiveProductCategory(p);
       map[effectiveCat] = (map[effectiveCat] || 0) + 1;
     }
     return map;
   }, [products]);
+
+  const visibleCategoryTabs = useMemo(() => {
+    const allTabs: ReadonlyArray<readonly [ProductCategory | 'all', string]> = [
+      ['all', 'Усі товари'],
+      ['kits', 'Готові рішення'],
+      ['inverters', 'Інвертори'],
+      ['batteries', 'Акумулятори'],
+      ['panels', 'Сонячні панелі'],
+      ['parts', 'Комплектуючі'],
+    ];
+    return allTabs.filter(([key]) => key === 'all' || (counts[key] ?? 0) > 0);
+  }, [counts]);
+
+  useEffect(() => {
+    if (counts.all > 0 && cat !== 'all' && (counts[cat] ?? 0) === 0) {
+      setCat('all');
+      setPage(1);
+      onCategoryChange?.('all');
+    }
+  }, [cat, counts, onCategoryChange]);
 
   const brands = useMemo(() => {
     const bMap = new Map<string, number>();
@@ -551,16 +573,7 @@ export function ShopView({
 
           {/* Category Filter Tabs */}
           <div className="ec-glass-plate flex flex-wrap gap-1.5 p-1.5 rounded-2xl mb-6 w-fit max-w-full">
-            {(
-              [
-                ['all', 'Усі товари'],
-                ['kits', 'Готові рішення'],
-                ['inverters', 'Інвертори'],
-                ['batteries', 'Акумулятори'],
-                ['panels', 'Сонячні панелі'],
-                ['parts', 'Комплектуючі'],
-              ] as const
-            ).map(([key, label]) => (
+            {visibleCategoryTabs.map(([key, label]) => (
               <button
                 key={key}
                 type="button"
@@ -571,7 +584,7 @@ export function ShopView({
                     : 'text-[#1c3d5e] hover:bg-white/65 hover:text-[#07213e]'
                 }`}
               >
-                {tr(label)} ({counts[key]})
+                {tr(label)} ({counts[key] ?? 0})
               </button>
             ))}
           </div>
@@ -919,7 +932,9 @@ export function ShopView({
                 </div>
 
                 <div className="grid grid-cols-2 lg:grid-cols-1 gap-2">
-                  {EQUIPMENT_TYPE_FILTERS.map((item) => {
+                  {EQUIPMENT_TYPE_FILTERS.filter(
+                    (item) => (counts[item.id] ?? 0) > 0 || selectedEquipmentTypes.includes(item.id),
+                  ).map((item) => {
                     const checked = selectedEquipmentTypes.includes(item.id);
                     const count = equipmentTypeCounts[item.id] ?? 0;
                     return (

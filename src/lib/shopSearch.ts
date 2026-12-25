@@ -471,6 +471,7 @@ export function computeEquipmentTypeCounts(
   } = options;
 
   const base = products.filter((p) => {
+    if (p.isVisible === false) return false;
     if (!matchesBrandFilters(p, selectedBrands, dropdownBrand)) return false;
     if (!matchesInverterPowerRanges(p, powerRanges)) return false;
     if (!matchesInverterPowerBounds(p, minPowerKw, maxPowerKw)) return false;
