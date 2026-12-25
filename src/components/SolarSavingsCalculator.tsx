@@ -1,10 +1,11 @@
 import { Suspense, useMemo, useRef, useState } from 'react';
-import { ArrowRight, Box, Calculator, Check, Sun, X, Zap } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Box, Calculator, Check, Sun, X, Zap } from 'lucide-react';
 import type { Product, ProductCategory } from '../types.ts';
 import {
   calculateSolarPayback,
   DEFAULT_BUSINESS_TARIFF_UAH,
   DEFAULT_RESIDENTIAL_TARIFF_UAH,
+  isProductVisible,
   ODESA_ANNUAL_YIELD_PER_KW,
   type PaybackSystemMode,
   type PaybackTariffType,
@@ -63,6 +64,8 @@ export function SolarSavingsCalculator({
   const effectiveMonthlyKwh =
     Number.isFinite(monthlyKwh) && monthlyKwh > 0 ? monthlyKwh : 600;
 
+  const visibleProducts = useMemo(() => products.filter(isProductVisible), [products]);
+
   const result = useMemo(
     () =>
       calculateSolarPayback({
@@ -71,9 +74,9 @@ export function SolarSavingsCalculator({
         systemMode,
         tariffUah,
         usdUahRate,
-        products,
+        products: visibleProducts,
       }),
-    [effectiveMonthlyKwh, tariffType, systemMode, tariffUah, usdUahRate, products],
+    [effectiveMonthlyKwh, tariffType, systemMode, tariffUah, usdUahRate, visibleProducts],
   );
 
   const effectiveRate = usdUahRate && usdUahRate > 0 ? usdUahRate : rateMeta?.nbuRate && rateMeta.nbuRate > 0 ? rateMeta.nbuRate : 42;
@@ -362,7 +365,7 @@ export function SolarSavingsCalculator({
                   ~{result.annualSavingsUah.toLocaleString('uk-UA')} ₴
                 </div>
                 <div className="font-mono text-xs text-sky-100/85 tabular-nums mt-0.5">
-                  {tr('Бюджет ~', 'Бюджет ~')}{capexUah.toLocaleString('uk-UA')} ₴
+                  {tr('Орієнт. обладнання ~', 'Ориент. оборудование ~')}{capexUah.toLocaleString('uk-UA')} ₴
                 </div>
               </div>
             </div>
@@ -550,6 +553,27 @@ export function SolarSavingsCalculator({
                 </div>
               </div>
             )}
+            {/* Honest Approximate Calculation & Credit Coverage Disclaimer */}
+            <div
+              role="note"
+              className="mt-4 rounded-xl bg-amber-400/14 border border-amber-300/40 px-3.5 py-2.5 flex items-start gap-2.5 text-[11.5px] text-amber-50 leading-snug"
+            >
+              <AlertTriangle className="w-4 h-4 text-[#fbbf24] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-bold text-[#fbbf24]">
+                  {tr(
+                    'Орієнтовний розрахунок — лише основне обладнання (без монтажу та дод. обладнання).',
+                    'Ориентировочный расчёт — только основное оборудование (без монтажа и доп. оборудования).',
+                  )}
+                </p>
+                <p className="text-sky-100/95">
+                  {tr(
+                    'Монтажні роботи та комплектуючі (автоматика, кабелі, кріплення, щиток тощо) визначаються лише після виїзду спеціаліста. Їх також можна покрити кредитом/розстрочкою, якщо загальна сума не перевищує ліміт (480 000 ₴ за Ощадбанк 0%).',
+                    'Монтажные работы и комплектующие (автоматика, кабели, крепления, щиток и т. д.) определяются только после выезда специалиста. Их также можно покрыть кредитом/рассрочкой, если общая сумма не превышает лимит (480 000 ₴ по Ощадбанк 0%).',
+                  )}
+                </p>
+              </div>
+            </div>
           </div>
 
           {/* Bottom Action Strip */}
@@ -561,7 +585,7 @@ export function SolarSavingsCalculator({
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <Check className="w-3.5 h-3.5 text-emerald-300" />
-                <span>{result.usedCatalogKitPrice ? tr('За ціною комплекту з каталогу', 'По цене комплекта из каталога') : tr('За ринковим бюджетом під ключ', 'По рыночному бюджету под ключ')}</span>
+                <span>{result.usedCatalogKitPrice ? tr('За орієнт. ціною комплекту з каталогу', 'По ориент. цене комплекта из каталога') : tr('Орієнтовна ціна обладнання (без монтажу)', 'Ориентировочная цена оборудования (без монтажа)')}</span>
               </span>
             </div>
 
@@ -602,7 +626,7 @@ export function SolarSavingsCalculator({
                   }}
                   className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#d97706] text-[#07213e] hover:text-white text-xs font-extrabold whitespace-nowrap transition-colors cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbbf24]"
                 >
-                  <span>{tr('Отримати точний кошторис', 'Получить точную смету')}</span>
+                  <span>{tr('Замовити виїзд і точний кошторис', 'Заказать выезд и точную смету')}</span>
                   <ArrowRight className="w-4 h-4" />
                 </button>
               )}
@@ -615,7 +639,7 @@ export function SolarSavingsCalculator({
         <Suspense fallback={null}>
           <System3DVisualizerModal
             open={show3DModal}
-            products={products}
+            products={visibleProducts}
             usdUahRate={effectiveRate}
             config={system3DConfig}
             onClose={() => setShow3DModal(false)}

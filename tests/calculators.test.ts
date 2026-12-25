@@ -21,6 +21,7 @@ import {
   ENGINEER_SCENARIO_PRESETS,
   INVERTER_IDLE_WH_PER_HOUR,
 } from '../src/lib/engineerLoads.ts';
+import { getCatalogReplacementOptions } from '../src/lib/system3dSimulation.ts';
 import type { Product } from '../src/types.ts';
 
 function loadCatalogProducts(): Product[] {
@@ -570,4 +571,197 @@ test('engineer load calculator sums continuous + short-cycle loads, adds inverte
   assert.ok(heavyComfort.recommendedBatteryTier.nominalKwh >= 16.0);
   assert.ok(heavyComfort.matchedInverter);
   assert.ok(heavyComfort.matchedBattery);
+});
+
+test('hidden products (isVisible: false) are excluded from every calculator and 3D replacement picker', () => {
+  const hiddenInverter: Product = {
+    id: 'hidden-inv-6k',
+    title: 'Hidden Hybrid Inverter 6kW 1F',
+    sku: 'HID-INV-6',
+    cat: 'inverters',
+    rawCats: ['Інвертори'],
+    brand: 'HiddenBrand',
+    isKit: false,
+    isVisible: false,
+    price: 100,
+    oldPrice: 0,
+    inStock: true,
+    statusLabel: 'В наявності',
+    img: '',
+    specs: [['Потужність', '6 кВт'], ['Фазність', '1']],
+    description: '',
+    sourceUrl: '',
+  };
+  const hiddenBattery: Product = {
+    id: 'hidden-bat-5k',
+    title: 'Hidden LiFePO4 5.12kWh 48V',
+    sku: 'HID-BAT-5',
+    cat: 'batteries',
+    rawCats: ['Акумулятори'],
+    brand: 'HiddenBrand',
+    isKit: false,
+    isVisible: false,
+    price: 100,
+    oldPrice: 0,
+    inStock: true,
+    statusLabel: 'В наявності',
+    img: '',
+    specs: [['Ємність', '5.12 кВт·год']],
+    description: '',
+    sourceUrl: '',
+  };
+  const hiddenPanel: Product = {
+    id: 'hidden-pv-585',
+    title: 'Hidden Solar Panel 585W Bifacial',
+    sku: 'HID-PV-585',
+    cat: 'panels',
+    rawCats: ['Сонячні панелі'],
+    brand: 'HiddenBrand',
+    isKit: false,
+    isVisible: false,
+    price: 10,
+    oldPrice: 0,
+    inStock: true,
+    statusLabel: 'В наявності',
+    img: '',
+    specs: [['Потужність', '585 Вт']],
+    description: '',
+    sourceUrl: '',
+  };
+  const hiddenKit: Product = {
+    id: 'hidden-kit-6k',
+    title: 'Hidden Solar Kit 6kW + 10kWh',
+    sku: 'HID-KIT-6',
+    cat: 'kits',
+    rawCats: ['Готові рішення'],
+    brand: 'HiddenBrand',
+    isKit: true,
+    isVisible: false,
+    price: 200,
+    oldPrice: 0,
+    inStock: true,
+    statusLabel: 'В наявності',
+    img: '',
+    specs: [['Потужність', '6 кВт'], ['Ємність', '10 кВт·год']],
+    description: '',
+    sourceUrl: '',
+  };
+
+  const mixed = [hiddenInverter, hiddenBattery, hiddenPanel, hiddenKit, ...CATALOG];
+  const hiddenIds = new Set([hiddenInverter.id, hiddenBattery.id, hiddenPanel.id, hiddenKit.id]);
+
+  const unified = calculateUnifiedSystemEstimate({
+    includeInverter: true,
+    includeBattery: true,
+    includePanels: true,
+    tariffType: 'home',
+    monthlyKwh: 500,
+    tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
+    outageHours: 8,
+    criticalSharePct: 60,
+    usdUahRate: 42,
+    products: mixed,
+  });
+  for (const p of [unified.matchedInverter, unified.matchedBattery, unified.matchedPanel, unified.matchedKit, ...unified.matchedProducts]) {
+    if (p) assert.ok(!hiddenIds.has(p.id), `unified leaked hidden product ${p.id}`);
+  }
+
+  const batteryRes = calculateBatterySizing({
+    dailyKwh: 12,
+    backupHours: 8,
+    criticalLoadSharePct: 100,
+    usdUahRate: 42,
+    products: mixed,
+  });
+  for (const opt of batteryRes.matchedOptions) {
+    assert.ok(!hiddenIds.has(opt.product.id), `batterySizing leaked hidden product ${opt.product.id}`);
+  }
+
+  const payback = calculateSolarPayback({
+    monthlyKwh: 500,
+    tariffType: 'home',
+    systemMode: 'hybrid',
+    tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
+    usdUahRate: 42,
+    products: mixed,
+  });
+  for (const p of payback.matchedProducts) {
+    assert.ok(!hiddenIds.has(p.id), `solarPayback leaked hidden product ${p.id}`);
+  }
+
+  const ctor = matchConstructorEquipment({
+    products: mixed,
+    recommendedInverterKw: 6,
+    recommendedBatteryKwh: 10,
+    phases: 1,
+    solarKw: 6,
+  });
+  for (const p of [ctor.inverter, ctor.battery, ctor.panel]) {
+    if (p) assert.ok(!hiddenIds.has(p.id), `matchConstructorEquipment leaked hidden product ${p.id}`);
+  }
+
+  const eng = calculateEngineerLoadBudget({
+    phases: 1,
+    autonomyHours: 8,
+    continuousSelections: [{ id: 'fridge_inverter', qty: 1, hours: 8 }],
+    shortCycleSelections: [{ id: 'kettle', cycles: 2 }],
+    concurrentHeavyCount: 1,
+    usdUahRate: 42,
+    products: mixed,
+  });
+  for (const p of [eng.matchedInverter, eng.matchedBattery, eng.matchedKit]) {
+    if (p) assert.ok(!hiddenIds.has(p.id), `engineerLoadBudget leaked hidden product ${p.id}`);
+  }
+
+  const replacements = getCatalogReplacementOptions(
+    mixed,
+    {
+      facilityMode: 'home',
+      includeInverter: true,
+      includeBattery: true,
+      includePanels: true,
+      phases: 1,
+      recommendedInverterKw: 6,
+      recommendedBatteryKwh: 10,
+      batteryModules: 2,
+      recommendedPanelsKw: 6,
+      panelsCount: 10,
+      panelWatts: 585,
+      outageHours: 8,
+      monthlyKwh: 500,
+      tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
+      totalCostUah: unified.totalCostUah,
+      matchedInverter: unified.matchedInverter,
+      matchedBattery: unified.matchedBattery,
+      matchedPanel: unified.matchedPanel,
+      matchedKit: unified.matchedKit,
+    },
+    42,
+  );
+  for (const list of [replacements.inverters, replacements.batteries, replacements.panels]) {
+    for (const item of list) {
+      assert.ok(!hiddenIds.has(item.product.id), `3D replacement options leaked hidden product ${item.product.id}`);
+    }
+  }
+});
+
+test('calculators show live matched equipment and honest approximate/credit disclaimers', () => {
+  const homeSource = fs.readFileSync(new URL('../src/components/HomeView.tsx', import.meta.url), 'utf8');
+  const batterySource = fs.readFileSync(new URL('../src/components/BatterySizingCalculator.tsx', import.meta.url), 'utf8');
+  const solarSource = fs.readFileSync(new URL('../src/components/SolarSavingsCalculator.tsx', import.meta.url), 'utf8');
+
+  assert.match(homeSource, /calc-live-equipment/);
+  assert.match(homeSource, /calc-matched-equipment/);
+  assert.match(homeSource, /Орієнтовний розрахунок — лише основне обладнання/);
+  assert.match(homeSource, /виїзду спеціаліста/);
+  assert.match(homeSource, /480 000 ₴/);
+
+  assert.match(batterySource, /battery-calc-matched-equipment/);
+  assert.match(batterySource, /Орієнтовний розрахунок — лише основне обладнання/);
+  assert.match(batterySource, /виїзду на об’єкт/);
+  assert.match(batterySource, /480 000 ₴/);
+
+  assert.match(solarSource, /Орієнтовний розрахунок — лише основне обладнання/);
+  assert.match(solarSource, /виїзду спеціаліста/);
+  assert.match(solarSource, /480 000 ₴/);
 });

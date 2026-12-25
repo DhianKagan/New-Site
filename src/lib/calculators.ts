@@ -226,9 +226,10 @@ export function calculateSolarPayback(input: PaybackCalculatorInput): PaybackCal
     isBusiness,
   });
 
-  const matchedProducts = [...input.products]
+  const matchedProducts = input.products
     .filter(
       (p) =>
+        isProductVisible(p) &&
         p.price > 0 &&
         (isFullSolarKit(p) ||
           (hasBattery && (p.isKit || p.cat === 'kits') && recommendedKw >= 12) ||
@@ -622,8 +623,12 @@ export function parseBatteryKwh(p: Product): number {
   return 5.12;
 }
 
+export function isProductVisible(p: Pick<Product, 'isVisible'>): boolean {
+  return p.isVisible !== false;
+}
+
 export function isBatteryModule(p: Product): boolean {
-  if (p.cat !== 'batteries' || p.price <= 0) return false;
+  if (!isProductVisible(p) || p.cat !== 'batteries' || p.price <= 0) return false;
   const text = `${p.id} ${p.title}`.toLowerCase();
   if (/bms|pdu|блок\s*управл|блок\s*керув|база\s+для/.test(text)) return false;
   return parseBatteryKwh(p) >= 2.4;
@@ -747,8 +752,9 @@ export function matchConstructorEquipment(params: {
   estimatedEquipmentUsd: number;
 } {
   const { products, recommendedInverterKw, recommendedBatteryKwh, phases, solarKw } = params;
+  const visibleProducts = products.filter(isProductVisible);
 
-  const inverters = products
+  const inverters = visibleProducts
     .filter((p) => p.cat === 'inverters' && p.price > 0)
     .map((p) => ({
       p,
@@ -772,7 +778,7 @@ export function matchConstructorEquipment(params: {
   const invIsHv = pickedInverter ? isHighVoltageBatteryOrInverter(pickedInverter) : false;
 
   const targetSingleModuleKwh = recommendedBatteryKwh >= 12 ? Math.min(16, recommendedBatteryKwh) : 5.12;
-  const batteries = products
+  const batteries = visibleProducts
     .filter(isBatteryModule)
     .map((p) => ({
       p,
@@ -794,7 +800,7 @@ export function matchConstructorEquipment(params: {
     ? Math.max(1, Math.min(16, Math.round(recommendedBatteryKwh / Math.max(3.5, parseBatteryKwh(pickedBattery)))))
     : 1;
 
-  const panels = products
+  const panels = visibleProducts
     .filter((p) => p.cat === 'panels' && p.price > 0)
     .map((p) => ({ p, watts: parsePanelWatts(p) }))
     .sort((a, b) => {
@@ -969,6 +975,7 @@ export function calculateBatterySizing(input: BatterySizingInput): BatterySizing
       : null;
 
   const candidates = input.products
+    .filter(isProductVisible)
     .filter(isBatteryModule)
     .map((p) => {
       const moduleKwh = parseBatteryKwh(p);
@@ -1163,12 +1170,14 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
       )
     : 0;
 
+  const visibleProducts = input.products.filter(isProductVisible);
+
   const batterySizing = calculateBatterySizing({
     dailyKwh,
     backupHours: safeOutageHours,
     criticalLoadSharePct: safeCriticalSharePct,
     usdUahRate: rate,
-    products: input.products,
+    products: visibleProducts,
   });
 
   const recommendedBatteryKwh = includeBattery ? batterySizing.actualBankKwh : 0;
@@ -1180,7 +1189,7 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
   // Match inverters
   const preferHybrid = includeBattery || !includePanels;
   const inverterTargetKw = recommendedInverterKw || basePanelsKw;
-  const rankedInverters = input.products
+  const rankedInverters = visibleProducts
     .filter((p) => p.cat === 'inverters' && p.price > 0)
     .map((p) => ({
       p,
@@ -1220,7 +1229,7 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
     : 0;
 
   // Match solar panels
-  const rankedPanels = input.products
+  const rankedPanels = visibleProducts
     .filter((p) => p.cat === 'panels' && p.price > 0)
     .map((p) => ({ p, watts: parsePanelWatts(p) }))
     .sort((a, b) => {
@@ -1238,7 +1247,7 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
 
   // Match turnkey kit when Inverter + Battery (with or without Panels) are enabled
   const targetKitKw = includePanels ? recommendedPanelsKw : recommendedInverterKw;
-  const rankedKits = input.products
+  const rankedKits = visibleProducts
     .filter((p) => (p.isKit || p.cat === 'kits') && p.price > 0)
     .filter((p) => (includePanels ? isFullSolarKit(p) : !isFullSolarKit(p)))
     .map((p) => ({ p, kw: extractProductPowerKw(p) ?? targetKitKw * 2 }))

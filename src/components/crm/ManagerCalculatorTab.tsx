@@ -203,6 +203,7 @@ export function ManagerCalculatorTab({
 
   const catalogMatches = useMemo(() => {
     const byCategoryAndStock = products.filter((p) => {
+      if (p.isVisible === false) return false;
       if (!matchesProductCategory(p, catFilter)) return false;
       if (onlyInStock && !p.inStock) return false;
       return true;

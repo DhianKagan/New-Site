@@ -12,9 +12,10 @@ import {
 import type { Product, ProductCategory } from '../types.ts';
 import { ProductCard } from './ProductCard.tsx';
 import { SliderNumberField } from './SliderNumberField.tsx';
+import { SmartImage } from './SmartImage.tsx';
 import { track, trackEvent } from '../lib/analytics.ts';
 import { formatUahFromUsd, type ExchangeRateDisplayMeta } from '../lib/currency.ts';
-import { calculateBatterySizing } from '../lib/calculators.ts';
+import { calculateBatterySizing, isProductVisible } from '../lib/calculators.ts';
 import {
   calculateEngineerLoadBudget,
   ENGINEER_CONTINUOUS_APPLIANCES,
@@ -29,7 +30,7 @@ import {
   formatPlainUah,
   OSCHAD_MAX_TERM_MONTHS,
 } from '../lib/installment.ts';
-import { tr } from '../lib/i18n.ts';
+import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
 
 interface BatterySizingCalculatorProps {
   products: Product[];
@@ -122,6 +123,9 @@ export function BatterySizingCalculator({
   const [stateCompensationPct, setStateCompensationPct] = useState<number>(0);
   const trackedRef = useRef(false);
 
+  const isRussian = getActiveLocale() === 'ru';
+  const visibleProducts = useMemo(() => products.filter(isProductVisible), [products]);
+
   const engineerCalc = useMemo(
     () =>
       calculateEngineerLoadBudget({
@@ -131,7 +135,7 @@ export function BatterySizingCalculator({
         shortCycleSelections,
         concurrentHeavyCount,
         usdUahRate,
-        products,
+        products: visibleProducts,
       }),
     [
       phases,
@@ -140,7 +144,7 @@ export function BatterySizingCalculator({
       shortCycleSelections,
       concurrentHeavyCount,
       usdUahRate,
-      products,
+      visibleProducts,
     ],
   );
 
@@ -151,9 +155,9 @@ export function BatterySizingCalculator({
         backupHours,
         criticalLoadSharePct: criticalSharePct,
         usdUahRate,
-        products,
+        products: visibleProducts,
       }),
-    [dailyKwh, backupHours, criticalSharePct, usdUahRate, products],
+    [dailyKwh, backupHours, criticalSharePct, usdUahRate, visibleProducts],
   );
 
   const effectiveFallbackRate =
@@ -698,7 +702,7 @@ export function BatterySizingCalculator({
 
                 <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3">
                   <div className="text-[10.5px] text-sky-100/85 mb-1">
-                    {tr('Бюджет системи', 'Бюджет системы')}
+                    {tr('Орієнт. обладнання', 'Ориент. оборудование')}
                   </div>
                   <div className="font-mono text-base font-extrabold text-[#fbbf24] tabular-nums leading-tight">
                     ~{formatPlainUah(activeEstimateUah)}
@@ -734,7 +738,7 @@ export function BatterySizingCalculator({
                 </div>
 
                 <div className="rounded-xl bg-white/10 border border-sky-200/20 p-3">
-                  <div className="text-[10.5px] text-sky-100/85 mb-1">{tr('Повна ціна', 'Полная цена')}</div>
+                  <div className="text-[10.5px] text-sky-100/85 mb-1">{tr('Орієнт. ціна АКБ', 'Ориент. цена АКБ')}</div>
                   <div className="font-mono text-base font-extrabold text-[#fbbf24] tabular-nums leading-tight">
                     ~{formatUahFromUsd(sizing.estimatedCostUsd, usdUahRate)}
                   </div>
@@ -877,6 +881,93 @@ export function BatterySizingCalculator({
                 </div>
               </div>
             )}
+            {/* Live Matched Equipment Preview inside Result Panel */}
+            {matchedCards.length > 0 && (
+              <div className="rounded-xl bg-[#04182e]/55 border border-sky-200/20 p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-200">
+                    {tr('Підібране обладнання зараз', 'Подобранное оборудование сейчас')}
+                  </span>
+                  <a
+                    href="#battery-calc-matched-equipment"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      document.getElementById('battery-calc-matched-equipment')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className="text-[11px] font-bold text-[#fbbf24] hover:underline"
+                  >
+                    {tr('Усі картки нижче ↓', 'Все карточки ниже ↓')}
+                  </a>
+                </div>
+                <div className="grid grid-cols-1 gap-2">
+                  {matchedCards.slice(0, 3).map(({ label, product, badgeText }) => {
+                    const title = isRussian ? product.titleRu ?? localizeCatalogText(product.title) : product.title;
+                    return (
+                      <button
+                        key={`live-${label}-${product.id}`}
+                        type="button"
+                        onClick={() => onSelectProduct(product)}
+                        className="w-full text-left flex items-center gap-2.5 rounded-lg bg-white/8 hover:bg-white/14 border border-sky-200/15 hover:border-sky-200/35 px-2.5 py-2 transition-colors cursor-pointer"
+                      >
+                        <div className="w-10 h-10 rounded-lg bg-white p-0.5 shrink-0 overflow-hidden">
+                          <SmartImage
+                            src={product.img}
+                            alt={title}
+                            width={40}
+                            height={40}
+                            loading="lazy"
+                            progressive
+                            wrapperClassName="w-full h-full"
+                            className="w-full h-full object-contain"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span className="text-[10px] font-extrabold uppercase tracking-wide text-sky-200/90">{label}</span>
+                            <span
+                              className={`rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                                product.inStock ? 'bg-emerald-500/20 text-emerald-200' : 'bg-amber-500/20 text-amber-200'
+                              }`}
+                            >
+                              {product.inStock ? tr('В наявності', 'В наличии') : tr('Під замовлення', 'Под заказ')}
+                            </span>
+                          </div>
+                          <div className="text-xs font-bold text-white leading-snug truncate" title={title}>
+                            {title}
+                          </div>
+                          <div className="text-[10.5px] text-sky-200/85 font-mono tabular-nums">{badgeText}</div>
+                        </div>
+                        <div className="text-right shrink-0 pl-2 font-mono text-xs font-extrabold text-[#fbbf24] tabular-nums whitespace-nowrap">
+                          {product.price > 0 ? formatUahFromUsd(product.price, usdUahRate) : tr('За запитом', 'По запросу')}
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            {/* Honest Approximate Calculation & Credit Coverage Disclaimer */}
+            <div
+              role="note"
+              className="rounded-xl bg-amber-400/14 border border-amber-300/40 px-3.5 py-2.5 flex items-start gap-2.5 text-[11.5px] text-amber-50 leading-snug"
+            >
+              <AlertTriangle className="w-4 h-4 text-[#fbbf24] shrink-0 mt-0.5" />
+              <div className="space-y-1">
+                <p className="font-bold text-[#fbbf24]">
+                  {tr(
+                    'Орієнтовний розрахунок — лише основне обладнання (без монтажу та дод. обладнання).',
+                    'Ориентировочный расчёт — только основное оборудование (без монтажа и доп. оборудования).',
+                  )}
+                </p>
+                <p className="text-sky-100/95">
+                  {tr(
+                    'Монтажні роботи та комплектуючі (автоматика, кабелі, кріплення, щиток тощо) не включено — точну вартість визначає інженер лише після виїзду на об’єкт. Роботи і дод. обладнання також можна включити в кредит/розстрочку, якщо загальна сума не перевищує ліміт 480 000 ₴.',
+                    'Монтажные работы и комплектующие (автоматика, кабели, крепления, щиток и т. д.) не включены — точную стоимость определяет инженер только после выезда на объект. Работы и доп. оборудование также можно включить в кредит/рассрочку, если общая сумма не превышает лимит 480 000 ₴.',
+                  )}
+                </p>
+              </div>
+            </div>
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-3 pt-3 border-t border-sky-200/15">
@@ -917,6 +1008,7 @@ export function BatterySizingCalculator({
                     : '',
                   activeContinuous ? `${tr('Тривалі прилади', 'Длительные приборы')}: ${activeContinuous}` : '',
                   activeShort ? `${tr('Короткі цикли', 'Короткие циклы')}: ${activeShort}` : '',
+                  tr('Орієнтовний розрахунок лише основного обладнання — потрібен виїзд спеціаліста для кошторису робіт і комплектуючих.', 'Ориентировочный расчёт только основного оборудования — требуется выезд специалиста для сметы работ и комплектующих.'),
                 ]
                   .filter(Boolean)
                   .join('\n');
@@ -935,7 +1027,7 @@ export function BatterySizingCalculator({
               className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#f59e0b] hover:bg-[#fbbf24] text-[#07213e] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
             >
               <Zap className="w-4 h-4 shrink-0" />
-              {tr('Оформити у розстрочку 0%', 'Оформить в рассрочку 0%')}
+              {tr('Замовити виїзд і розстрочку 0%', 'Заказать выезд и рассрочку 0%')}
               <ArrowRight className="w-4 h-4 shrink-0" />
             </button>
           </div>
@@ -944,7 +1036,7 @@ export function BatterySizingCalculator({
 
       {/* Matched Catalog Equipment */}
       {matchedCards.length > 0 && (
-        <div>
+        <div id="battery-calc-matched-equipment" className="scroll-mt-24">
           <div className="ec-glass-plate rounded-2xl px-5 py-3.5 mb-5 flex flex-wrap items-center justify-between gap-2">
             <h3 className="text-base font-extrabold text-[#07213e]">
               {inputMode === 'appliances'

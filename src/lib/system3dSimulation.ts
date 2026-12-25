@@ -6,6 +6,7 @@ import {
   isBatteryModule,
   isHighVoltageBatteryOrInverter,
   isHybridInverter,
+  isProductVisible,
   LIFEPO4_BENCHMARK_USD_PER_KWH,
   LIFEPO4_USABLE_FACTOR,
   matchConstructorEquipment,
@@ -1055,11 +1056,12 @@ export function getCatalogReplacementOptions(
   usdUahRate: number | null = 42,
 ): CatalogReplacementOptions {
   const rate = usdUahRate && Number.isFinite(usdUahRate) && usdUahRate > 0 ? usdUahRate : 42;
+  const visibleProducts = products.filter(isProductVisible);
   const invIsHv = config.matchedInverter
     ? isHighVoltageBatteryOrInverter(config.matchedInverter)
     : config.recommendedInverterKw >= 15;
 
-  const inverters: CatalogInverterOption[] = products
+  const inverters: CatalogInverterOption[] = visibleProducts
     .filter((p) => p.cat === 'inverters' && p.price > 0)
     .map((product) => {
       const kw = extractProductPowerKw(product) ?? 6;
@@ -1086,7 +1088,7 @@ export function getCatalogReplacementOptions(
       return a.product.price - b.product.price;
     });
 
-  const batteries: CatalogBatteryOption[] = products
+  const batteries: CatalogBatteryOption[] = visibleProducts
     .filter(isBatteryModule)
     .map((product) => {
       const isHv = isHighVoltageBatteryOrInverter(product);
@@ -1106,7 +1108,7 @@ export function getCatalogReplacementOptions(
       return a.moduleKwh - b.moduleKwh || a.product.price - b.product.price;
     });
 
-  const panels: CatalogPanelOption[] = products
+  const panels: CatalogPanelOption[] = visibleProducts
     .filter((p) => p.cat === 'panels' && p.price > 0)
     .map((product) => ({
       product,
@@ -1315,7 +1317,7 @@ export function computeSystem3DRecommendation(params: {
     PAYBACK_POWER_TIERS.find((t) => t >= targetPvRaw) ?? PAYBACK_POWER_TIERS[PAYBACK_POWER_TIERS.length - 1];
 
   const matched = matchConstructorEquipment({
-    products: [...products],
+    products: products.filter(isProductVisible),
     recommendedInverterKw,
     recommendedBatteryKwh: rawBatteryKwh,
     phases: recommendedPhases,

@@ -5,6 +5,7 @@ import {
   isBatteryModule,
   isHybridInverter,
   isHighVoltageBatteryOrInverter,
+  isProductVisible,
   parseBatteryKwh,
   parseInverterPhases,
 } from './calculators.ts';
@@ -340,8 +341,9 @@ export function calculateEngineerLoadBudget(input: EngineerLoadCalcInput): Engin
     recommendedPhases === 3 &&
     (concurrentShortW >= 1800 || maxInductiveSurgeW >= 1800 || recommendedInverterKw === 10);
 
-  // Catalog matching: pick inverter, battery modules, and compatible kit
-  const inverters = input.products
+  // Catalog matching: pick visible inverter, battery modules, and compatible kit
+  const visibleProducts = input.products.filter(isProductVisible);
+  const inverters = visibleProducts
     .filter((p) => p.cat === 'inverters' && p.price > 0)
     .map((p) => ({
       p,
@@ -364,7 +366,7 @@ export function calculateEngineerLoadBudget(input: EngineerLoadCalcInput): Engin
   const matchedInverter = inverters[0]?.p ?? null;
   const invIsHv = matchedInverter ? isHighVoltageBatteryOrInverter(matchedInverter) : false;
 
-  const batteries = input.products
+  const batteries = visibleProducts
     .filter(isBatteryModule)
     .map((p) => ({
       p,
@@ -387,7 +389,7 @@ export function calculateEngineerLoadBudget(input: EngineerLoadCalcInput): Engin
     ? Math.max(1, Math.min(8, Math.ceil((recommendedBatteryTier.nominalKwh - 0.3) / Math.max(4.5, parseBatteryKwh(matchedBattery)))))
     : 1;
 
-  const kits = input.products
+  const kits = visibleProducts
     .filter((p) => (p.isKit || p.cat === 'kits') && p.price > 0)
     .map((p) => ({
       p,
@@ -406,11 +408,10 @@ export function calculateEngineerLoadBudget(input: EngineerLoadCalcInput): Engin
 
   const matchedKit = kits[0]?.p ?? null;
 
-  // Turnkey estimate: prefer hardware pair + $450 protection/installation OR matched kit price
+  // Approximate main equipment only (installation work & accessories priced after on-site specialist visit)
   const hardwareUsd =
     (matchedInverter?.price ?? recommendedInverterKw * 195) +
-    (matchedBattery ? matchedBattery.price * matchedBatteryModules : Math.round(recommendedBatteryTier.nominalKwh * 185)) +
-    450;
+    (matchedBattery ? matchedBattery.price * matchedBatteryModules : Math.round(recommendedBatteryTier.nominalKwh * 185));
   const estimatedEquipmentUsd =
     matchedKit &&
     Math.abs((extractProductPowerKw(matchedKit) ?? 0) - recommendedInverterKw) <= 2 &&

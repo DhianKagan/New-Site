@@ -45,8 +45,9 @@ import {
   calculateUnifiedSystemEstimate,
   DEFAULT_BUSINESS_TARIFF_UAH,
   DEFAULT_RESIDENTIAL_TARIFF_UAH,
+  isProductVisible,
 } from '../lib/calculators.ts';
-import { getActiveLocale, tr } from '../lib/i18n.ts';
+import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
 import { formatUaPhone, isValidUaPhone } from '../lib/leadForm.ts';
 import { lazyWithRetry } from '../lib/lazyWithRetry.ts';
 import type { System3DConfig } from '../lib/system3dSimulation.ts';
@@ -253,8 +254,10 @@ export function HomeView({
     return 'apartment';
   }
 
+  const visibleProducts = useMemo(() => products.filter(isProductVisible), [products]);
+
   const { backupKits, solarKits, popularHardware, fallbackKits } = useMemo(() => {
-    const allKits = products.filter(isKitProduct);
+    const allKits = visibleProducts.filter(isKitProduct);
     const backupCandidates = allKits.filter((p) => !isSolarKitProduct(p));
     const solarCandidates = allKits.filter(isSolarKitProduct);
     return {
@@ -266,7 +269,7 @@ export function HomeView({
         ...solarCandidates.filter((p) => p.price > 0),
         ...solarCandidates.filter((p) => p.price <= 0),
       ].slice(0, 3),
-      popularHardware: products
+      popularHardware: visibleProducts
         .filter(
           (p) =>
             !p.isKit &&
@@ -277,7 +280,7 @@ export function HomeView({
         .slice(0, 3),
       fallbackKits: allKits.slice(0, 3),
     };
-  }, [products]);
+  }, [visibleProducts]);
 
   const activeShowcase =
     showcaseTab === 'backup-kits'
@@ -320,7 +323,7 @@ export function HomeView({
         outageHours,
         criticalSharePct,
         usdUahRate: resolvedUsdRate,
-        products,
+        products: visibleProducts,
       }),
     [
       includeInverter,
@@ -332,7 +335,7 @@ export function HomeView({
       outageHours,
       criticalSharePct,
       resolvedUsdRate,
-      products,
+      visibleProducts,
     ],
   );
 
@@ -1204,9 +1207,10 @@ export function HomeView({
                 : '';
           const summaryNote = [
             `${tr('Обрані блоки', 'Выбранные блоки')}: ${activeParts.join('; ')}`,
-            `${tr('Орієнтовна сума', 'Ориентировочная сумма')}: ~${totalCostUah.toLocaleString('uk-UA')} ₴`,
+            `${tr('Орієнт. вартість обладнання (без монтажу та дод. обладнання)', 'Ориент. стоимость оборудования (без монтажа и доп. оборудования)')}: ~${totalCostUah.toLocaleString('uk-UA')} ₴`,
             `${tr('Споживання', 'Потребление')}: ${safeMonthlyKwh} ${tr('кВт·год/міс', 'кВт·ч/мес')} · ${tr('Резерв', 'Резерв')}: ${safeOutageHours} ${tr('год', 'ч')} (${unified.safeCriticalSharePct}%)`,
             paymentNote,
+            tr('Потрібен виїзд спеціаліста для точного кошторису робіт і комплектуючих.', 'Требуется выезд специалиста для точной сметы работ и комплектующих.'),
           ]
             .filter(Boolean)
             .join('\n');
@@ -1239,6 +1243,9 @@ export function HomeView({
                     ? `${recommendedInverterKw} кВт · ${unified.phases}Ф`
                     : tr('Вимкнено', 'Выключен'),
                   costUah: unified.inverterCostUah,
+                  matchedModel: includeInverter && unified.matchedInverter
+                    ? (isRussian ? unified.matchedInverter.titleRu ?? localizeCatalogText(unified.matchedInverter.title) : unified.matchedInverter.title)
+                    : '',
                   imageSrc:
                     unified.matchedInverter?.img ||
                     '/assets/products/dyness-d5-0k-ls-5kw-48v-hybrid-inverter.png.webp',
@@ -1255,6 +1262,9 @@ export function HomeView({
                     ? `${recommendedBatteryKwh} ${tr('кВт·год', 'кВт·ч')} · ${safeOutageHours} ${tr('год', 'ч')}`
                     : tr('Вимкнено', 'Выключен'),
                   costUah: unified.batteryCostUah,
+                  matchedModel: includeBattery && unified.matchedBattery
+                    ? (isRussian ? unified.matchedBattery.titleRu ?? localizeCatalogText(unified.matchedBattery.title) : unified.matchedBattery.title)
+                    : '',
                   imageSrc:
                     unified.matchedBattery?.img ||
                     '/assets/products/felicity-fla48200-eu-10kwh-48v-lifepo4.png.webp',
@@ -1271,6 +1281,9 @@ export function HomeView({
                     ? `${recommendedPanelsKw} кВт · ~${panelsCount} ${tr('шт.', 'шт.')}`
                     : tr('Вимкнено', 'Выключены'),
                   costUah: unified.panelsCostUah,
+                  matchedModel: includePanels && unified.matchedPanel
+                    ? (isRussian ? unified.matchedPanel.titleRu ?? localizeCatalogText(unified.matchedPanel.title) : unified.matchedPanel.title)
+                    : '',
                   imageSrc:
                     unified.matchedPanel?.img ||
                     '/assets/products/hanersun-hitouch-6n-hn21rn-54ht-500w-bifacial-n-type.png.webp',
@@ -1278,7 +1291,7 @@ export function HomeView({
                   placeholderTone: 'panels' as const,
                   Icon: Sun,
                 },
-              ].map(({ key, id, active, title, subtitle, costUah, imageSrc, imageAlt, placeholderTone, Icon }) => (
+              ].map(({ key, id, active, title, subtitle, costUah, matchedModel, imageSrc, imageAlt, placeholderTone, Icon }) => (
                 <button
                   key={id}
                   id={id}
@@ -1324,6 +1337,11 @@ export function HomeView({
                         {active ? `~${costUah.toLocaleString('uk-UA')} ₴` : '0 ₴'}
                       </span>
                     </div>
+                    {active && matchedModel && (
+                      <div className="mt-0.5 text-[10.5px] text-slate-500 truncate" title={matchedModel}>
+                        {matchedModel}
+                      </div>
+                    )}
                   </div>
                 </button>
               ))}
@@ -1485,8 +1503,8 @@ export function HomeView({
 
                 <div className="pt-2.5 border-t border-sky-200/75 text-[11px] text-[#1c3d5e] font-medium leading-snug">
                   {tr(
-                    'Усі суми вказані у гривнях (₴). Потужність підбирається під реальне обладнання зі складу.',
-                    'Все суммы указаны в гривнах (₴). Мощность подбирается под реальное оборудование со склада.',
+                    'Усі суми у гривнях (₴) є орієнтовними — лише за основне обладнання. Приховані позиції виключено з підбору.',
+                    'Все суммы в гривнах (₴) ориентировочные — только за основное оборудование. Скрытые позиции исключены из подбора.',
                   )}
                 </div>
               </div>
@@ -1520,7 +1538,7 @@ export function HomeView({
                     </span>
                     <div className="flex items-center gap-2.5">
                       <div className="text-right">
-                        <span className="text-[11px] text-sky-200 mr-1.5">{tr('Загальна вартість:', 'Общая стоимость:')}</span>
+                        <span className="text-[11px] text-sky-200 mr-1.5">{tr('Орієнт. вартість обладнання:', 'Ориент. стоимость оборудования:')}</span>
                         <span
                           id={inModal ? 'calc-modal-total-uah' : 'calc-total-uah'}
                           className="font-mono text-lg sm:text-xl font-extrabold text-white tabular-nums"
@@ -1708,25 +1726,177 @@ export function HomeView({
                     </div>
                   )}
 
-                  {/* Concise Equipment Breakdown Strip */}
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-sky-100 font-mono tabular-nums">
-                    {includeInverter && (
-                      <span>{tr('Інвертор', 'Инвертор')}: <strong className="text-white">{recommendedInverterKw} кВт ({unified.phases}Ф) · ~{unified.inverterCostUah.toLocaleString('uk-UA')} ₴</strong></span>
-                    )}
-                    {includeBattery && (
-                      <span>{tr('АКБ', 'АКБ')}: <strong className="text-white">{recommendedBatteryKwh} {tr('кВт·год', 'кВт·ч')} ({usableBatteryKwh} {tr('корисно', 'полезн.')}) · ~{unified.batteryCostUah.toLocaleString('uk-UA')} ₴</strong></span>
-                    )}
-                    {includePanels && (
-                      <span>{tr('Панелі', 'Панели')}: <strong className="text-white">{panelsCount} × {unified.panelWatts} Вт ({recommendedPanelsKw} кВт) · ~{unified.panelsCostUah.toLocaleString('uk-UA')} ₴</strong></span>
-                    )}
+                  {/* Live Matched Equipment Preview (updates immediately with sliders) */}
+                  <div
+                    id={inModal ? 'calc-modal-live-equipment' : 'calc-live-equipment'}
+                    className="rounded-xl bg-[#04182e]/55 border border-sky-200/20 p-3 space-y-2"
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-200">
+                        {tr('Пропоноване обладнання зараз', 'Предлагаемое оборудование сейчас')}
+                      </span>
+                      {!inModal && matchedCalculatorProducts.length > 0 && (
+                        <a
+                          href="#calc-matched-equipment"
+                          onClick={(e) => {
+                            e.preventDefault();
+                            document.getElementById('calc-matched-equipment')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                          }}
+                          className="text-[11px] font-bold text-[#fbbf24] hover:underline"
+                        >
+                          {tr('Порівняти / додати в кошик ↓', 'Сравнить / добавить в корзину ↓')}
+                        </a>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-2">
+                      {[
+                        includeInverter
+                          ? {
+                              key: 'inv',
+                              role: tr('Інвертор', 'Инвертор'),
+                              product: unified.matchedInverter,
+                              fallbackTitle: `${tr('Гібридний інвертор', 'Гибридный инвертор')} ${recommendedInverterKw} кВт (${unified.phases}Ф)`,
+                              fallbackImg: '/assets/products/dyness-d5-0k-ls-5kw-48v-hybrid-inverter.png.webp',
+                              spec: `${recommendedInverterKw} кВт · ${unified.phases}Ф`,
+                              costUah: unified.inverterCostUah,
+                              tone: 'inverters' as const,
+                            }
+                          : null,
+                        includeBattery
+                          ? {
+                              key: 'bat',
+                              role: tr('АКБ LiFePO4', 'АКБ LiFePO4'),
+                              product: unified.matchedBattery,
+                              fallbackTitle: `${tr('Акумулятор LiFePO4', 'Аккумулятор LiFePO4')} ${recommendedBatteryKwh} ${tr('кВт·год', 'кВт·ч')}`,
+                              fallbackImg: '/assets/products/felicity-fla48200-eu-10kwh-48v-lifepo4.png.webp',
+                              spec: `${unified.batteryModules > 1 ? `${unified.batteryModules} шт. · ` : ''}${recommendedBatteryKwh} ${tr('кВт·год', 'кВт·ч')} (${usableBatteryKwh} ${tr('корисн.', 'полезн.')})`,
+                              costUah: unified.batteryCostUah,
+                              tone: 'batteries' as const,
+                            }
+                          : null,
+                        includePanels
+                          ? {
+                              key: 'pv',
+                              role: tr('Сонячні панелі', 'Солнечные панели'),
+                              product: unified.matchedPanel,
+                              fallbackTitle: `${tr('Фотомодулі', 'Фотомодули')} ${unified.panelWatts} Вт`,
+                              fallbackImg: '/assets/products/hanersun-hitouch-6n-hn21rn-54ht-500w-bifacial-n-type.png.webp',
+                              spec: `${panelsCount} × ${unified.panelWatts} Вт (${recommendedPanelsKw} кВт)`,
+                              costUah: unified.panelsCostUah,
+                              tone: 'panels' as const,
+                            }
+                          : null,
+                      ]
+                        .filter((x): x is NonNullable<typeof x> => x !== null)
+                        .map((item) => {
+                          const title = item.product
+                            ? (isRussian ? item.product.titleRu ?? localizeCatalogText(item.product.title) : item.product.title)
+                            : item.fallbackTitle;
+                          const body = (
+                            <>
+                              <div className="w-11 h-11 rounded-lg bg-white p-0.5 shrink-0 overflow-hidden">
+                                <SmartImage
+                                  src={item.product?.img || item.fallbackImg}
+                                  alt={title}
+                                  width={44}
+                                  height={44}
+                                  loading="lazy"
+                                  progressive
+                                  placeholderTone={item.tone}
+                                  wrapperClassName="w-full h-full"
+                                  className="w-full h-full object-contain"
+                                />
+                              </div>
+                              <div className="min-w-0 flex-1">
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <span className="text-[10px] font-extrabold uppercase tracking-wide text-sky-200/90">
+                                    {item.role}
+                                  </span>
+                                  {item.product && (
+                                    <span
+                                      className={`rounded px-1.5 py-0.5 text-[9.5px] font-bold ${
+                                        item.product.inStock
+                                          ? 'bg-emerald-500/20 text-emerald-200'
+                                          : 'bg-amber-500/20 text-amber-200'
+                                      }`}
+                                    >
+                                      {item.product.inStock ? tr('В наявності', 'В наличии') : tr('Під замовлення', 'Под заказ')}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="text-xs font-bold text-white leading-snug truncate" title={title}>
+                                  {title}
+                                </div>
+                                <div className="text-[10.5px] text-sky-200/85 font-mono tabular-nums">
+                                  {item.spec}
+                                </div>
+                              </div>
+                              <div className="text-right shrink-0 pl-2">
+                                <div className="font-mono text-xs sm:text-sm font-extrabold text-[#fbbf24] tabular-nums whitespace-nowrap">
+                                  ~{item.costUah.toLocaleString('uk-UA')} ₴
+                                </div>
+                                {item.product && (
+                                  <div className="text-[10px] text-sky-200/75 whitespace-nowrap">
+                                    {tr('Детальніше →', 'Подробнее →')}
+                                  </div>
+                                )}
+                              </div>
+                            </>
+                          );
+
+                          return item.product ? (
+                            <button
+                              key={item.key}
+                              type="button"
+                              onClick={() => {
+                                setCalcModalOpen(false);
+                                onSelectProduct(item.product!);
+                              }}
+                              className="w-full text-left flex items-center gap-2.5 rounded-lg bg-white/8 hover:bg-white/14 border border-sky-200/15 hover:border-sky-200/35 px-2.5 py-2 transition-colors cursor-pointer"
+                            >
+                              {body}
+                            </button>
+                          ) : (
+                            <div
+                              key={item.key}
+                              className="flex items-center gap-2.5 rounded-lg bg-white/6 border border-sky-200/15 px-2.5 py-2"
+                            >
+                              {body}
+                            </div>
+                          );
+                        })}
+                    </div>
+                  </div>
+
+                  {/* Honest Approximate Calculation & Credit Coverage Disclaimer */}
+                  <div
+                    role="note"
+                    className="rounded-xl bg-amber-400/14 border border-amber-300/40 px-3.5 py-2.5 flex items-start gap-2.5 text-[11.5px] text-amber-50 leading-snug"
+                  >
+                    <AlertTriangle className="w-4 h-4 text-[#fbbf24] shrink-0 mt-0.5" />
+                    <div className="space-y-1">
+                      <p className="font-bold text-[#fbbf24]">
+                        {tr(
+                          'Орієнтовний розрахунок — лише основне обладнання (без монтажу та дод. обладнання).',
+                          'Ориентировочный расчёт — только основное оборудование (без монтажа и доп. оборудования).',
+                        )}
+                      </p>
+                      <p className="text-sky-100/95">
+                        {tr(
+                          'У вартість не включено монтажні роботи та комплектуючі (захисна автоматика, кабелі, кріплення, щиток тощо) — точний кошторис визначається лише після виїзду спеціаліста на об’єкт. Роботи та додаткове обладнання також можна включити в кредит/розстрочку, якщо загальна сума не перевищує ліміт кредиту (480 000 ₴ за Ощадбанк 0%).',
+                          'В стоимость не включены монтажные работы и комплектующие (защитная автоматика, кабели, крепления, щиток и т. д.) — точная смета определяется только после выезда специалиста на объект. Работы и дополнительное оборудование также можно включить в кредит/рассрочку, если общая сумма не превышает лимит кредита (480 000 ₴ по Ощадбанк 0%).',
+                        )}
+                      </p>
+                    </div>
                   </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2.5 pt-3 border-t border-sky-200/15">
                   <span className="text-[11.5px] text-sky-100/90">
                     {tr(
-                      'Рахунок-фактура для банку та перевірка сумісності — за 1 день.',
-                      'Счёт-фактура для банка и проверка совместимости — за 1 день.',
+                      'Виїзд інженера, точний кошторис та рахунок для банку — за 1 день.',
+                      'Выезд инженера, точная смета и счёт для банка — за 1 день.',
                     )}
                   </span>
                   <div className="flex flex-wrap items-center gap-2">
@@ -1757,7 +1927,7 @@ export function HomeView({
                       onClick={handleOpenLeadFromCalculator}
                       className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#f59e0b] hover:bg-[#fbbf24] text-[#07213e] text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap"
                     >
-                      {tr('Оформити заявку / кошторис', 'Оформить заявку / смету')}
+                      {tr('Замовити виїзд і точний кошторис', 'Заказать выезд и точную смету')}
                       <ArrowRight className="w-4 h-4" />
                     </button>
                   </div>
@@ -1828,7 +1998,7 @@ export function HomeView({
                 </div>
 
                 {matchedCalculatorProducts.length > 0 && (
-                  <div>
+                  <div id="calc-matched-equipment" className="scroll-mt-24">
                     <div className="ec-glass-plate rounded-2xl px-5 py-3.5 mb-5 flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-base font-extrabold text-[#07213e]">
                         {tr('Підібране обладнання та комплекти під обрані компоненти', 'Подобранное оборудование и комплекты под выбранные компоненты')}
@@ -2052,7 +2222,7 @@ export function HomeView({
               <Suspense fallback={null}>
                 <System3DVisualizerModal
                   open={show3DModal}
-                  products={products}
+                  products={visibleProducts}
                   usdUahRate={resolvedUsdRate}
                   config={homeSystem3DConfig}
                   onClose={() => setShow3DModal(false)}
