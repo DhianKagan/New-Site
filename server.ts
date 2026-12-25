@@ -827,13 +827,18 @@ async function startServer() {
   }
 
   // SEO: robots.txt, llms.txt, llms-full.txt, sitemap.xml & Merchant XML Feed (Meta / Google Shopping)
+  const setPublicDiscoveryHeaders = (res: express.Response, etag: string) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.setHeader('ETag', etag);
+  };
+
   app.get('/robots.txt', asyncHandler(async (req, res) => {
     const baseUrl = getBaseUrl(req);
     const cacheKey = `robots|${baseUrl}`;
     const cached = seoFeedCache.get(cacheKey);
     if (cached) {
-      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-      res.setHeader('ETag', cached.etag);
+      setPublicDiscoveryHeaders(res, cached.etag);
       if (isIfNoneMatchHit(req, cached.etag)) {
         res.status(304).end();
         return;
@@ -851,8 +856,7 @@ async function startServer() {
       body,
       cachedAt: Date.now(),
     });
-    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-    res.setHeader('ETag', etag);
+    setPublicDiscoveryHeaders(res, etag);
     res.type('text/plain; charset=utf-8').send(body);
   }));
 
@@ -861,8 +865,7 @@ async function startServer() {
     const cacheKey = `llms|${baseUrl}`;
     const cached = seoFeedCache.get(cacheKey);
     if (cached) {
-      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-      res.setHeader('ETag', cached.etag);
+      setPublicDiscoveryHeaders(res, cached.etag);
       if (isIfNoneMatchHit(req, cached.etag)) {
         res.status(304).end();
         return;
@@ -891,8 +894,7 @@ async function startServer() {
       body: txt,
       cachedAt: Date.now(),
     });
-    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-    res.setHeader('ETag', etag);
+    setPublicDiscoveryHeaders(res, etag);
     res.type('text/plain; charset=utf-8').send(txt);
   }));
 
@@ -901,8 +903,7 @@ async function startServer() {
     const cacheKey = `llms-full|${baseUrl}`;
     const cached = seoFeedCache.get(cacheKey);
     if (cached) {
-      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-      res.setHeader('ETag', cached.etag);
+      setPublicDiscoveryHeaders(res, cached.etag);
       if (isIfNoneMatchHit(req, cached.etag)) {
         res.status(304).end();
         return;
@@ -931,8 +932,7 @@ async function startServer() {
       body: txt,
       cachedAt: Date.now(),
     });
-    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-    res.setHeader('ETag', etag);
+    setPublicDiscoveryHeaders(res, etag);
     res.type('text/plain; charset=utf-8').send(txt);
   }));
 
@@ -984,8 +984,7 @@ async function startServer() {
     const cacheKey = `sitemap|${baseUrl}`;
     const cached = seoFeedCache.get(cacheKey);
     if (cached) {
-      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-      res.setHeader('ETag', cached.etag);
+      setPublicDiscoveryHeaders(res, cached.etag);
       if (isIfNoneMatchHit(req, cached.etag)) {
         res.status(304).end();
         return;
@@ -1013,8 +1012,7 @@ async function startServer() {
       cachedAt: Date.now(),
     });
 
-    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-    res.setHeader('ETag', etag);
+    setPublicDiscoveryHeaders(res, etag);
     res.type('application/xml; charset=utf-8').send(xml);
   }));
 
@@ -1023,8 +1021,7 @@ async function startServer() {
     const cacheKey = `feed|${baseUrl}`;
     const cached = seoFeedCache.get(cacheKey);
     if (cached) {
-      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-      res.setHeader('ETag', cached.etag);
+      setPublicDiscoveryHeaders(res, cached.etag);
       if (isIfNoneMatchHit(req, cached.etag)) {
         res.status(304).end();
         return;
@@ -1055,8 +1052,7 @@ async function startServer() {
       cachedAt: Date.now(),
     });
 
-    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-    res.setHeader('ETag', etag);
+    setPublicDiscoveryHeaders(res, etag);
     res.type('application/xml; charset=utf-8').send(xml);
   });
 
