@@ -10,10 +10,13 @@ export const EXCEL_CATALOG_HEADERS = [
   'Звичайна ціна',
   'Акційна ціна',
   'Відображення',
+  'Опис (UA)',
+  'Опис (RU)',
 ] as const;
 
 export const MAX_EXCEL_IMPORT_BYTES = 5 * 1024 * 1024; // 5 MB
 export const MAX_EXCEL_IMPORT_ROWS = 5000;
+export const MAX_EXCEL_DESCRIPTION_LENGTH = 6000;
 
 export const CATEGORY_EXPORT_LABELS: Record<ProductCategory, string> = {
   kits: 'Готові рішення',
@@ -58,6 +61,8 @@ export interface ExcelImportChangePreview {
     inStock: boolean;
     statusLabel: string;
     isVisible: boolean;
+    description: string;
+    descriptionRu: string;
   };
   after: {
     price: number;
@@ -65,8 +70,10 @@ export interface ExcelImportChangePreview {
     inStock: boolean;
     statusLabel: string;
     isVisible: boolean;
+    description: string;
+    descriptionRu: string;
   };
-  changedFields: Array<'price' | 'oldPrice' | 'status' | 'visibility'>;
+  changedFields: Array<'price' | 'oldPrice' | 'status' | 'visibility' | 'description' | 'descriptionRu'>;
 }
 
 export interface ExcelImportCreatePreview {
@@ -83,7 +90,9 @@ export interface ExcelImportCreatePreview {
   inStock: boolean;
   statusLabel: string;
   isVisible: boolean;
-  needsPhotoAndDescription: true;
+  hasDescriptionUk: boolean;
+  hasDescriptionRu: boolean;
+  needsPhotoAndDescription: boolean;
 }
 
 export interface ExcelImportPlan {
@@ -96,6 +105,8 @@ export interface ExcelImportPlan {
     inStock: boolean;
     statusLabel: string;
     isVisible: boolean;
+    description?: string;
+    descriptionRu?: string;
   }>;
   creates: Array<{
     sku: string;
@@ -110,6 +121,7 @@ export interface ExcelImportPlan {
     isVisible: boolean;
     img: string;
     description: string;
+    descriptionRu: string;
     specs: [string, string][];
   }>;
   changes: ExcelImportChangePreview[];
@@ -348,6 +360,8 @@ export async function buildCatalogExcelBuffer(products: Product[]): Promise<Buff
     { header: EXCEL_CATALOG_HEADERS[4], key: 'regularPrice', width: 16 },
     { header: EXCEL_CATALOG_HEADERS[5], key: 'promoPrice', width: 16 },
     { header: EXCEL_CATALOG_HEADERS[6], key: 'visibility', width: 18 },
+    { header: EXCEL_CATALOG_HEADERS[7], key: 'descriptionUk', width: 48 },
+    { header: EXCEL_CATALOG_HEADERS[8], key: 'descriptionRu', width: 48 },
   ];
 
   const headerBorder: Partial<ExcelJS.Borders> = {
@@ -365,7 +379,7 @@ export async function buildCatalogExcelBuffer(products: Product[]): Promise<Buff
 
   const headerRow = sheet.getRow(1);
   headerRow.height = 28;
-  for (let col = 1; col <= 7; col++) {
+  for (let col = 1; col <= EXCEL_CATALOG_HEADERS.length; col++) {
     const cell = headerRow.getCell(col);
     cell.fill = {
       type: 'pattern',
@@ -393,6 +407,8 @@ export async function buildCatalogExcelBuffer(products: Product[]): Promise<Buff
     const statusLabel = normalizeExportStatus(product);
     const { regularPrice, promoPrice } = mapProductPricesToExcel(product);
     const visibilityLabel = product.isVisible === false ? 'Не відображати' : 'Відображати';
+    const descriptionUk = String(product.description || '');
+    const descriptionRu = String(product.descriptionRu || '');
 
     const row = sheet.addRow([
       String(product.sku || ''),
@@ -402,11 +418,13 @@ export async function buildCatalogExcelBuffer(products: Product[]): Promise<Buff
       regularPrice,
       promoPrice,
       visibilityLabel,
+      descriptionUk,
+      descriptionRu,
     ]);
 
-    row.height = 22;
+    row.height = descriptionUk.trim() || descriptionRu.trim() ? 42 : 22;
 
-    for (let col = 1; col <= 7; col++) {
+    for (let col = 1; col <= EXCEL_CATALOG_HEADERS.length; col++) {
       const cell = row.getCell(col);
       cell.font = { name: 'Calibri', size: 10, color: { argb: 'FF1F2937' } };
       cell.border = cellBorder;
@@ -444,6 +462,9 @@ export async function buildCatalogExcelBuffer(products: Product[]): Promise<Buff
     const visCell = row.getCell(7);
     visCell.alignment = { vertical: 'middle', horizontal: 'left' };
 
+    row.getCell(8).alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
+    row.getCell(9).alignment = { vertical: 'top', horizontal: 'left', wrapText: true };
+
     statusCell.dataValidation = {
       type: 'list',
       allowBlank: false,
@@ -468,7 +489,7 @@ export async function buildCatalogExcelBuffer(products: Product[]): Promise<Buff
 
   sheet.autoFilter = {
     from: { row: 1, column: 1 },
-    to: { row: Math.max(1, sortedProducts.length + 1), column: 7 },
+    to: { row: Math.max(1, sortedProducts.length + 1), column: EXCEL_CATALOG_HEADERS.length },
   };
 
   const arrayBuffer = await workbook.xlsx.writeBuffer();
@@ -521,18 +542,14 @@ export async function readSpreadsheetRows(
         return { ok: false, error: 'Excel-файл не містить жодного аркуша.' };
       }
 
+      const maxColToRead = Math.min(Math.max(EXCEL_CATALOG_HEADERS.length, sheet.columnCount || 0), 20);
       const rows: Array<{ rowNumber: number; values: unknown[] }> = [];
       sheet.eachRow({ includeEmpty: false }, (row, rowNumber) => {
         if (rows.length > MAX_EXCEL_IMPORT_ROWS + 1) return;
-        const values = [
-          row.getCell(1).value,
-          row.getCell(2).value,
-          row.getCell(3).value,
-          row.getCell(4).value,
-          row.getCell(5).value,
-          row.getCell(6).value,
-          row.getCell(7).value,
-        ];
+        const values: unknown[] = [];
+        for (let col = 1; col <= maxColToRead; col++) {
+          values.push(row.getCell(col).value);
+        }
         rows.push({ rowNumber, values });
       });
 
@@ -558,9 +575,13 @@ export async function readSpreadsheetRows(
     if (matrix.length > MAX_EXCEL_IMPORT_ROWS + 1) {
       return { ok: false, error: `Забагато рядків у файлі. Максимум — ${MAX_EXCEL_IMPORT_ROWS}.` };
     }
+    const maxCols = Math.min(
+      Math.max(EXCEL_CATALOG_HEADERS.length, ...matrix.slice(0, 5).map((r) => (Array.isArray(r) ? r.length : 0))),
+      20,
+    );
     const rows = matrix.map((arr, idx) => ({
       rowNumber: idx + 1,
-      values: [0, 1, 2, 3, 4, 5, 6].map((col) => (Array.isArray(arr) ? arr[col] ?? null : null)),
+      values: Array.from({ length: maxCols }, (_, col) => (Array.isArray(arr) ? arr[col] ?? null : null)),
     }));
     return { ok: true, rows };
   } catch {
@@ -580,6 +601,41 @@ function isHeaderRow(values: unknown[]): boolean {
     fourth.includes('наявн') ||
     fourth.includes('статус')
   );
+}
+
+function normalizeDescriptionCell(value: unknown): string {
+  return extractCellText(value).replace(/\r\n/g, '\n').replace(/\r/g, '\n').trim();
+}
+
+export function detectDescriptionColumns(headerValues: unknown[]): {
+  descUkIdx: number;
+  descRuIdx: number;
+} {
+  let descUkIdx = -1;
+  let descRuIdx = -1;
+  for (let idx = 7; idx < headerValues.length; idx++) {
+    const label = extractCellText(headerValues[idx]).trim().toLowerCase().replace(/\s+/g, ' ');
+    if (!label) continue;
+    const isDesc = label.includes('опис') || label.includes('описан') || label.includes('description');
+    if (!isDesc) continue;
+    const hasUa =
+      /(?:^|[^\p{L}\p{N}])(ua|uk|укр)(?:$|[^\p{L}\p{N}])/iu.test(label) ||
+      label.includes('україн') ||
+      label.includes('украин');
+    const hasRu =
+      /(?:^|[^\p{L}\p{N}])(ru|рус|рос)(?:$|[^\p{L}\p{N}])/iu.test(label) ||
+      label.includes('росій') ||
+      label.includes('россий') ||
+      label.includes('русск');
+    if (descUkIdx === -1 && (hasUa || (!hasRu && label.includes('опис') && !label.includes('описан')))) {
+      descUkIdx = idx;
+      continue;
+    }
+    if (descRuIdx === -1 && (hasRu || (!hasUa && label.includes('описан')))) {
+      descRuIdx = idx;
+    }
+  }
+  return { descUkIdx, descRuIdx };
 }
 
 function normalizeMatchText(value: string): string {
@@ -743,12 +799,23 @@ export function planCatalogExcelImport(
     else productsBySku.set(skuKey, [product]);
   }
 
+  const hasHeaderRow = rawRows.length > 0 && isHeaderRow(rawRows[0].values);
+  const { descUkIdx, descRuIdx } = hasHeaderRow
+    ? detectDescriptionColumns(rawRows[0].values)
+    : { descUkIdx: -1, descRuIdx: -1 };
+
   const seenProductIds = new Set<string>();
   const seenNewSignatures = new Set<string>();
   const dataRows = rawRows.filter((row, idx) => {
-    if (idx === 0 && isHeaderRow(row.values)) return false;
+    if (idx === 0 && hasHeaderRow) return false;
     return row.values.some((v) => extractCellText(v).trim().length > 0);
   });
+
+  // Fallback for headerless spreadsheets that include columns 8/9 with description text
+  const effectiveDescUkIdx =
+    hasHeaderRow ? descUkIdx : dataRows.some((row) => row.values.length > 7 && normalizeDescriptionCell(row.values[7]).length > 0) ? 7 : -1;
+  const effectiveDescRuIdx =
+    hasHeaderRow ? descRuIdx : dataRows.some((row) => row.values.length > 8 && normalizeDescriptionCell(row.values[8]).length > 0) ? 8 : -1;
 
   for (const row of dataRows) {
     const sku = extractCellText(row.values[0]).trim();
@@ -758,9 +825,29 @@ export function planCatalogExcelImport(
     const regularRaw = row.values[4];
     const promoRaw = row.values[5];
     const visibilityRaw = row.values[6];
+    const rawDescUk = effectiveDescUkIdx >= 0 ? normalizeDescriptionCell(row.values[effectiveDescUkIdx]) : '';
+    const rawDescRu = effectiveDescRuIdx >= 0 ? normalizeDescriptionCell(row.values[effectiveDescRuIdx]) : '';
 
     if (!sku) {
       errors.push({ rowNumber: row.rowNumber, sku: '', message: 'Порожній артикул (SKU)' });
+      continue;
+    }
+
+    if (rawDescUk.length > MAX_EXCEL_DESCRIPTION_LENGTH) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        sku,
+        message: `Опис (UA) перевищує максимум ${MAX_EXCEL_DESCRIPTION_LENGTH} символів (${rawDescUk.length})`,
+      });
+      continue;
+    }
+
+    if (rawDescRu.length > MAX_EXCEL_DESCRIPTION_LENGTH) {
+      errors.push({
+        rowNumber: row.rowNumber,
+        sku,
+        message: `Опис (RU) перевищує максимум ${MAX_EXCEL_DESCRIPTION_LENGTH} символів (${rawDescRu.length})`,
+      });
       continue;
     }
 
@@ -817,7 +904,7 @@ export function planCatalogExcelImport(
     const skuKey = sku.toLowerCase();
     const candidates = productsBySku.get(skuKey);
 
-    // Case 1: SKU not found in DB -> create a new product without photo/description
+    // Case 1: SKU not found in DB -> create a new product without photo (with optional UA/RU descriptions)
     if (!candidates || candidates.length === 0) {
       if (!title) {
         errors.push({
@@ -842,6 +929,8 @@ export function planCatalogExcelImport(
       const { sku: assignedSku, renamed } = allocateUniqueSku(sku, reservedSkus);
       const cat = parseCategoryCell(categoryRaw);
       const brand = inferBrandFromTitle(title);
+      const hasDescriptionUk = rawDescUk.length > 0;
+      const hasDescriptionRu = rawDescRu.length > 0;
 
       creates.push({
         sku: assignedSku,
@@ -855,7 +944,8 @@ export function planCatalogExcelImport(
         statusLabel: status.statusLabel,
         isVisible,
         img: '',
-        description: '',
+        description: rawDescUk,
+        descriptionRu: rawDescRu,
         specs: [],
       });
 
@@ -873,7 +963,9 @@ export function planCatalogExcelImport(
         inStock: status.inStock,
         statusLabel: status.statusLabel,
         isVisible,
-        needsPhotoAndDescription: true,
+        hasDescriptionUk,
+        hasDescriptionRu,
+        needsPhotoAndDescription: !hasDescriptionUk && !hasDescriptionRu,
       });
       continue;
     }
@@ -901,6 +993,9 @@ export function planCatalogExcelImport(
     matchedCount++;
 
     const existingVisible = existing.isVisible !== false;
+    const existingDescUk = normalizeDescriptionCell(existing.description || '');
+    const existingDescRu = normalizeDescriptionCell(existing.descriptionRu || '');
+
     const changedFields: ExcelImportChangePreview['changedFields'] = [];
     if (existing.price !== priceResult.price) changedFields.push('price');
     if (existing.oldPrice !== priceResult.oldPrice) changedFields.push('oldPrice');
@@ -909,19 +1004,35 @@ export function planCatalogExcelImport(
     }
     if (existingVisible !== isVisible) changedFields.push('visibility');
 
+    // Blank cells preserve existing descriptions; legacy 7-column files leave both untouched.
+    const nextDescUk = rawDescUk.length > 0 ? rawDescUk : existingDescUk;
+    const nextDescRu = rawDescRu.length > 0 ? rawDescRu : existingDescRu;
+    const shouldUpdateDescUk = effectiveDescUkIdx >= 0 && rawDescUk.length > 0 && rawDescUk !== existingDescUk;
+    const shouldUpdateDescRu = effectiveDescRuIdx >= 0 && rawDescRu.length > 0 && rawDescRu !== existingDescRu;
+
+    if (shouldUpdateDescUk) changedFields.push('description');
+    if (shouldUpdateDescRu) changedFields.push('descriptionRu');
+
     if (changedFields.length === 0) {
       unchangedCount++;
       continue;
     }
 
-    updates.push({
+    const updateItem: ExcelImportPlan['updates'][number] = {
       id: existing.id,
       price: priceResult.price,
       oldPrice: priceResult.oldPrice,
       inStock: status.inStock,
       statusLabel: status.statusLabel,
       isVisible,
-    });
+    };
+    if (shouldUpdateDescUk) {
+      updateItem.description = rawDescUk;
+    }
+    if (shouldUpdateDescRu) {
+      updateItem.descriptionRu = rawDescRu;
+    }
+    updates.push(updateItem);
 
     changes.push({
       rowNumber: row.rowNumber,
@@ -934,6 +1045,8 @@ export function planCatalogExcelImport(
         inStock: existing.inStock,
         statusLabel: existing.statusLabel,
         isVisible: existingVisible,
+        description: existingDescUk,
+        descriptionRu: existingDescRu,
       },
       after: {
         price: priceResult.price,
@@ -941,6 +1054,8 @@ export function planCatalogExcelImport(
         inStock: status.inStock,
         statusLabel: status.statusLabel,
         isVisible,
+        description: nextDescUk,
+        descriptionRu: nextDescRu,
       },
       changedFields,
     });

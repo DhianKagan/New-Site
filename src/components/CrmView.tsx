@@ -540,6 +540,7 @@ function CrmWorkspace({
   const [prodIsVisible, setProdIsVisible] = useState(true);
   const [prodImg, setProdImg] = useState('');
   const [prodDescription, setProdDescription] = useState('');
+  const [prodDescriptionRu, setProdDescriptionRu] = useState('');
   const [prodSpecs, setProdSpecs] = useState<Array<[string, string]>>([]);
   const [uploadingProdPhoto, setUploadingProdPhoto] = useState(false);
   const [confirmDeleteProd, setConfirmDeleteProd] = useState(false);
@@ -569,9 +570,25 @@ function CrmWorkspace({
       productId: string;
       sku: string;
       title: string;
-      before: { price: number; oldPrice: number; inStock: boolean; statusLabel: string; isVisible: boolean };
-      after: { price: number; oldPrice: number; inStock: boolean; statusLabel: string; isVisible: boolean };
-      changedFields: Array<'price' | 'oldPrice' | 'status' | 'visibility'>;
+      before: {
+        price: number;
+        oldPrice: number;
+        inStock: boolean;
+        statusLabel: string;
+        isVisible: boolean;
+        description?: string;
+        descriptionRu?: string;
+      };
+      after: {
+        price: number;
+        oldPrice: number;
+        inStock: boolean;
+        statusLabel: string;
+        isVisible: boolean;
+        description?: string;
+        descriptionRu?: string;
+      };
+      changedFields: Array<'price' | 'oldPrice' | 'status' | 'visibility' | 'description' | 'descriptionRu'>;
     }>;
     creates: Array<{
       rowNumber: number;
@@ -585,6 +602,8 @@ function CrmWorkspace({
       oldPrice: number;
       statusLabel: string;
       isVisible: boolean;
+      hasDescriptionUk?: boolean;
+      hasDescriptionRu?: boolean;
     }>;
   } | null>(null);
   const [excelImportErr, setExcelImportErr] = useState('');
@@ -1117,6 +1136,7 @@ function CrmWorkspace({
     setProdIsVisible(true);
     setProdImg('');
     setProdDescription('');
+    setProdDescriptionRu('');
     setProdSpecs([['', '']]);
     setConfirmDeleteProd(false);
     setProdModalErr('');
@@ -1137,6 +1157,7 @@ function CrmWorkspace({
     setProdIsVisible(p.isVisible !== false);
     setProdImg(p.img || '');
     setProdDescription(p.description || '');
+    setProdDescriptionRu(p.descriptionRu || '');
     setProdSpecs(p.specs.length > 0 ? p.specs.map(([k, v]) => [k, v]) : [['', '']]);
     setConfirmDeleteProd(false);
     setProdModalErr('');
@@ -1198,6 +1219,7 @@ function CrmWorkspace({
         img: prodImg.trim(),
         specs: cleanedSpecs,
         description: prodDescription.trim(),
+        descriptionRu: prodDescriptionRu.trim(),
       };
 
       if (editingProdId) {
@@ -1470,9 +1492,25 @@ function CrmWorkspace({
           productId: string;
           sku: string;
           title: string;
-          before: { price: number; oldPrice: number; inStock: boolean; statusLabel: string; isVisible: boolean };
-          after: { price: number; oldPrice: number; inStock: boolean; statusLabel: string; isVisible: boolean };
-          changedFields: Array<'price' | 'oldPrice' | 'status' | 'visibility'>;
+          before: {
+            price: number;
+            oldPrice: number;
+            inStock: boolean;
+            statusLabel: string;
+            isVisible: boolean;
+            description?: string;
+            descriptionRu?: string;
+          };
+          after: {
+            price: number;
+            oldPrice: number;
+            inStock: boolean;
+            statusLabel: string;
+            isVisible: boolean;
+            description?: string;
+            descriptionRu?: string;
+          };
+          changedFields: Array<'price' | 'oldPrice' | 'status' | 'visibility' | 'description' | 'descriptionRu'>;
         }>;
         creates?: Array<{
           rowNumber: number;
@@ -1486,6 +1524,8 @@ function CrmWorkspace({
           oldPrice: number;
           statusLabel: string;
           isVisible: boolean;
+          hasDescriptionUk?: boolean;
+          hasDescriptionRu?: boolean;
         }>;
       };
       if (!resp.ok) {
@@ -3636,15 +3676,29 @@ function CrmWorkspace({
               </div>
             </div>
 
-            <div>
-              <label className="block text-sm font-bold text-slate-600 mb-1.5">Опис товару</label>
-              <textarea
-                rows={3}
-                value={prodDescription}
-                onChange={(e) => setProdDescription(e.target.value)}
-                placeholder="Детальний опис, сумісність, гарантія..."
-                className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm"
-              />
+            <div className="grid grid-cols-1 gap-3">
+              <div>
+                <label className="block text-sm font-bold text-slate-600 mb-1.5">Опис товару (UA)</label>
+                <textarea
+                  rows={3}
+                  maxLength={6000}
+                  value={prodDescription}
+                  onChange={(e) => setProdDescription(e.target.value)}
+                  placeholder="Детальний опис українською, сумісність, гарантія..."
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm"
+                />
+              </div>
+              <div>
+                <label className="block text-sm font-bold text-slate-600 mb-1.5">Опис товару (RU)</label>
+                <textarea
+                  rows={3}
+                  maxLength={6000}
+                  value={prodDescriptionRu}
+                  onChange={(e) => setProdDescriptionRu(e.target.value)}
+                  placeholder="Подробное описание на русском, совместимость, гарантия..."
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-slate-300 text-sm"
+                />
+              </div>
             </div>
 
             {prodModalErr && <div className="text-sm font-semibold text-red-600">{prodModalErr}</div>}
@@ -3758,8 +3812,8 @@ function CrmWorkspace({
                   <div className="font-semibold">
                     {excelImportPreview.missingMediaWarning ||
                       tr(
-                        `Увага: ${excelImportPreview.wouldCreateCount} нових товарів буде створено без фото та опису — додайте картинку й опис у картці товару або через «Перевірку каталогу».`,
-                        `Внимание: ${excelImportPreview.wouldCreateCount} новых товаров будет создано без фото и описания — добавьте картинку и описание в карточке товара или через «Проверку каталога».`,
+                        `Увага: ${excelImportPreview.wouldCreateCount} нових товарів буде створено без фото — додайте зображення (та опис UA/RU за потреби) у картці товару або через «Перевірку каталогу».`,
+                        `Внимание: ${excelImportPreview.wouldCreateCount} новых товаров будет создано без фото — добавьте изображение (и описание UA/RU при необходимости) в карточке товара или через «Проверку каталога».`,
                       )}
                   </div>
                 </div>
@@ -3768,7 +3822,7 @@ function CrmWorkspace({
               {excelImportPreview.creates.length > 0 && (
                 <div className="space-y-1.5">
                   <div className="text-xs font-extrabold uppercase tracking-wide text-amber-800">
-                    {tr('Нові товари (будуть створені без фото та опису)', 'Новые товары (будут созданы без фото и описания)')}: {excelImportPreview.wouldCreateCount}
+                    {tr('Нові товари (без фото; опис UA/RU — якщо заповнений у файлі)', 'Новые товары (без фото; описание UA/RU — если заполнено в файле)')}: {excelImportPreview.wouldCreateCount}
                   </div>
                   <div className="border border-amber-200 rounded-xl overflow-hidden">
                     <div className="max-h-60 overflow-auto">
@@ -3812,7 +3866,13 @@ function CrmWorkspace({
                                 </div>
                               </td>
                               <td className="px-3 py-2 text-[11px] font-semibold text-amber-700 whitespace-nowrap align-top">
-                                {tr('Без фото · Без опису', 'Без фото · Без описания')}
+                                {[
+                                  tr('Без фото', 'Без фото'),
+                                  !item.hasDescriptionUk ? tr('Без опису UA', 'Без описания UA') : '',
+                                  !item.hasDescriptionRu ? tr('Без опису RU', 'Без описания RU') : '',
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ')}
                               </td>
                             </tr>
                           ))}
@@ -3877,6 +3937,28 @@ function CrmWorkspace({
                                     <strong className={chg.after.isVisible ? 'text-[#169374]' : 'text-slate-700'}>
                                       {chg.after.isVisible ? tr('Відображати', 'Отображать') : tr('Не відображати', 'Не отображать')}
                                     </strong>
+                                  </div>
+                                )}
+                                {chg.changedFields.includes('description') && (
+                                  <div className="max-w-[340px] truncate" title={chg.after.description || ''}>
+                                    <span className="text-slate-500">{tr('Опис (UA):', 'Описание (UA):')}</span>{' '}
+                                    <strong className="text-[#1769aa]">
+                                      {chg.before.description
+                                        ? tr('оновлено', 'обновлено')
+                                        : tr('додано', 'добавлено')}
+                                    </strong>
+                                    {chg.after.description ? ` — ${chg.after.description.slice(0, 70)}${chg.after.description.length > 70 ? '…' : ''}` : ''}
+                                  </div>
+                                )}
+                                {chg.changedFields.includes('descriptionRu') && (
+                                  <div className="max-w-[340px] truncate" title={chg.after.descriptionRu || ''}>
+                                    <span className="text-slate-500">{tr('Опис (RU):', 'Описание (RU):')}</span>{' '}
+                                    <strong className="text-[#1769aa]">
+                                      {chg.before.descriptionRu
+                                        ? tr('оновлено', 'обновлено')
+                                        : tr('додано', 'добавлено')}
+                                    </strong>
+                                    {chg.after.descriptionRu ? ` — ${chg.after.descriptionRu.slice(0, 70)}${chg.after.descriptionRu.length > 70 ? '…' : ''}` : ''}
                                   </div>
                                 )}
                               </td>

@@ -74,6 +74,7 @@ function rowToProduct(r: typeof schema.productsTable.$inferSelect): Product {
     img: preferWebpAssetUrl(r.img),
     specs: safeJsonParse<[string, string][]>(r.specsJson, []),
     description: r.description,
+    descriptionRu: r.descriptionRu || '',
     sourceUrl: r.sourceUrl,
   };
 }
@@ -182,6 +183,7 @@ export async function seedCatalogIfEmpty(): Promise<void> {
           img: p.img ?? '',
           specsJson: JSON.stringify(p.specs ?? []),
           description: p.description ?? '',
+          descriptionRu: p.descriptionRu ?? '',
           sourceUrl: p.sourceUrl ?? '',
           updatedAt: now,
         })
@@ -628,6 +630,7 @@ export async function updateProduct(
     img?: string;
     specs?: [string, string][];
     description?: string;
+    descriptionRu?: string;
   },
 ): Promise<Product | null> {
   if (!isDatabaseConfigured()) {
@@ -656,6 +659,8 @@ export async function updateProduct(
     const img = patch.img !== undefined ? String(patch.img).trim() : existing.img;
     const specs = patch.specs !== undefined ? patch.specs : existing.specs;
     const description = patch.description !== undefined ? String(patch.description).trim() : existing.description;
+    const descriptionRu =
+      patch.descriptionRu !== undefined ? String(patch.descriptionRu).trim() : existing.descriptionRu ?? '';
     const updated: Product = {
       ...existing,
       sku,
@@ -671,6 +676,7 @@ export async function updateProduct(
       img,
       specs,
       description,
+      descriptionRu,
     };
     list[idx] = updated;
     await invalidateCatalogCache();
@@ -701,6 +707,8 @@ export async function updateProduct(
   const img = patch.img !== undefined ? String(patch.img).trim() : existing.img;
   const specsJson = patch.specs !== undefined ? JSON.stringify(patch.specs) : JSON.stringify(existing.specs);
   const description = patch.description !== undefined ? String(patch.description).trim() : existing.description;
+  const descriptionRu =
+    patch.descriptionRu !== undefined ? String(patch.descriptionRu).trim() : existing.descriptionRu ?? '';
   const now = new Date().toISOString();
 
   await db
@@ -719,6 +727,7 @@ export async function updateProduct(
       img,
       specsJson,
       description,
+      descriptionRu,
       updatedAt: now,
     })
     .where(eq(schema.productsTable.id, id));
@@ -957,6 +966,7 @@ export async function createProduct(input: {
   img?: string;
   specs?: [string, string][];
   description?: string;
+  descriptionRu?: string;
 }): Promise<Product> {
   if (!isDatabaseConfigured()) {
     const list = getInMemoryCatalog();
@@ -986,6 +996,7 @@ export async function createProduct(input: {
       img: (input.img ?? '').trim(),
       specs: input.specs ?? [],
       description: (input.description ?? '').trim(),
+      descriptionRu: (input.descriptionRu ?? '').trim(),
       sourceUrl: '',
     };
     list.unshift(created);
@@ -1023,6 +1034,7 @@ export async function createProduct(input: {
       img: (input.img ?? '').trim(),
       specsJson: JSON.stringify(input.specs ?? []),
       description: (input.description ?? '').trim(),
+      descriptionRu: (input.descriptionRu ?? '').trim(),
       sourceUrl: '',
       updatedAt: now,
     })
@@ -1104,6 +1116,8 @@ export async function batchApplyProductExcelImport(params: {
     inStock: boolean;
     statusLabel: string;
     isVisible: boolean;
+    description?: string;
+    descriptionRu?: string;
   }>;
   creates: Array<{
     sku: string;
@@ -1118,6 +1132,7 @@ export async function batchApplyProductExcelImport(params: {
     isVisible: boolean;
     img?: string;
     description?: string;
+    descriptionRu?: string;
     specs?: [string, string][];
   }>;
 }): Promise<{ updatedCount: number; createdCount: number; createdProducts: Product[] }> {
@@ -1158,6 +1173,8 @@ export async function batchApplyProductExcelImport(params: {
         inStock: Boolean(u.inStock),
         statusLabel: String(u.statusLabel || '').trim() || (u.inStock ? 'В наявності' : 'Немає в наявності'),
         isVisible: Boolean(u.isVisible),
+        ...(u.description !== undefined ? { description: String(u.description).trim() } : {}),
+        ...(u.descriptionRu !== undefined ? { descriptionRu: String(u.descriptionRu).trim() } : {}),
       };
       updatedCount++;
     }
@@ -1181,6 +1198,7 @@ export async function batchApplyProductExcelImport(params: {
         img: String(c.img ?? '').trim(),
         specs: c.specs ?? [],
         description: String(c.description ?? '').trim(),
+        descriptionRu: String(c.descriptionRu ?? '').trim(),
         sourceUrl: '',
       };
       list.unshift(created);
@@ -1200,16 +1218,23 @@ export async function batchApplyProductExcelImport(params: {
 
   await db.transaction(async (tx) => {
     for (const u of updates) {
+      const patchValues: Partial<typeof schema.productsTable.$inferInsert> = {
+        price: Math.max(0, Math.round(Number(u.price) || 0)),
+        oldPrice: Math.max(0, Math.round(Number(u.oldPrice) || 0)),
+        inStock: u.inStock ? 1 : 0,
+        statusLabel: String(u.statusLabel || '').trim() || (u.inStock ? 'В наявності' : 'Немає в наявності'),
+        isVisible: u.isVisible ? 1 : 0,
+        updatedAt: now,
+      };
+      if (u.description !== undefined) {
+        patchValues.description = String(u.description).trim();
+      }
+      if (u.descriptionRu !== undefined) {
+        patchValues.descriptionRu = String(u.descriptionRu).trim();
+      }
       const updated = await tx
         .update(schema.productsTable)
-        .set({
-          price: Math.max(0, Math.round(Number(u.price) || 0)),
-          oldPrice: Math.max(0, Math.round(Number(u.oldPrice) || 0)),
-          inStock: u.inStock ? 1 : 0,
-          statusLabel: String(u.statusLabel || '').trim() || (u.inStock ? 'В наявності' : 'Немає в наявності'),
-          isVisible: u.isVisible ? 1 : 0,
-          updatedAt: now,
-        })
+        .set(patchValues)
         .where(eq(schema.productsTable.id, u.id))
         .returning({ id: schema.productsTable.id });
       updatedCount += updated.length;
@@ -1239,6 +1264,7 @@ export async function batchApplyProductExcelImport(params: {
           img: String(c.img ?? '').trim(),
           specsJson: JSON.stringify(c.specs ?? []),
           description: String(c.description ?? '').trim(),
+          descriptionRu: String(c.descriptionRu ?? '').trim(),
           sourceUrl: '',
           updatedAt: now,
         })

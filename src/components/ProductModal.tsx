@@ -266,7 +266,11 @@ export function ProductModal({
   const keySpecBadges = getProductKeySpecBadges(product, isRussian);
   const extraSpecs = getSecondaryProductSpecs(product, keySpecBadges, isRussian);
   const description = (
-    isRussian ? product.descriptionRu ?? localizeCatalogText(product.description) : product.description
+    isRussian
+      ? product.descriptionRu?.trim()
+        ? product.descriptionRu
+        : localizeCatalogText(product.description)
+      : product.description
   ).trim();
   const isLongDescription = description.length > 420;
   const canBuyDirect = product.price > 0;

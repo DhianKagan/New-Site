@@ -3193,9 +3193,14 @@ async function startServer() {
     const allProducts = await listProducts({ includeHidden: true });
     const plan = planCatalogExcelImport(parsedRows.rows, allProducts);
 
+    const createdMissingDescCount = plan.createPreviews.filter(
+      (item) => !item.hasDescriptionUk || !item.hasDescriptionRu,
+    ).length;
     const missingMediaWarning =
       plan.creates.length > 0
-        ? `Увага: ${plan.creates.length} нових товарів буде створено без фото та опису — додайте картинку й опис у картці товару або через «Перевірку каталогу».`
+        ? createdMissingDescCount > 0
+          ? `Увага: ${plan.creates.length} нових товарів буде створено без фото (з них ${createdMissingDescCount} — без повного опису UA/RU). Додайте їх у картці товару або через «Перевірку каталогу».`
+          : `Увага: ${plan.creates.length} нових товарів буде створено без фото — додайте зображення у картці товару або через «Перевірку каталогу».`
         : '';
 
     if (dryRun) {
@@ -3244,7 +3249,9 @@ async function startServer() {
       creates: plan.createPreviews.slice(0, 200),
       missingMediaWarning:
         result.createdCount > 0
-          ? `Створено ${result.createdCount} нових товарів без фото та опису. Додайте зображення й опис у картках товарів або через «Перевірку каталогу».`
+          ? createdMissingDescCount > 0
+            ? `Створено ${result.createdCount} нових товарів без фото (з них ${createdMissingDescCount} — без повного опису UA/RU). Додайте їх у картках товарів або через «Перевірку каталогу».`
+            : `Створено ${result.createdCount} нових товарів без фото. Додайте зображення у картках товарів або через «Перевірку каталогу».`
           : '',
     });
   }));
@@ -3270,6 +3277,7 @@ async function startServer() {
       img: body.img,
       specs: sanitizeProductSpecs(body.specs),
       description: body.description,
+      descriptionRu: body.descriptionRu,
     });
     invalidatePublicResponseCaches();
     res.status(201).json({ product: created });
@@ -3329,6 +3337,7 @@ async function startServer() {
       img: body.img,
       specs: body.specs !== undefined ? sanitizeProductSpecs(body.specs) : undefined,
       description: body.description,
+      descriptionRu: body.descriptionRu,
     });
     if (!updated) {
       res.status(404).json({ error: 'Товар не знайдено' });

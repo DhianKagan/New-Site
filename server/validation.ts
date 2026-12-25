@@ -281,6 +281,7 @@ export const productCreateSchema = z.object({
     .default(''),
   specs: z.unknown().optional(),
   description: z.string().max(6000).optional().default(''),
+  descriptionRu: z.string().max(6000).optional().default(''),
 });
 
 export const productPatchSchema = z.object({
@@ -301,6 +302,7 @@ export const productPatchSchema = z.object({
     .optional(),
   specs: z.unknown().optional(),
   description: z.string().max(6000).optional(),
+  descriptionRu: z.string().max(6000).optional(),
 });
 
 export const productBulkPatchSchema = z

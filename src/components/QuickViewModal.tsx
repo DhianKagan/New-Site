@@ -47,7 +47,9 @@ export function QuickViewModal({
       product.specs.map(([key, value]) => [localizeCatalogText(key), localizeCatalogText(value)] as [string, string])
     : product.specs;
   const description = isRussian
-    ? product.descriptionRu ?? localizeCatalogText(product.description)
+    ? product.descriptionRu?.trim()
+      ? product.descriptionRu
+      : localizeCatalogText(product.description)
     : product.description;
 
   const hasPrice = product.price > 0;

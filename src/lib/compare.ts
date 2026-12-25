@@ -545,7 +545,11 @@ export function buildDetailedComparisonSections(
         : 'Окремий компонент для СЕС / резерву',
   );
   const descValues = products.map((p) => {
-    const text = isRussian ? p.descriptionRu ?? localizeCatalogText(p.description) : p.description;
+    const text = isRussian
+      ? p.descriptionRu?.trim()
+        ? p.descriptionRu
+        : localizeCatalogText(p.description)
+      : p.description;
     return text.trim() || '—';
   });
 

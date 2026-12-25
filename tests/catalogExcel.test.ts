@@ -4,7 +4,9 @@ import ExcelJS from 'exceljs';
 import type { Product } from '../src/types.ts';
 import {
   EXCEL_CATALOG_HEADERS,
+  MAX_EXCEL_DESCRIPTION_LENGTH,
   buildCatalogExcelBuffer,
+  detectDescriptionColumns,
   mapExcelPricesToProduct,
   mapProductPricesToExcel,
   normalizeExportStatus,
@@ -101,7 +103,7 @@ const SAMPLE_PRODUCTS: Product[] = [
   },
 ];
 
-test('catalogExcel: builds styled 7-column xlsx matching screenshot layout and round-trips cleanly', async () => {
+test('catalogExcel: builds styled 9-column xlsx with UA/RU descriptions and round-trips cleanly', async () => {
   const buf = await buildCatalogExcelBuffer(SAMPLE_PRODUCTS);
   assert.ok(buf.length > 1000, 'exported buffer should be non-empty xlsx');
 
@@ -110,7 +112,7 @@ test('catalogExcel: builds styled 7-column xlsx matching screenshot layout and r
   const ws = wb.worksheets[0];
   assert.ok(ws, 'worksheet should exist');
 
-  const headers = [1, 2, 3, 4, 5, 6, 7].map((c) => ws.getRow(1).getCell(c).value);
+  const headers = [1, 2, 3, 4, 5, 6, 7, 8, 9].map((c) => ws.getRow(1).getCell(c).value);
   assert.deepEqual(headers, [...EXCEL_CATALOG_HEADERS]);
 
   // Verify header background fill color
@@ -487,6 +489,167 @@ test('catalogExcel: batchApplyProductExcelImport creates new products and update
     await updateProduct(target.id, orig);
     if (createdId) {
       await deleteProduct(createdId);
+    }
+  }
+});
+
+test('catalogExcel: exports and imports UA/RU descriptions, preserves existing on blank cells and legacy 7-col files, validates length', async () => {
+  const productsWithDesc: Product[] = [
+    {
+      ...SAMPLE_PRODUCTS[0],
+      description: 'Український опис BMS 6116',
+      descriptionRu: 'Русское описание BMS 6116',
+    },
+    {
+      ...SAMPLE_PRODUCTS[1],
+      description: 'Початковий UA 8432',
+      descriptionRu: '',
+    },
+  ];
+
+  // Export and verify cols 8 & 9 round-trip accurately
+  const exported = await buildCatalogExcelBuffer(productsWithDesc);
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(exported as unknown as ExcelJS.Buffer);
+  const ws = wb.worksheets[0];
+  assert.ok(ws);
+  assert.equal(ws.getRow(1).getCell(8).value, 'Опис (UA)');
+  assert.equal(ws.getRow(1).getCell(9).value, 'Опис (RU)');
+
+  const rowsBySku = new Map<string, ExcelJS.Row>();
+  ws.eachRow((row, rowNumber) => {
+    if (rowNumber === 1) return;
+    rowsBySku.set(String(row.getCell(1).value), row);
+  });
+  assert.equal(rowsBySku.get('6116')?.getCell(8).value, 'Український опис BMS 6116');
+  assert.equal(rowsBySku.get('6116')?.getCell(9).value, 'Русское описание BMS 6116');
+
+  const roundTrip = await readSpreadsheetRows(exported, 'catalog.xlsx');
+  assert.equal(roundTrip.ok, true);
+  if (roundTrip.ok) {
+    const rtPlan = planCatalogExcelImport(roundTrip.rows, productsWithDesc);
+    assert.equal(rtPlan.errors.length, 0);
+    assert.equal(rtPlan.updates.length, 0);
+    assert.equal(rtPlan.unchangedCount, 2);
+  }
+
+  // Header column detection handles custom ordering & Russian/Ukrainian labels
+  assert.deepEqual(detectDescriptionColumns([...EXCEL_CATALOG_HEADERS]), { descUkIdx: 7, descRuIdx: 8 });
+  assert.deepEqual(
+    detectDescriptionColumns(['SKU', 'Назва', 'Кат', 'Статус', 'Ціна', 'Акція', 'Вид', 'Описание (рос)', 'Опис укр']),
+    { descUkIdx: 8, descRuIdx: 7 },
+  );
+  assert.deepEqual(detectDescriptionColumns(EXCEL_CATALOG_HEADERS.slice(0, 7)), { descUkIdx: -1, descRuIdx: -1 });
+
+  // 9-col import: blank cells preserve existing descriptions, non-empty updates descriptions, new rows keep supplied UA/RU descriptions
+  const importRows = [
+    { rowNumber: 1, values: [...EXCEL_CATALOG_HEADERS] },
+    { rowNumber: 2, values: ['6116', 'BMS 6116', 'Акумулятори', 'В наявності', 680, null, 'Відображати', '', '   '] },
+    { rowNumber: 3, values: ['8432', 'BMS 8432', 'Акумулятори', 'В наявності', 600, 530, 'Відображати', 'Оновлений UA\r\nрядок 2', 'Добавлено RU описание'] },
+    { rowNumber: 4, values: ['NEW-DESC-1', 'Deye Hybrid 10kW', 'Інвертори', 'В наявності', 1800, null, 'Відображати', 'Новий опис UA', 'Новое описание RU'] },
+    { rowNumber: 5, values: ['TOO-LONG-1', 'Bad Desc', 'Інвертори', 'В наявності', 100, null, 'Відображати', 'A'.repeat(MAX_EXCEL_DESCRIPTION_LENGTH + 1), ''] },
+  ];
+  const plan = planCatalogExcelImport(importRows, productsWithDesc);
+  assert.equal(plan.errors.length, 1);
+  assert.equal(plan.errors[0].sku, 'TOO-LONG-1');
+
+  // SKU 6116 has blank descriptions -> untouched / preserved
+  assert.equal(plan.unchangedCount, 1);
+
+  // SKU 8432 updates both descriptions with CRLF normalized to LF
+  assert.equal(plan.updates.length, 1);
+  assert.equal(plan.updates[0].id, 'bms-8432');
+  assert.equal(plan.updates[0].description, 'Оновлений UA\nрядок 2');
+  assert.equal(plan.updates[0].descriptionRu, 'Добавлено RU описание');
+  assert.deepEqual(plan.changes[0].changedFields, ['description', 'descriptionRu']);
+  assert.equal(plan.changes[0].before.description, 'Початковий UA 8432');
+  assert.equal(plan.changes[0].before.descriptionRu, '');
+  assert.equal(plan.changes[0].after.description, 'Оновлений UA\nрядок 2');
+  assert.equal(plan.changes[0].after.descriptionRu, 'Добавлено RU описание');
+
+  // Newly created product keeps provided UA/RU descriptions
+  assert.equal(plan.creates.length, 1);
+  assert.equal(plan.creates[0].description, 'Новий опис UA');
+  assert.equal(plan.creates[0].descriptionRu, 'Новое описание RU');
+  assert.equal(plan.createPreviews[0].hasDescriptionUk, true);
+  assert.equal(plan.createPreviews[0].hasDescriptionRu, true);
+  assert.equal(plan.createPreviews[0].needsPhotoAndDescription, false);
+
+  // Legacy 7-column file must NOT touch existing descriptions even when price changes
+  const legacyRows = [
+    { rowNumber: 1, values: EXCEL_CATALOG_HEADERS.slice(0, 7) },
+    { rowNumber: 2, values: ['6116', 'BMS 6116', 'Акумулятори', 'В наявності', 700, null, 'Відображати'] },
+  ];
+  const legacyPlan = planCatalogExcelImport(legacyRows, productsWithDesc);
+  assert.equal(legacyPlan.errors.length, 0);
+  assert.equal(legacyPlan.updates.length, 1);
+  assert.equal(legacyPlan.updates[0].price, 700);
+  assert.equal('description' in legacyPlan.updates[0], false);
+  assert.equal('descriptionRu' in legacyPlan.updates[0], false);
+  assert.deepEqual(legacyPlan.changes[0].changedFields, ['price']);
+
+  // Memory persistence check for description & descriptionRu
+  if (!process.env.DATABASE_URL?.trim()) {
+    const allBefore = await listProducts({ includeHidden: true });
+    const target = allBefore[0];
+    const orig = {
+      price: target.price,
+      oldPrice: target.oldPrice,
+      inStock: target.inStock,
+      statusLabel: target.statusLabel,
+      isVisible: target.isVisible !== false,
+      description: target.description,
+      descriptionRu: target.descriptionRu || '',
+    };
+    const testSku = `TEST-DESC-${Date.now()}`;
+    let createdId = '';
+    try {
+      const res = await batchApplyProductExcelImport({
+        updates: [
+          {
+            id: target.id,
+            price: target.price,
+            oldPrice: target.oldPrice,
+            inStock: target.inStock,
+            statusLabel: target.statusLabel,
+            isVisible: target.isVisible !== false,
+            description: 'UA updated via Excel',
+            descriptionRu: 'RU updated via Excel',
+          },
+        ],
+        creates: [
+          {
+            sku: testSku,
+            title: 'Test Desc Product',
+            cat: 'inverters',
+            brand: 'Deye',
+            isKit: false,
+            price: 1500,
+            oldPrice: 0,
+            inStock: true,
+            statusLabel: 'В наявності',
+            isVisible: true,
+            img: '',
+            description: 'UA created via Excel',
+            descriptionRu: 'RU created via Excel',
+            specs: [],
+          },
+        ],
+      });
+      assert.equal(res.updatedCount, 1);
+      assert.equal(res.createdCount, 1);
+      createdId = res.createdProducts[0].id;
+
+      const updated = await getProductById(target.id);
+      assert.equal(updated?.description, 'UA updated via Excel');
+      assert.equal(updated?.descriptionRu, 'RU updated via Excel');
+
+      const created = await getProductById(createdId);
+      assert.equal(created?.description, 'UA created via Excel');
+      assert.equal(created?.descriptionRu, 'RU created via Excel');
+    } finally {
+      await updateProduct(target.id, orig);
+      if (createdId) await deleteProduct(createdId);
     }
   }
 });

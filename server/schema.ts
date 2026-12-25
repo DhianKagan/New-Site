@@ -26,6 +26,7 @@ export const productsTable = pgTable(
     img: text('img').notNull().default(''),
     specsJson: text('specs_json').notNull().default('[]'),
     description: text('description').notNull().default(''),
+    descriptionRu: text('description_ru').notNull().default(''),
     sourceUrl: text('source_url').notNull().default(''),
     updatedAt: text('updated_at').notNull(),
   },
