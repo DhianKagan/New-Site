@@ -283,7 +283,25 @@ export const productCreateSchema = z.object({
   description: z.string().max(6000).optional().default(''),
 });
 
-export const productPatchSchema = productCreateSchema.partial();
+export const productPatchSchema = z.object({
+  title: z.string().trim().min(1, 'Вкажіть назву товару').max(220).optional(),
+  sku: z.string().max(64).optional(),
+  cat: z.enum(PRODUCT_CATEGORIES).optional(),
+  brand: z.string().max(80).optional(),
+  isKit: z.boolean().optional(),
+  price: z.coerce.number().min(0).max(5_000_000).optional(),
+  oldPrice: z.coerce.number().min(0).max(5_000_000).optional(),
+  inStock: z.boolean().optional(),
+  statusLabel: z.string().max(80).optional(),
+  isVisible: z.boolean().optional(),
+  img: z
+    .string()
+    .max(600)
+    .refine(isSafeImageUrl, 'Некоректне посилання на зображення (дозволено /... або https://)')
+    .optional(),
+  specs: z.unknown().optional(),
+  description: z.string().max(6000).optional(),
+});
 
 export const projectCreateSchema = z.object({
   seg: z.enum(['b2b', 'b2c']).optional().default('b2c'),

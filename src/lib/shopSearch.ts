@@ -531,6 +531,7 @@ export function computeFeaturedBrandCounts(
   } = options;
 
   const base = products.filter((p) => {
+    if (p.isVisible === false) return false;
     if (!matchesProductCategory(p, category)) return false;
     if (!matchesEquipmentTypes(p, equipmentTypes)) return false;
     if (inStockOnly && !p.inStock) return false;

@@ -11,6 +11,7 @@ import {
   writeCachedCatalog,
   type StorageLike,
 } from '../src/lib/catalogCache.ts';
+import { productPatchSchema } from '../server/validation.ts';
 import type { Product } from '../src/types.ts';
 
 function makeProduct(overrides: Partial<Product> = {}): Product {
@@ -199,6 +200,25 @@ test('App.tsx wires Stale-While-Revalidate initial cache hydration and backgroun
   assert.match(appTsx, /readCachedCatalog\(/);
   assert.match(appTsx, /useState<Product\[\]>\(initialCatalogSnapshot\.items\)/);
   assert.match(appTsx, /useState\(!initialCatalogSnapshot\.hadCache\)/);
-  assert.match(appTsx, /fetch\('\/api\/catalog'\)/);
+  assert.match(appTsx, /fetch\('\/api\/catalog'/);
   assert.match(appTsx, /recordCatalogSwrDiagnostics\(/);
+});
+
+test('normalizeAndMergeKits with injectMissingKits: false does not re-inject hidden/deleted kits', () => {
+  const readyKit = makeProduct({ id: 'kit-hidden', sku: '8011', cat: 'kits', isKit: true });
+  const serverItems = [makeProduct({ id: 'inv-1', sku: '1001', cat: 'inverters' })];
+  const report = normalizeAndMergeKits(serverItems, [readyKit], { injectMissingKits: false });
+  assert.deepEqual(report.items.map((p) => p.id), ['inv-1']);
+  assert.deepEqual(report.injectedMissingKitIds, []);
+});
+
+test('diffCatalogItems detects isVisible changes and productPatchSchema preserves omitted fields', () => {
+  const visible = makeProduct({ id: 'p1', isVisible: true, price: 1000 });
+  const hidden = makeProduct({ id: 'p1', isVisible: false, price: 1000 });
+  const diff = diffCatalogItems([visible], [hidden]);
+  assert.equal(diff.hasChanges, true);
+  assert.deepEqual(diff.updatedIds, ['p1']);
+
+  assert.deepEqual(productPatchSchema.parse({ isVisible: false }), { isVisible: false });
+  assert.deepEqual(productPatchSchema.parse({ price: 999 }), { price: 999 });
 });

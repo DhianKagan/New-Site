@@ -93,6 +93,7 @@ function buildProductSignature(product: Product): string {
     product.sku,
     product.cat,
     product.isKit ? '1' : '0',
+    product.isVisible === false ? '0' : '1',
     String(product.price),
     String(product.oldPrice),
     product.inStock ? '1' : '0',
@@ -106,7 +107,9 @@ function buildProductSignature(product: Product): string {
 export function normalizeAndMergeKits(
   items: Product[],
   readyToUseKits: Product[],
+  options?: { injectMissingKits?: boolean },
 ): CatalogNormalizationReport {
+  const injectMissingKits = options?.injectMissingKits !== false;
   const kitById = new Map(readyToUseKits.map((kit) => [kit.id, kit]));
   const repairedKitIds: string[] = [];
   const backfilledKitSkuIds: string[] = [];
@@ -146,7 +149,9 @@ export function normalizeAndMergeKits(
   });
 
   const existingIds = new Set(normalized.map((item) => item.id));
-  const missingKits = readyToUseKits.filter((kit) => !existingIds.has(kit.id));
+  const missingKits = injectMissingKits
+    ? readyToUseKits.filter((kit) => !existingIds.has(kit.id))
+    : [];
   const injectedMissingKitIds = missingKits.map((kit) => kit.id);
 
   return {

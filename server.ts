@@ -8,7 +8,6 @@ import compression from 'compression';
 import type { Product, ProjectCase, SocialLinksConfig } from './src/types.ts';
 import {
   buildCatalogCacheKey,
-  CATALOG_CACHE_TTL_MS,
   catalogResponseCache,
   getCachedHttpEntryWithRedis,
   getCachedSsrSnapshotEntry,
@@ -1275,7 +1274,7 @@ async function startServer() {
     const cacheKey = buildCatalogCacheKey({ cat, brand, q, inStockOnly, stock, sort });
     const cached = await getCachedHttpEntryWithRedis(catalogResponseCache, 'catalog', cacheKey);
     if (cached) {
-      res.setHeader('Cache-Control', `public, max-age=${Math.round(CATALOG_CACHE_TTL_MS / 1000)}, stale-while-revalidate=60`);
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       res.setHeader('ETag', cached.entry.etag);
       res.setHeader('X-Cache', cached.source);
       if (isIfNoneMatchHit(req, cached.entry.etag)) {
@@ -1314,7 +1313,7 @@ async function startServer() {
       cachedAt: Date.now(),
     });
 
-    res.setHeader('Cache-Control', `public, max-age=${Math.round(CATALOG_CACHE_TTL_MS / 1000)}, stale-while-revalidate=60`);
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
     res.setHeader('ETag', etag);
     res.setHeader('X-Cache', 'MISS');
     res.type('application/json; charset=utf-8').send(body);
@@ -1324,7 +1323,7 @@ async function startServer() {
     const productId = String(req.params.id || '');
     const cached = await getCachedHttpEntryWithRedis(productDetailCache, 'product', productId);
     if (cached) {
-      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+      res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
       res.setHeader('ETag', cached.entry.etag);
       res.setHeader('X-Cache', cached.source);
       if (isIfNoneMatchHit(req, cached.entry.etag)) {
@@ -1348,7 +1347,7 @@ async function startServer() {
       body,
       cachedAt: Date.now(),
     });
-    res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+    res.setHeader('Cache-Control', 'public, max-age=0, must-revalidate');
     res.setHeader('ETag', etag);
     res.setHeader('X-Cache', 'MISS');
     res.type('application/json; charset=utf-8').send(body);

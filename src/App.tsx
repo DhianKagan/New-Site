@@ -553,7 +553,9 @@ function AppContent() {
     const origin = typeof window !== 'undefined' ? window.location.origin : 'ssr';
     const storage = typeof window !== 'undefined' ? window.localStorage : null;
     if (ssrInitialState?.products && ssrInitialState.products.length > 0) {
-      const normalized = normalizeAndMergeKits(ssrInitialState.products, READY_TO_USE_KITS);
+      const normalized = normalizeAndMergeKits(ssrInitialState.products, READY_TO_USE_KITS, {
+        injectMissingKits: false,
+      });
       return {
         items: normalized.items,
         cachedAt: Date.now(),
@@ -901,7 +903,7 @@ function AppContent() {
       const currentProducts = productsRef.current;
 
       try {
-        const resp = await fetch('/api/catalog');
+        const resp = await fetch('/api/catalog', { cache: 'no-cache' });
         const isJson = resp.headers.get('content-type')?.includes('application/json');
         if (resp.ok && isJson) {
           const data = (await resp.json()) as {
@@ -909,7 +911,9 @@ function AppContent() {
             meta?: CatalogEnvironmentMeta;
           };
           const rawItems = Array.isArray(data.items) ? data.items : [];
-          const normalizedReport = normalizeAndMergeKits(rawItems, READY_TO_USE_KITS);
+          const normalizedReport = normalizeAndMergeKits(rawItems, READY_TO_USE_KITS, {
+            injectMissingKits: false,
+          });
 
           if (currentProducts.length === 0 || currentProducts.length !== normalizedReport.items.length) {
             setProducts(normalizedReport.items);
