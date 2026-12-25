@@ -1072,7 +1072,7 @@
     "specs": [
       [
         "Напруга",
-        "48 / 51.2 В (LV)"
+        "51.2 В (модуль HV-кластера BOS-G)"
       ],
       [
         "Технологія",
@@ -1497,7 +1497,7 @@
   {
     "id": "deye-sun-80k-sg02hp3-eu-em6-80kw",
     "sku": "8828",
-    "title": "Гібридний трифазний інвертор Deye SUN-80K-SG02HP3-EU-EM6 (80кВт/48В)",
+    "title": "Гібридний трифазний інвертор Deye SUN-80K-SG02HP3-EU-EM6 (80 кВт, HV)",
     "cat": "inverters",
     "rawCats": [
       "invertori"
@@ -1516,7 +1516,7 @@
       ],
       [
         "Напруга",
-        "48 / 51.2 В (LV)"
+        "Високовольтна (HV, 160–800 В DC)"
       ],
       [
         "Мережа",
@@ -1677,7 +1677,7 @@
   {
     "id": "systema-rezervnogo-zhyvlennya-deye-10kw-akb-10kwh-pid-klyuch",
     "sku": "8011",
-    "title": "☀️ Готове рішення Deye 10 кВт / 10.2 кВт*год",
+    "title": "Готове рішення Deye 10 кВт / 10.2 кВт*год",
     "cat": "kits",
     "rawCats": [
       "gotovi-rishennya-dlya-energonezalezhnosti",
@@ -1707,7 +1707,7 @@
   {
     "id": "systema-rezervnogo-zhyvlennya-deye-6kw-akb-5kwh-montazh-pid-klyuch",
     "sku": "8010",
-    "title": "☀️ Готове рішення Deye 6 кВт / 5.1 кВт*год",
+    "title": "Готове рішення Deye 6 кВт / 5.1 кВт*год",
     "cat": "kits",
     "rawCats": [
       "gotovi-rishennya-dlya-energonezalezhnosti",
@@ -1737,7 +1737,7 @@
   {
     "id": "systema-rezervnogo-zhyvlennya-must-4kw-akb-5kwh-montazh-pid-klyuch",
     "sku": "8030",
-    "title": "☀️ Готове рішення Must 4 кВт / 5.1 кВт*год",
+    "title": "Готове рішення Must 4 кВт / 5.1 кВт*год",
     "cat": "kits",
     "rawCats": [
       "gotovi-rishennya-dlya-energonezalezhnosti",
@@ -1767,7 +1767,7 @@
   {
     "id": "systema-rezervnogo-zhyvlennya-must-6-2kw-akb-5kwh-montazh-pid-klyuch",
     "sku": "8654",
-    "title": "☀️ Готове рішення Must 6.2 кВт + АКБ 5.12 кВт·год",
+    "title": "Готове рішення Must 6.2 кВт + АКБ 5.12 кВт·год",
     "cat": "kits",
     "rawCats": [
       "gotovi-rishennya-dlya-energonezalezhnosti",
@@ -1797,7 +1797,7 @@
   {
     "id": "sistema-rezervnogo-zhyvlennya-solax-5kw-akb-5-3kwh-pid-klyuch",
     "sku": "8055",
-    "title": "☀️ Готове рішення SolaX Power 5 кВт + 5.3 кВт*год",
+    "title": "Готове рішення SolaX Power 5 кВт + 5.3 кВт*год",
     "cat": "kits",
     "rawCats": [
       "gotovi-rishennya-dlya-energonezalezhnosti",
@@ -1827,7 +1827,7 @@
   {
     "id": "sistema-rezervnogo-zhivlennya-solax-10kw-t-bat-5-3kwh-pid-klyuch",
     "sku": "7854",
-    "title": "☀️ Готове рішення SolaX Premium 10 кВт + 2х АКБ 5.3 кВт·год",
+    "title": "Готове рішення SolaX Premium 10 кВт + 2х АКБ 5.3 кВт·год",
     "cat": "kits",
     "rawCats": [
       "gotovi-rishennya-dlya-energonezalezhnosti",
@@ -1848,7 +1848,7 @@
       ],
       [
         "Ємність АКБ",
-        "5.3 кВт·год"
+        "10.6 кВт·год (2 × 5.3)"
       ]
     ],
     "description": "Система резервного живлення SolaX Premium 10 кВт + АКБ 5.3 кВт·год (Монтаж в Одесі під ключ) Максимал...",
@@ -1857,7 +1857,7 @@
   {
     "id": "sonyachna-stantsiya-deye-10kw-akb-10kwh-20trina-bifacial-pid-klyuch",
     "sku": "8021",
-    "title": "☀️ Готове рішення СЕС Deye 10 кВт / 10.2 кВт*год + 20x Trina BIFACIAL",
+    "title": "Готове рішення СЕС Deye 10 кВт / 10.2 кВт*год + 20x Trina BIFACIAL",
     "cat": "kits",
     "rawCats": [
       "gotovi-rishennya-dlya-energonezalezhnosti",
@@ -1891,7 +1891,7 @@
   {
     "id": "sonyachna-stantsiya-deye-6kw-akb-5kwh-trina-bifacial-pid-klyuch",
     "sku": "8020",
-    "title": "☀️ Готове рішення СЕС Deye 6 кВт / 5.1 кВт*год + 10x Trina BIFACIAL",
+    "title": "Готове рішення СЕС Deye 6 кВт / 5.1 кВт*год + 10x Trina BIFACIAL",
     "cat": "kits",
     "rawCats": [
       "gotovi-rishennya-dlya-energonezalezhnosti",
@@ -1925,7 +1925,7 @@
   {
     "id": "ses-solax-10kw-2x-t-bat-10-6kwh-20x-trina-bifacial",
     "sku": "8213",
-    "title": "☀️ Готове рішення СЕС SolaX Power 10 кВт / 10.6 кВт*год + 20x Trina BIFACIAL",
+    "title": "Готове рішення СЕС SolaX Power 10 кВт / 10.6 кВт*год + 20x Trina BIFACIAL",
     "cat": "kits",
     "rawCats": [
       "gotovi-rishennya-dlya-energonezalezhnosti",
@@ -1959,7 +1959,7 @@
   {
     "id": "ses-solax-5kw-t-bat-5-3kwh-trina-bifacial",
     "sku": "8831",
-    "title": "☀️ Готове рішення СЕС SolaX Power 5 кВт / 5.3 кВт*год + 10x Trina BIFACIAL",
+    "title": "Готове рішення СЕС SolaX Power 5 кВт / 5.3 кВт*год + 10x Trina BIFACIAL",
     "cat": "kits",
     "rawCats": [
       "gotovi-rishennya-dlya-energonezalezhnosti",
@@ -2156,8 +2156,8 @@
     ],
     "brand": "SolaX",
     "isKit": false,
-    "price": 24,
-    "oldPrice": 1204,
+    "price": 1204,
+    "oldPrice": 0,
     "inStock": true,
     "statusLabel": "в наявності",
     "img": "/assets/products/merezhevyi-invertor-solax-power-x3-pro-20k-g2.png",
@@ -3073,8 +3073,8 @@
     ],
     "brand": "SolaX",
     "isKit": false,
-    "price": 243,
-    "oldPrice": 3856,
+    "price": 3856,
+    "oldPrice": 0,
     "inStock": true,
     "statusLabel": "в наявності",
     "img": "/assets/products/merezhevyi-invertor-solax-power-x3-fth-125k.png",
@@ -3161,7 +3161,7 @@
     "rawCats": [
       "sonyachni-paneli"
     ],
-    "brand": "Energo Comfort",
+    "brand": "JA Solar",
     "isKit": false,
     "price": 90,
     "oldPrice": 0,
@@ -3245,7 +3245,7 @@
     "rawCats": [
       "sonyachni-paneli"
     ],
-    "brand": "Energo Comfort",
+    "brand": "TW Solar",
     "isKit": false,
     "price": 117,
     "oldPrice": 0,
@@ -4571,7 +4571,7 @@
   {
     "id": "komplekt-rezervnoho-zhyvlennya-deye-8kw-akb-16kwh",
     "sku": "8389",
-    "title": "☀️ Готове рішення Deye 8 кВт / 16 кВт*год",
+    "title": "Готове рішення Deye 8 кВт / 16 кВт*год",
     "cat": "kits",
     "rawCats": [
       "gotovi-rishennya-dlya-energonezalezhnosti",
@@ -6226,6 +6226,7 @@
       ]
     ],
     "description": "Гібридний інвертор Deye SUN-10K-SG02LP1-EU-AM3-P (10 кВт, 1 фаза, 48В) Це надпотужний гібридний інвер...",
-    "sourceUrl": "https://energocomfort.shop/shop/gibridnyy-invertor-deye-10kw-sun-10k-sg02lp1"
+    "sourceUrl": "https://energocomfort.shop/shop/gibridnyy-invertor-deye-10kw-sun-10k-sg02lp1",
+    "isVisible": false
   }
 ]

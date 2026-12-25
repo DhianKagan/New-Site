@@ -58,12 +58,65 @@ function normalizeCompactText(value: string | undefined): string {
   return (value ?? '').replace(/\s+/g, ' ').trim();
 }
 
+const MERCHANT_BRAND_RULES: Array<[RegExp, string]> = [
+  [/\bdeye\b/i, 'Deye'],
+  [/\b(solax|prosolax)\b/i, 'SolaX'],
+  [/\blivoltek\b/i, 'Livoltek'],
+  [/\bhuawei\b/i, 'Huawei'],
+  [/\bsolis\b/i, 'Solis'],
+  [/\bbyd\b/i, 'BYD'],
+  [/\bfelicity/i, 'FelicityESS'],
+  [/\bdyness\b/i, 'Dyness'],
+  [/\bmust\b/i, 'MUST'],
+  [/\bja\s*solar\b/i, 'JA Solar'],
+  [/\b(tongwei|tw\s*solar)\b/i, 'TW Solar'],
+  [/\btrina\b/i, 'Trina Solar'],
+  [/\blongi\b/i, 'LONGi'],
+  [/\bhanersun\b/i, 'Hanersun'],
+  [/\bgcl\b/i, 'GCL'],
+  [/\bznshine\b/i, 'ZNSHINE'],
+  [/\bulica\b/i, 'Ulica Solar'],
+  [/\byro\b|\byrl7\b|\byrsp\b/i, 'YRO'],
+  [/\blitiot\b/i, 'Litiot'],
+  [/\bvictron\b/i, 'Victron'],
+  [/\bpylontech\b/i, 'Pylontech'],
+];
+
+export function resolvePublicBrand(product: Product): string {
+  const raw = (product.brand || '').trim();
+  if (raw && raw.toLowerCase() !== COMPANY_INFO.name.toLowerCase()) {
+    return raw;
+  }
+  const title = product.title || '';
+  for (const [pattern, brand] of MERCHANT_BRAND_RULES) {
+    if (pattern.test(title)) return brand;
+  }
+  return raw || COMPANY_INFO.name;
+}
+
+export function sanitizeMerchantTitle(title: string, maxLen = 150): string {
+  const cleaned = String(title || '')
+    .replace(/[\p{Extended_Pictographic}\uFE0E\uFE0F\u200D]/gu, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return truncateAtWordBoundary(cleaned, maxLen);
+}
+
+export function truncateAtWordBoundary(text: string, maxLen: number): string {
+  const normalized = normalizeCompactText(text);
+  if (normalized.length <= maxLen) return normalized;
+  const slice = normalized.slice(0, maxLen);
+  const lastSpace = slice.lastIndexOf(' ');
+  const cut = lastSpace >= Math.floor(maxLen * 0.7) ? slice.slice(0, lastSpace) : slice;
+  return cut.replace(/[,;:–—\-]+$/, '').trim();
+}
+
 export function resolveProductDescription(product: Product): string {
   const uk = normalizeCompactText(product.description);
   if (uk) return uk;
   const ru = normalizeCompactText(product.descriptionRu);
   if (ru) return ru;
-  return `${product.title} (${product.brand || COMPANY_INFO.name}). ${product.statusLabel || (product.inStock ? 'В наявності' : 'Під замовлення')}. Офіційне обладнання Energo Comfort в Одесі.`;
+  return `${sanitizeMerchantTitle(product.title)} (${resolvePublicBrand(product)}). ${product.statusLabel || (product.inStock ? 'В наявності' : 'Під замовлення')}.`;
 }
 
 function selectFeaturedSearchProducts(products: Product[], limit = 12): Product[] {
@@ -159,23 +212,26 @@ export function buildMerchantFeedXml(options: {
         : `${cleanBase}${p.img.startsWith('/') ? '' : '/'}${p.img}`
       : `${cleanBase}/assets/energocomfort/sto_110kw.jpg`;
     const availability = p.inStock ? 'in_stock' : 'preorder';
-    const hasDiscount = p.oldPrice > p.price;
+    const hasDiscount = p.oldPrice > p.price && p.price > 0;
+    const isPlausibleSale = hasDiscount && p.price / p.oldPrice >= 0.35;
     const formatFeedMoney = (usd: number) =>
       commercialRate ? `${Math.round(usd * commercialRate)} UAH` : `${usd} USD`;
     const priceValue = hasDiscount ? formatFeedMoney(p.oldPrice) : formatFeedMoney(p.price);
-    const salePriceValue = hasDiscount ? formatFeedMoney(p.price) : '';
-    const desc = resolveProductDescription(p).slice(0, 1000);
+    const salePriceValue = isPlausibleSale ? formatFeedMoney(p.price) : '';
+    const desc = truncateAtWordBoundary(resolveProductDescription(p), 4800);
+    const cleanTitle = sanitizeMerchantTitle(p.title, 150);
+    const brand = resolvePublicBrand(p);
     const itemId = p.sku || p.id;
 
     return [
       '    <item>',
       `      <g:id>${escapeXml(itemId)}</g:id>`,
       `      <g:mpn>${escapeXml(itemId)}</g:mpn>`,
-      `      <g:title>${escapeXml(p.title.slice(0, 150))}</g:title>`,
+      `      <g:title>${escapeXml(cleanTitle)}</g:title>`,
       `      <g:description>${escapeXml(desc)}</g:description>`,
       `      <g:link>${escapeXml(link)}</g:link>`,
       `      <g:image_link>${escapeXml(imageLink)}</g:image_link>`,
-      `      <g:brand>${escapeXml(p.brand || COMPANY_INFO.name)}</g:brand>`,
+      `      <g:brand>${escapeXml(brand)}</g:brand>`,
       `      <g:product_type>${escapeXml(resolveProductTypeLabel(p.cat))}</g:product_type>`,
       `      <g:google_product_category>${escapeXml(resolveGoogleProductCategory(p.cat))}</g:google_product_category>`,
       '      <g:condition>new</g:condition>',
@@ -797,8 +853,8 @@ export function buildLlmsTxt(options: {
           '',
           ...featuredProducts.map((p) => {
             const priceLabel = formatServerPriceLabel(p.price, options.usdUahRate);
-            const snippet = normalizeCompactText(p.description || p.descriptionRu).slice(0, 140);
-            return `- [${p.title}](${cleanBase}/shop/${encodeURIComponent(p.id)}) — SKU ${p.sku || p.id}, ${p.brand || COMPANY_INFO.name}, ${priceLabel}, ${p.inStock ? 'In Stock' : 'Preorder'}${snippet ? ` — ${snippet}` : ''}`;
+            const snippet = truncateAtWordBoundary(p.description || p.descriptionRu || '', 160);
+            return `- [${sanitizeMerchantTitle(p.title)}](${cleanBase}/shop/${encodeURIComponent(p.id)}) — SKU ${p.sku || p.id}, ${resolvePublicBrand(p)}, ${priceLabel}, ${p.inStock ? 'In Stock' : 'Preorder'}${snippet ? ` — ${snippet}` : ''}`;
           }),
           '',
         ]
@@ -862,7 +918,7 @@ export function buildLlmsFullTxt(options: {
       if (descUk) descParts.push(`Опис (UA): ${descUk}`);
       if (descRu && descRu !== descUk) descParts.push(`Описание (RU): ${descRu}`);
       sections.push(
-        `- **${p.title}** ([Link](${cleanBase}/shop/${encodeURIComponent(p.id)})) | SKU: ${p.sku || p.id} | Brand: ${p.brand || COMPANY_INFO.name} | Price: ${priceLabel} | Status: ${p.inStock ? 'In Stock' : 'Preorder'}${specsText ? ` | Specs: ${specsText}` : ''}${descParts.length > 0 ? ` | ${descParts.join(' | ')}` : ''}`,
+        `- **${sanitizeMerchantTitle(p.title)}** ([Link](${cleanBase}/shop/${encodeURIComponent(p.id)})) | SKU: ${p.sku || p.id} | Brand: ${resolvePublicBrand(p)} | Price: ${priceLabel} | Status: ${p.inStock ? 'In Stock' : 'Preorder'}${specsText ? ` | Specs: ${specsText}` : ''}${descParts.length > 0 ? ` | ${descParts.join(' | ')}` : ''}`,
       );
     }
     sections.push('');

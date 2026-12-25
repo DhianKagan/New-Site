@@ -224,3 +224,86 @@ test('buildAiCatalogManifest produces valid Agentic Resource Discovery (ARD) 1.0
   assert.match(viteConfig, /ai-catalog\\\.json/);
   assert.match(viteConfig, /\\\.well-known/);
 });
+
+test('buildMerchantFeedXml strips emojis, infers real brands, avoids mid-word cuts, and guards anomalous sale prices', () => {
+  const longText = `Детальний технічний опис панелі ${'високоефективний модуль N-Type TOPCon '.repeat(50)}кінець`;
+  const testItems: Product[] = [
+    {
+      id: 'panel-ja',
+      sku: '3873',
+      title: '☀️ Сонячна панель JA Solar JAM54D40-470/LR (470 Вт)',
+      cat: 'panels',
+      brand: 'Energo Comfort',
+      price: 90,
+      oldPrice: 0,
+      inStock: true,
+      statusLabel: 'В наявності',
+      img: '/assets/products/ja.webp',
+      description: longText,
+      specs: [['Потужність', '470 Вт']],
+      rawCats: ['Сонячні панелі'],
+      sourceUrl: 'https://energocomfort.shop/shop/panel-ja',
+      isKit: false,
+    },
+    {
+      id: 'inv-anomaly',
+      sku: '7412',
+      title: 'Мережевий інвертор SolaX Power X3-PRO-20K-G2 (20 кВт)',
+      cat: 'inverters',
+      brand: 'SolaX',
+      price: 24,
+      oldPrice: 1204,
+      inStock: true,
+      statusLabel: 'В наявності',
+      img: '/assets/products/solax.webp',
+      description: 'Трифазний мережевий інвертор SolaX 20 кВт.',
+      specs: [['Потужність', '20 кВт']],
+      rawCats: ['Інвертори'],
+      sourceUrl: 'https://energocomfort.shop/shop/inv-anomaly',
+      isKit: false,
+    },
+    {
+      id: 'kit-valid-sale',
+      sku: '8055',
+      title: '☀️ Готове рішення SolaX Power 5 кВт + 5.3 кВт*год',
+      cat: 'kits',
+      brand: 'SolaX',
+      price: 2499,
+      oldPrice: 2999,
+      inStock: true,
+      statusLabel: 'В наявності',
+      img: '/assets/products/kit.webp',
+      description: 'Комплект резервного живлення SolaX 5 кВт.',
+      specs: [['Потужність', '5 кВт']],
+      rawCats: ['Готові рішення'],
+      sourceUrl: 'https://energocomfort.shop/shop/kit-valid-sale',
+      isKit: true,
+    },
+  ];
+
+  const feed = buildMerchantFeedXml({
+    baseUrl: 'https://energocomfort.shop',
+    products: testItems,
+    usdUahRate: 45,
+  });
+
+  assert.doesNotMatch(feed, /☀️/);
+  assert.match(feed, /<g:brand>JA Solar<\/g:brand>/);
+  assert.doesNotMatch(feed, /<g:brand>Energo Comfort<\/g:brand>/);
+  assert.match(feed, /кінець<\/g:description>/); // No 1000-char mid-word truncation
+  // Anomalous sale (24 / 1204 < 0.35): omits g:sale_price, keeps regular price 1204 * 45 = 54180 UAH
+  assert.match(feed, /<g:price>54180 UAH<\/g:price>/);
+  assert.doesNotMatch(feed, /<g:sale_price>1080 UAH<\/g:sale_price>/);
+  // Valid sale (2499 / 2999 = 0.833): keeps both g:price and g:sale_price
+  assert.match(feed, /<g:price>134955 UAH<\/g:price>/);
+  assert.match(feed, /<g:sale_price>112455 UAH<\/g:sale_price>/);
+
+  const full = buildLlmsFullTxt({
+    baseUrl: 'https://energocomfort.shop',
+    products: testItems,
+    usdUahRate: 45,
+  });
+  assert.doesNotMatch(full, /☀️/);
+  assert.match(full, /\| Brand: JA Solar \|/);
+});
+
