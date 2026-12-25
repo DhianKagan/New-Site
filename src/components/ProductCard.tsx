@@ -8,6 +8,8 @@ import { isFullSolarKit } from '../lib/calculators.ts';
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
 import { prefetchModalChunk, prefetchRouteChunk } from '../lib/prefetchChunks.ts';
 import { cn } from '../lib/utils.ts';
+import { getProductKeySpecBadges } from '../lib/productSpecs.ts';
+import { ProductCardOverlayBadges } from './ProductSpecBadges.tsx';
 
 const CAT_LABELS: Record<string, string> = {
   kits: 'Готове рішення',
@@ -66,6 +68,7 @@ export const ProductCard = memo(function ProductCard({
     ? product.specsRu ?? product.specs.map(([key, value]) => [localizeCatalogText(key), localizeCatalogText(value)] as [string, string])
     : product.specs;
   const localizedTitle = isRussian ? product.titleRu ?? localizeCatalogText(product.title) : product.title;
+  const keySpecBadges = getProductKeySpecBadges(product, isRussian);
   const canBuyDirect = product.price > 0;
   const isKitProduct = product.isKit || product.cat === 'kits';
   const isBackupOnlyProduct = (!isFullSolarKit(product) && isKitProduct) || product.cat === 'batteries';
@@ -115,6 +118,8 @@ export const ProductCard = memo(function ProductCard({
             }`}
           />
         </button>
+
+        <ProductCardOverlayBadges badges={keySpecBadges} />
 
         {(onToggleCompare || onToggleWishlist || onQuickView) && (
           <div className="absolute top-2.5 right-2.5 z-10 flex items-center gap-1.5">

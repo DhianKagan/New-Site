@@ -152,3 +152,38 @@ test('ProductModal places high-contrast description below photo with key-spec ba
   assert.match(shopSrc, /matchesPanelPowerBounds/);
   assert.match(shopSrc, /matchesBatteryCapacityBounds/);
 });
+
+test('QuickViewModal and ProductCard surface key-spec badges and QuickViewModal places description in dedicated card', () => {
+  const quickViewSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/QuickViewModal.tsx'), 'utf8');
+  const cardSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/ProductCard.tsx'), 'utf8');
+  const badgesSrc = fs.readFileSync(path.join(process.cwd(), 'src/components/ProductSpecBadges.tsx'), 'utf8');
+
+  assert.match(quickViewSrc, /getProductKeySpecBadges/);
+  assert.match(quickViewSrc, /ProductKeySpecGrid/);
+  assert.match(quickViewSrc, /ProductDescriptionCard/);
+  assert.match(quickViewSrc, /getSecondaryProductSpecs/);
+
+  assert.match(cardSrc, /getProductKeySpecBadges/);
+  assert.match(cardSrc, /ProductCardOverlayBadges/);
+
+  assert.match(badgesSrc, /top-2\.5 left-2\.5/);
+  assert.match(badgesSrc, /bottom-2\.5 left-2\.5 right-2\.5/);
+  assert.match(badgesSrc, /pointer-events-none/);
+
+  const kitProduct = makeProduct({
+    id: 'kit-deye-8',
+    cat: 'kits',
+    isKit: true,
+    title: 'Готове рішення Deye 8 кВт / 16 кВт·год',
+    specs: [
+      ['Потужність', '8 кВт'],
+      ['Ємність АКБ', '16 кВт·год'],
+      ['Технологія', 'LiFePO4'],
+    ],
+  });
+  const kitBadges = getProductKeySpecBadges(kitProduct, true);
+  assert.equal(kitBadges.some((b) => b.id === 'kit_power' && b.value === '8 кВт'), true);
+  assert.equal(kitBadges.some((b) => b.id === 'kit_battery' && b.value === '16 кВт·ч'), true);
+  assert.equal(kitBadges.some((b) => b.id === 'kit_tech' && b.value === 'LiFePO4'), true);
+});
+

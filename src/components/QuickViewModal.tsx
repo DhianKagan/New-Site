@@ -4,6 +4,8 @@ import { SmartImage } from './SmartImage.tsx';
 import { formatUahFromUsd } from '../lib/currency.ts';
 import { formatPlainUah, getProductMonthlyAnchor, getSolarPanelConditionalAnchor } from '../lib/installment.ts';
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
+import { getProductKeySpecBadges, getSecondaryProductSpecs } from '../lib/productSpecs.ts';
+import { ProductDescriptionCard, ProductKeySpecGrid } from './ProductSpecBadges.tsx';
 
 const CAT_LABELS: Record<string, string> = {
   kits: 'Готове рішення під ключ',
@@ -42,15 +44,15 @@ export function QuickViewModal({
 
   const isRussian = getActiveLocale() === 'ru';
   const title = isRussian ? product.titleRu ?? localizeCatalogText(product.title) : product.title;
-  const specs = isRussian
-    ? product.specsRu ??
-      product.specs.map(([key, value]) => [localizeCatalogText(key), localizeCatalogText(value)] as [string, string])
-    : product.specs;
-  const description = isRussian
-    ? product.descriptionRu?.trim()
-      ? product.descriptionRu
-      : localizeCatalogText(product.description)
-    : product.description;
+  const keySpecBadges = getProductKeySpecBadges(product, isRussian);
+  const extraSpecs = getSecondaryProductSpecs(product, keySpecBadges, isRussian);
+  const description = (
+    isRussian
+      ? product.descriptionRu?.trim()
+        ? product.descriptionRu
+        : localizeCatalogText(product.description)
+      : product.description
+  ).trim();
 
   const hasPrice = product.price > 0;
   const installment = getProductMonthlyAnchor(product.price, usdUahRate);
@@ -72,7 +74,7 @@ export function QuickViewModal({
       aria-labelledby="quick-view-modal-title"
     >
       <div
-        className="ec-modal-surface rounded-2xl border w-full max-w-2xl max-h-[90vh] overflow-y-auto shadow-2xl ec-modal-panel-in"
+        className="ec-modal-surface rounded-2xl border w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-2xl ec-modal-panel-in"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="ec-modal-header sticky top-0 z-20 flex items-center justify-between px-5 sm:px-6 py-4 border-b gap-3">
@@ -143,36 +145,42 @@ export function QuickViewModal({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 p-5 sm:p-6">
-          <div className="md:col-span-5 bg-[#f8fafc] border border-slate-200 rounded-xl h-64 md:h-72 overflow-hidden flex items-center justify-center relative">
-            <SmartImage
-              src={product.img}
-              alt={title}
-              progressive
-              placeholderTone={product.cat}
-              className={`w-full h-full ${
-                product.isKit && product.id !== 'vysokovoltna-sistema-solax-x3-ies-p15b15'
-                  ? 'object-cover'
-                  : 'object-contain p-5'
-              }`}
-            />
-            {discountPct > 0 && (
-              <span className="absolute top-3 left-3 z-10 px-2 py-1 rounded-md bg-rose-600 text-white font-mono text-xs font-extrabold tabular-nums">
-                -{discountPct}%
-              </span>
-            )}
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 p-5 sm:p-6 items-start">
+          <div className="md:col-span-5 flex flex-col gap-3.5 min-w-0">
+            <div className="bg-white border border-sky-200/80 rounded-2xl h-64 md:h-72 overflow-hidden flex items-center justify-center relative shadow-xs">
+              <SmartImage
+                src={product.img}
+                alt={title}
+                progressive
+                placeholderTone={product.cat}
+                className={`w-full h-full ${
+                  product.isKit && product.id !== 'vysokovoltna-sistema-solax-x3-ies-p15b15'
+                    ? 'object-cover'
+                    : 'object-contain p-5'
+                }`}
+              />
+              {discountPct > 0 && (
+                <span className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-rose-600 text-white font-mono text-xs font-extrabold tabular-nums shadow-xs">
+                  -{discountPct}%
+                </span>
+              )}
+            </div>
+
+            {description && <ProductDescriptionCard description={description} compact />}
           </div>
 
           <div className="md:col-span-7 flex flex-col justify-between gap-4 min-w-0">
-            <div>
+            <div className="space-y-3">
               <h2
                 id="quick-view-modal-title"
-                className="text-lg sm:text-xl font-extrabold text-[#0d1f33] leading-snug mb-2.5"
+                className="text-lg sm:text-xl font-extrabold text-[#07213e] leading-snug"
               >
                 {title}
               </h2>
 
-              <div className="mb-2.5">
+              {keySpecBadges.length > 0 && <ProductKeySpecGrid badges={keySpecBadges} compact />}
+
+              <div>
                 {hasPrice ? (
                   installment.eligibleForInstallment && installment.monthlyUah ? (
                     <div className="space-y-1">
@@ -230,7 +238,7 @@ export function QuickViewModal({
               </div>
 
               <div
-                className={`flex items-center gap-1.5 text-xs font-semibold mb-4 ${
+                className={`flex items-center gap-1.5 text-xs font-semibold ${
                   product.inStock ? 'text-[#169374]' : 'text-amber-700'
                 }`}
               >
@@ -246,21 +254,15 @@ export function QuickViewModal({
                 </span>
               </div>
 
-              {specs.length > 0 && (
-                <div className="border border-slate-200 rounded-xl p-3 bg-slate-50/70 space-y-1.5 mb-3.5">
-                  {specs.slice(0, 4).map(([k, v]) => (
+              {extraSpecs.length > 0 && (
+                <div className="border border-sky-200/75 rounded-xl px-3.5 py-2.5 bg-white/85 space-y-1.5">
+                  {extraSpecs.slice(0, 4).map(([k, v]) => (
                     <div key={k} className="flex justify-between text-xs gap-3">
-                      <span className="text-slate-500">{k}</span>
-                      <span className="font-bold text-[#0d1f33] text-right">{v}</span>
+                      <span className="text-[#133659] font-medium">{k}</span>
+                      <span className="font-bold text-[#07213e] text-right">{v}</span>
                     </div>
                   ))}
                 </div>
-              )}
-
-              {description && (
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  {description}
-                </p>
               )}
             </div>
 

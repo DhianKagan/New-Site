@@ -586,6 +586,18 @@ export function getProductKeySpecBadges(product: Product, isRussian: boolean): P
         tone: 'indigo',
       });
     }
+
+    const tech = extractBatteryTech(product);
+    if (tech) {
+      badges.push({
+        id: 'kit_tech',
+        icon: 'tech',
+        label: t('Технологія', 'Технология'),
+        value: tech,
+        tone: 'slate',
+        sourceSpecKey: 'технологія',
+      });
+    }
   }
 
   // Fallback for parts or sparse entries: surface up to 4 raw specs as badges
