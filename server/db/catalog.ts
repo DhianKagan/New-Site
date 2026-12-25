@@ -497,13 +497,23 @@ export async function listProducts(filters?: {
   }
   if (hasQuery) {
     const q = filters!.q!.trim().toLowerCase();
-    items = items.filter(
-      (p) =>
-        p.title.toLowerCase().includes(q) ||
-        p.sku.toLowerCase().includes(q) ||
-        p.brand.toLowerCase().includes(q) ||
-        p.description.toLowerCase().includes(q),
-    );
+    const tokens = q.split(/\s+/).filter(Boolean);
+    items = items.filter((p) => {
+      const specsText = (p.specs ?? []).map(([k, v]) => `${k} ${v}`).join(' ').toLowerCase();
+      const haystack = [
+        p.title,
+        p.titleRu ?? '',
+        p.sku,
+        p.brand,
+        p.description,
+        p.descriptionRu ?? '',
+        specsText,
+      ]
+        .join(' ')
+        .toLowerCase();
+      if (haystack.includes(q)) return true;
+      return tokens.length > 1 && tokens.every((tok) => haystack.includes(tok));
+    });
   }
 
   if (sort === 'asc') {

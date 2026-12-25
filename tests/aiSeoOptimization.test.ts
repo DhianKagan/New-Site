@@ -2,7 +2,19 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import test from 'node:test';
-import { buildAiCatalogManifest, buildLlmsFullTxt, buildLlmsTxt } from '../server/seo.ts';
+import {
+  buildAiCatalogManifest,
+  buildLlmsFullTxt,
+  buildLlmsTxt,
+  buildMerchantFeedXml,
+  buildRobotsTxt,
+  renderRouteSeoHtml,
+} from '../server/seo.ts';
+import {
+  getSearchIndexStatus,
+  rebuildAllSearchArtifacts,
+  setSearchAutoSyncEnabled,
+} from '../server/searchIndex.ts';
 import type { Product } from '../src/types.ts';
 
 const sampleProducts: Product[] = [
@@ -83,13 +95,99 @@ test('server.ts wires compression, expanded AI crawler rules in robots.txt, and 
   const serverSrc = fs.readFileSync(path.join(process.cwd(), 'server.ts'), 'utf-8');
   assert.match(serverSrc, /import compression from 'compression'/);
   assert.match(serverSrc, /app\.use\(compression\(/);
-  assert.match(serverSrc, /User-agent: Claude-SearchBot/);
-  assert.match(serverSrc, /User-agent: Applebot-Extended/);
-  assert.match(serverSrc, /# Agentmap:/);
-  assert.match(serverSrc, /# LLMs-Full:/);
+  assert.match(serverSrc, /buildRobotsTxt\(/);
+  assert.match(serverSrc, /buildMerchantFeedXml\(/);
   assert.match(serverSrc, /app\.get\('\/llms-full\.txt'/);
   assert.match(serverSrc, /app\.get\(\['\/ai-catalog\.json',\s*'\/\.well-known\/ard\.json'\]/);
   assert.match(serverSrc, /app\.get\('\/\.well-known\/ai-catalog\.json'/);
+
+  const robots = buildRobotsTxt({
+    baseUrl: 'https://energocomfort.shop',
+    lastUpdatedIso: '2026-12-25T10:00:00.000Z',
+  });
+  assert.match(robots, /User-agent: Claude-SearchBot/);
+  assert.match(robots, /User-agent: Applebot-Extended/);
+  assert.match(robots, /# Agentmap: https:\/\/energocomfort\.shop\/\.well-known\/ard\.json/);
+  assert.match(robots, /# LLMs-Full: https:\/\/energocomfort\.shop\/llms-full\.txt/);
+  assert.match(robots, /# Merchant-Feed: https:\/\/energocomfort\.shop\/feed\.xml/);
+  assert.match(robots, /# Last-Updated: 2026-12-25/);
+});
+
+test('updated UA and RU product descriptions flow into llms-full.txt, merchant feed, and SSR HTML', () => {
+  const bilingualProduct: Product = {
+    ...sampleProducts[0],
+    id: 'deye-bilingual',
+    description: 'Оновлений український опис з функцією безперебійного живлення.',
+    descriptionRu: 'Обновленное русское описание с чистой синусоидой и поддержкой BMS.',
+  };
+  const ruOnlyProduct: Product = {
+    ...sampleProducts[0],
+    id: 'solax-ru-only',
+    sku: '20001',
+    title: 'Інвертор SolaX 10 кВт',
+    brand: 'SolaX',
+    description: '',
+    descriptionRu: 'Только русское описание инвертора для резервного питания дома.',
+  };
+
+  const full = buildLlmsFullTxt({
+    baseUrl: 'https://energocomfort.shop',
+    products: [bilingualProduct, ruOnlyProduct],
+    usdUahRate: 42,
+    lastUpdatedIso: '2026-12-25T12:00:00.000Z',
+  });
+  assert.match(full, /UA descriptions: 1, RU descriptions: 2/);
+  assert.match(full, /Опис \(UA\): Оновлений український опис/);
+  assert.match(full, /Описание \(RU\): Обновленное русское описание/);
+  assert.match(full, /Last Updated: 2026-12-25/);
+
+  const feed = buildMerchantFeedXml({
+    baseUrl: 'https://energocomfort.shop',
+    products: [bilingualProduct, ruOnlyProduct],
+    usdUahRate: 42,
+  });
+  assert.match(feed, /Оновлений український опис/);
+  assert.match(feed, /Только русское описание инвертора/);
+
+  const template = fs.readFileSync(path.join(process.cwd(), 'index.html'), 'utf-8');
+  const ssrHtml = renderRouteSeoHtml({
+    template,
+    baseUrl: 'https://energocomfort.shop',
+    rawPath: '/shop/deye-bilingual',
+    product: bilingualProduct,
+    usdUahRate: 42,
+  });
+  assert.match(ssrHtml, /Оновлений український опис/);
+  assert.match(ssrHtml, /lang="ru".*Обновленное русское описание/);
+});
+
+test('rebuildAllSearchArtifacts warms all 7 search artifacts and tracks auto-sync toggle in memory mode', async () => {
+  const prevDbUrl = process.env.DATABASE_URL;
+  delete process.env.DATABASE_URL;
+  try {
+    await setSearchAutoSyncEnabled(false);
+    const before = await getSearchIndexStatus({ baseUrl: 'https://energocomfort.shop' });
+    assert.equal(before.autoSyncEnabled, false);
+
+    await setSearchAutoSyncEnabled(true);
+    const rebuilt = await rebuildAllSearchArtifacts({
+      baseUrl: 'https://energocomfort.shop',
+      trigger: 'manual',
+    });
+    assert.equal(rebuilt.autoSyncEnabled, true);
+    assert.equal(rebuilt.lastTrigger, 'manual');
+    assert.ok(rebuilt.lastRebuiltAt);
+    assert.ok(rebuilt.stats.visibleProducts > 0);
+    assert.deepEqual(
+      rebuilt.files.map((f) => f.id),
+      ['robots', 'sitemap', 'feed', 'llms', 'llms-full', 'ard', 'ssr'],
+    );
+    assert.ok(rebuilt.files.every((f) => f.warmed && f.sizeBytes > 0 && f.etag.startsWith('W/"')));
+  } finally {
+    if (prevDbUrl !== undefined) {
+      process.env.DATABASE_URL = prevDbUrl;
+    }
+  }
 });
 
 test('buildAiCatalogManifest produces valid Agentic Resource Discovery (ARD) 1.0 JSON', () => {

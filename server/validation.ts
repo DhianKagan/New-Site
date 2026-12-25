@@ -570,3 +570,8 @@ export const s3DeleteSchema = z.object({
 export const volumeDeleteSchema = z.object({
   fileNames: z.array(z.string().trim().min(1).max(200)).min(1).max(200),
 });
+
+export const searchIndexSettingsPatchSchema = z.object({
+  autoSyncEnabled: z.boolean(),
+});
+

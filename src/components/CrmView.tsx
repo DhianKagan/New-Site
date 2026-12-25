@@ -3355,6 +3355,9 @@ function CrmWorkspace({
                       { path: '/sitemap.xml', title: 'Sitemap XML (Google Search Console)' },
                       { path: '/feed.xml', title: 'Google / Meta Merchant Feed (RSS 2.0)' },
                       { path: '/robots.txt', title: 'Robots.txt (правила індексації)' },
+                      { path: '/llms.txt', title: 'LLMs.txt (стисла база для ШІ-пошуку)' },
+                      { path: '/llms-full.txt', title: 'LLMs-Full.txt (каталог і UA/RU описи)' },
+                      { path: '/.well-known/ard.json', title: 'ARD Manifest (AI Discovery 1.0)' },
                     ].map((item) => (
                       <div key={item.path} className="p-4 rounded-xl border border-slate-200 bg-slate-50 space-y-2.5 min-w-0">
                         <div className="font-bold text-[#0d1f33]">{item.title}</div>

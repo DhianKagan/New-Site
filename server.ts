@@ -119,7 +119,7 @@ import {
   readSpreadsheetRows,
 } from './server/catalogExcel.ts';
 import { auditCatalogProducts } from './src/lib/catalogAudit.ts';
-import { escapeXml, generateSitemapXml } from './server/sitemap.ts';
+import { generateSitemapXml } from './server/sitemap.ts';
 import {
   adminDbQuerySchema,
   adminDbRowDeleteSchema,
@@ -156,6 +156,7 @@ import {
   s3DeleteSchema,
   s3RenameSchema,
   scrubSensitiveErrorText,
+  searchIndexSettingsPatchSchema,
   socialPutSchema,
   staffCreateSchema,
   staffPatchSchema,
@@ -211,11 +212,17 @@ import {
   buildAiCatalogManifest,
   buildLlmsFullTxt,
   buildLlmsTxt,
+  buildMerchantFeedXml,
+  buildRobotsTxt,
   extractCategorySlugFromShopPath,
   renderRouteSeoHtml,
-  resolveGoogleProductCategory,
-  resolveProductTypeLabel,
 } from './server/seo.ts';
+import {
+  getSearchIndexStatus,
+  rebuildAllSearchArtifacts,
+  scheduleAutoSearchRebuild,
+  setSearchAutoSyncEnabled,
+} from './server/searchIndex.ts';
 import { isValidProductCategory } from './src/lib/breadcrumbs.ts';
 import {
   buildSecurityHeaders,
@@ -820,62 +827,34 @@ async function startServer() {
   }
 
   // SEO: robots.txt, llms.txt, llms-full.txt, sitemap.xml & Merchant XML Feed (Meta / Google Shopping)
-  app.get('/robots.txt', (req, res) => {
+  app.get('/robots.txt', asyncHandler(async (req, res) => {
     const baseUrl = getBaseUrl(req);
-    const commonRules = [
-      'Allow: /',
-      'Disallow: /api/',
-      'Disallow: /crm',
-      'Disallow: /login',
-      'Disallow: /account',
-    ];
+    const cacheKey = `robots|${baseUrl}`;
+    const cached = seoFeedCache.get(cacheKey);
+    if (cached) {
+      res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
+      res.setHeader('ETag', cached.etag);
+      if (isIfNoneMatchHit(req, cached.etag)) {
+        res.status(304).end();
+        return;
+      }
+      res.type(cached.contentType).send(cached.body);
+      return;
+    }
+
+    const latestUpdatedAt = await getLatestCatalogOrProjectUpdatedAt().catch(() => undefined);
+    const body = buildRobotsTxt({ baseUrl, lastUpdatedIso: latestUpdatedAt });
+    const etag = makeWeakEtag(body);
+    seoFeedCache.set(cacheKey, {
+      etag,
+      contentType: 'text/plain; charset=utf-8',
+      body,
+      cachedAt: Date.now(),
+    });
     res.setHeader('Cache-Control', 'public, max-age=300, stale-while-revalidate=600');
-    res.type('text/plain; charset=utf-8').send(
-      [
-        'User-agent: *',
-        ...commonRules,
-        '',
-        'User-agent: OAI-SearchBot',
-        ...commonRules,
-        '',
-        'User-agent: GPTBot',
-        ...commonRules,
-        '',
-        'User-agent: ChatGPT-User',
-        ...commonRules,
-        '',
-        'User-agent: PerplexityBot',
-        ...commonRules,
-        '',
-        'User-agent: ClaudeBot',
-        ...commonRules,
-        '',
-        'User-agent: Claude-SearchBot',
-        ...commonRules,
-        '',
-        'User-agent: Claude-User',
-        ...commonRules,
-        '',
-        'User-agent: Google-Extended',
-        ...commonRules,
-        '',
-        'User-agent: Applebot',
-        ...commonRules,
-        '',
-        'User-agent: Applebot-Extended',
-        ...commonRules,
-        '',
-        'User-agent: bingbot',
-        ...commonRules,
-        '',
-        `Sitemap: ${baseUrl}/sitemap.xml`,
-        `# Agentmap: ${baseUrl}/.well-known/ard.json`,
-        `# LLMs: ${baseUrl}/llms.txt`,
-        `# LLMs-Full: ${baseUrl}/llms-full.txt`,
-        `# ARD: ${baseUrl}/.well-known/ai-catalog.json`,
-      ].join('\n'),
-    );
-  });
+    res.setHeader('ETag', etag);
+    res.type('text/plain; charset=utf-8').send(body);
+  }));
 
   app.get('/llms.txt', asyncHandler(async (req, res) => {
     const baseUrl = getBaseUrl(req);
@@ -892,16 +871,18 @@ async function startServer() {
       return;
     }
 
-    const [products, projectCases, rateInfo] = await Promise.all([
+    const [products, projectCases, rateInfo, latestUpdatedAt] = await Promise.all([
       listProducts().catch(() => []),
       listProjectCases().catch(() => []),
       getActiveStorefrontRate().catch(() => null),
+      getLatestCatalogOrProjectUpdatedAt().catch(() => undefined),
     ]);
     const txt = buildLlmsTxt({
       baseUrl,
       products,
       projectCases,
       usdUahRate: rateInfo?.rate ?? getCachedActiveRateSync(),
+      lastUpdatedIso: latestUpdatedAt,
     });
     const etag = makeWeakEtag(txt);
     seoFeedCache.set(cacheKey, {
@@ -930,16 +911,18 @@ async function startServer() {
       return;
     }
 
-    const [products, projectCases, rateInfo] = await Promise.all([
+    const [products, projectCases, rateInfo, latestUpdatedAt] = await Promise.all([
       listProducts().catch(() => []),
       listProjectCases().catch(() => []),
       getActiveStorefrontRate().catch(() => null),
+      getLatestCatalogOrProjectUpdatedAt().catch(() => undefined),
     ]);
     const txt = buildLlmsFullTxt({
       baseUrl,
       products,
       projectCases,
       usdUahRate: rateInfo?.rate ?? getCachedActiveRateSync(),
+      lastUpdatedIso: latestUpdatedAt,
     });
     const etag = makeWeakEtag(txt);
     seoFeedCache.set(cacheKey, {
@@ -1058,56 +1041,12 @@ async function startServer() {
       commercialRate = null;
     }
 
-    const items = (await listProducts()).filter((p) => p.price > 0);
-    const channelItems = items.map((p) => {
-      const link = `${baseUrl}/shop/${encodeURIComponent(p.id)}`;
-      const imageLink = p.img
-        ? p.img.startsWith('http')
-          ? p.img
-          : `${baseUrl}${p.img.startsWith('/') ? '' : '/'}${p.img}`
-        : `${baseUrl}/assets/energocomfort/sto_110kw.jpg`;
-      const availability = p.inStock ? 'in_stock' : 'preorder';
-      const hasDiscount = p.oldPrice > p.price;
-      const formatFeedMoney = (usd: number) =>
-        commercialRate ? `${Math.round(usd * commercialRate)} UAH` : `${usd} USD`;
-      const priceValue = hasDiscount ? formatFeedMoney(p.oldPrice) : formatFeedMoney(p.price);
-      const salePriceValue = hasDiscount ? formatFeedMoney(p.price) : '';
-      const desc = (
-        p.description.trim() ||
-        `${p.title} (${p.brand}). Офіційне обладнання Energo Comfort в Одесі.`
-      ).slice(0, 1000);
-      const itemId = p.sku || p.id;
-
-      return [
-        '    <item>',
-        `      <g:id>${escapeXml(itemId)}</g:id>`,
-        `      <g:mpn>${escapeXml(itemId)}</g:mpn>`,
-        `      <g:title>${escapeXml(p.title.slice(0, 150))}</g:title>`,
-        `      <g:description>${escapeXml(desc)}</g:description>`,
-        `      <g:link>${escapeXml(link)}</g:link>`,
-        `      <g:image_link>${escapeXml(imageLink)}</g:image_link>`,
-        `      <g:brand>${escapeXml(p.brand || 'Energo Comfort')}</g:brand>`,
-        `      <g:product_type>${escapeXml(resolveProductTypeLabel(p.cat))}</g:product_type>`,
-        `      <g:google_product_category>${escapeXml(resolveGoogleProductCategory(p.cat))}</g:google_product_category>`,
-        '      <g:condition>new</g:condition>',
-        `      <g:availability>${availability}</g:availability>`,
-        `      <g:price>${escapeXml(priceValue)}</g:price>`,
-        ...(salePriceValue ? [`      <g:sale_price>${escapeXml(salePriceValue)}</g:sale_price>`] : []),
-        '    </item>',
-      ].join('\n');
+    const items = await listProducts();
+    const xml = buildMerchantFeedXml({
+      baseUrl,
+      products: items,
+      usdUahRate: commercialRate,
     });
-
-    const xml = [
-      '<?xml version="1.0" encoding="UTF-8"?>',
-      '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">',
-      '  <channel>',
-      '    <title>Energo Comfort — Товарний фід</title>',
-      `    <link>${escapeXml(baseUrl)}</link>`,
-      '    <description>Обладнання СЕС та системи резервного живлення Energo Comfort</description>',
-      ...channelItems,
-      '  </channel>',
-      '</rss>',
-    ].join('\n');
     const etag = makeWeakEtag(xml);
     seoFeedCache.set(cacheKey, {
       etag,
@@ -2722,6 +2661,7 @@ async function startServer() {
     const actor = crmUser?.assigneeLabel || crmUser?.name || 'CRM';
     const commercial = await saveCommercialRate(parsed.data.rate, actor);
     invalidatePublicResponseCaches();
+    scheduleAutoSearchRebuild('rate_change', getBaseUrl(req));
     const market7km = await getMarket7kmRate(false);
     res.json({
       commercial,
@@ -2775,6 +2715,7 @@ async function startServer() {
     }
     await saveSocialLinks(parsed.data);
     invalidatePublicResponseCaches();
+    scheduleAutoSearchRebuild('social_change', getBaseUrl(req));
     res.setHeader('Cache-Control', 'no-store');
     res.json({ socialLinks: await getSocialLinks() });
   }));
@@ -2881,6 +2822,7 @@ async function startServer() {
     try {
       const row = await insertAdminDbRow(table, parsed.data.values);
       invalidatePublicResponseCaches();
+      scheduleAutoSearchRebuild('sql_mutation', getBaseUrl(req));
       res.status(201).json({ row });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Не вдалося додати рядок' });
@@ -2905,6 +2847,7 @@ async function startServer() {
         return;
       }
       invalidatePublicResponseCaches();
+      scheduleAutoSearchRebuild('sql_mutation', getBaseUrl(req));
       res.json({ row });
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Не вдалося оновити рядок' });
@@ -2925,6 +2868,7 @@ async function startServer() {
     try {
       const result = await deleteAdminDbRows(table, parsed.data.pks);
       invalidatePublicResponseCaches();
+      scheduleAutoSearchRebuild('sql_mutation', getBaseUrl(req));
       res.json(result);
     } catch (err) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Не вдалося видалити рядки' });
@@ -2941,6 +2885,7 @@ async function startServer() {
       const result = await executeAdminSqlQuery(parsed.data.sql, { allowWrite: parsed.data.allowWrite });
       if (parsed.data.allowWrite) {
         invalidatePublicResponseCaches();
+        scheduleAutoSearchRebuild('sql_mutation', getBaseUrl(req));
       }
       res.json(result);
     } catch (err) {
@@ -2968,6 +2913,27 @@ async function startServer() {
 
   app.get('/api/crm/data/integrity', requireRoles('admin'), asyncHandler(async (_req, res) => {
     res.json(await getCatalogAndSiteIntegrityReport());
+  }));
+
+  app.get('/api/crm/data/search-index/status', requireRoles('admin'), asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await getSearchIndexStatus({ baseUrl: getBaseUrl(req) }));
+  }));
+
+  app.post('/api/crm/data/search-index/rebuild', requireRoles('admin'), asyncHandler(async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await rebuildAllSearchArtifacts({ baseUrl: getBaseUrl(req), trigger: 'manual' }));
+  }));
+
+  app.patch('/api/crm/data/search-index/settings', requireRoles('admin'), asyncHandler(async (req, res) => {
+    const parsed = searchIndexSettingsPatchSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Некоректні налаштування автооновлення' });
+      return;
+    }
+    await setSearchAutoSyncEnabled(parsed.data.autoSyncEnabled);
+    res.setHeader('Cache-Control', 'no-store');
+    res.json(await getSearchIndexStatus({ baseUrl: getBaseUrl(req) }));
   }));
 
   app.get('/api/crm/data/storage/overview', requireRoles('admin'), asyncHandler(async (_req, res) => {
@@ -3230,6 +3196,7 @@ async function startServer() {
     });
     if (result.updatedCount > 0 || result.createdCount > 0) {
       invalidatePublicResponseCaches();
+      scheduleAutoSearchRebuild('excel_import', getBaseUrl(req));
     }
 
     res.json({
@@ -3280,6 +3247,7 @@ async function startServer() {
       descriptionRu: body.descriptionRu,
     });
     invalidatePublicResponseCaches();
+    scheduleAutoSearchRebuild('product_mutation', getBaseUrl(req));
     res.status(201).json({ product: created });
   }));
 
@@ -3291,6 +3259,7 @@ async function startServer() {
     }
     const result = await batchPatchProducts(parsed.data);
     invalidatePublicResponseCaches();
+    scheduleAutoSearchRebuild('product_mutation', getBaseUrl(req));
     res.json(result);
   }));
 
@@ -3309,6 +3278,7 @@ async function startServer() {
       return;
     }
     invalidatePublicResponseCaches();
+    scheduleAutoSearchRebuild('product_mutation', getBaseUrl(req));
     res.json({
       updatedCount: result.updatedCount,
       updated: result.updated,
@@ -3344,6 +3314,7 @@ async function startServer() {
       return;
     }
     invalidatePublicResponseCaches();
+    scheduleAutoSearchRebuild('product_mutation', getBaseUrl(req));
     res.json({ product: updated });
   }));
 
@@ -3354,6 +3325,7 @@ async function startServer() {
       return;
     }
     invalidatePublicResponseCaches();
+    scheduleAutoSearchRebuild('product_mutation', getBaseUrl(req));
     res.json({ ok: true });
   }));
 
@@ -3380,6 +3352,7 @@ async function startServer() {
     }
     const created = await createProjectCase(parsed.data);
     invalidatePublicResponseCaches();
+    scheduleAutoSearchRebuild('project_mutation', getBaseUrl(req));
     res.status(201).json({ project: created });
   }));
 
@@ -3395,6 +3368,7 @@ async function startServer() {
       return;
     }
     invalidatePublicResponseCaches();
+    scheduleAutoSearchRebuild('project_mutation', getBaseUrl(req));
     res.json({ project: updated });
   }));
 
@@ -3405,6 +3379,7 @@ async function startServer() {
       return;
     }
     invalidatePublicResponseCaches();
+    scheduleAutoSearchRebuild('project_mutation', getBaseUrl(req));
     res.json({ ok: true });
   }));
 
@@ -3684,6 +3659,7 @@ async function startServer() {
     for (const warning of collectMissingProductionEnvWarnings()) {
       logger.warn({ warning }, 'Missing production security configuration');
     }
+    scheduleAutoSearchRebuild('startup');
   });
 
   let shuttingDown = false;

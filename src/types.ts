@@ -488,3 +488,62 @@ export interface CatalogIntegrityReport {
   uploadsInS3Count: number;
 }
 
+export type SearchIndexTrigger =
+  | 'manual'
+  | 'startup'
+  | 'product_mutation'
+  | 'excel_import'
+  | 'project_mutation'
+  | 'rate_change'
+  | 'social_change'
+  | 'sql_mutation';
+
+export interface SearchIndexFileStatus {
+  id: 'robots' | 'sitemap' | 'feed' | 'llms' | 'llms-full' | 'ard' | 'ssr';
+  path: string;
+  aliases: string[];
+  titleUk: string;
+  titleRu: string;
+  purposeUk: string;
+  purposeRu: string;
+  contentType: string;
+  sizeBytes: number;
+  itemCount: number;
+  etag: string;
+  updatedAt: string;
+  warmed: boolean;
+}
+
+export interface SearchIndexMissingDescriptionItem {
+  id: string;
+  sku: string;
+  title: string;
+  cat: ProductCategory;
+  missingUk: boolean;
+  missingRu: boolean;
+}
+
+export interface SearchIndexStatusReport {
+  autoSyncEnabled: boolean;
+  lastRebuiltAt: string | null;
+  lastTrigger: SearchIndexTrigger | null;
+  lastDurationMs: number;
+  latestDataUpdatedAt: string;
+  usdUahRate: number | null;
+  baseUrl: string;
+  stats: {
+    totalProducts: number;
+    visibleProducts: number;
+    hiddenProducts: number;
+    inStockProducts: number;
+    zeroPriceProducts: number;
+    withDescriptionUk: number;
+    withDescriptionRu: number;
+    withBothDescriptions: number;
+    missingBothDescriptions: number;
+    withSpecsCount: number;
+    projectsCount: number;
+  };
+  files: SearchIndexFileStatus[];
+  missingDescriptions: SearchIndexMissingDescriptionItem[];
+}

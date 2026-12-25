@@ -12,6 +12,7 @@ import {
   Globe,
   HardDrive,
   RefreshCw,
+  Search,
   Shield,
   Trash2,
 } from 'lucide-react';
@@ -28,6 +29,7 @@ import { Badge } from '../ui/badge.tsx';
 import { Button } from '../ui/button.tsx';
 import { SqlDatabaseClient } from './SqlDatabaseClient.tsx';
 import { S3BucketManager } from './S3BucketManager.tsx';
+import { SearchIndexManager } from './SearchIndexManager.tsx';
 
 interface DataManagementTabProps {
   authFetch: (url: string, init?: RequestInit) => Promise<Response>;
@@ -55,7 +57,7 @@ interface DataManagementTabProps {
   onClearClientErrors: () => Promise<void>;
 }
 
-type DataSubTab = 'sql' | 's3' | 'site' | 'access';
+type DataSubTab = 'sql' | 's3' | 'search' | 'site' | 'access';
 
 export function DataManagementTab({
   authFetch,
@@ -105,6 +107,7 @@ export function DataManagementTab({
   const subTabs: Array<{ id: DataSubTab; label: string; Icon: typeof Database }> = [
     { id: 'sql', label: tr('SQL База даних', 'SQL База данных'), Icon: Database },
     { id: 's3', label: tr('S3 Бакет і Сховище', 'S3 Бакет и Хранилище'), Icon: Cloud },
+    { id: 'search', label: tr('Пошук і SEO-файли', 'Поиск и SEO-файлы'), Icon: Search },
     { id: 'site', label: tr('Дані сайту та Бекапи', 'Данные сайта и Бекапы'), Icon: FileCheck2 },
     { id: 'access', label: tr('Доступи і Журнал', 'Доступы и Журнал'), Icon: Shield },
   ];
@@ -156,7 +159,10 @@ export function DataManagementTab({
       {/* 2. S3 Bucket & Volume Storage Manager */}
       {subTab === 's3' && <S3BucketManager authFetch={authFetch} />}
 
-      {/* 3. Site Data Integrity & Backups */}
+      {/* 3. Search Logic, SEO & AI Discovery Files Manager */}
+      {subTab === 'search' && <SearchIndexManager authFetch={authFetch} />}
+
+      {/* 4. Site Data Integrity & Backups */}
       {subTab === 'site' && (
         <div className="space-y-4">
           {storageInfo && (

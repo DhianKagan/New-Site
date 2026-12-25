@@ -54,6 +54,151 @@ function formatServerPriceLabel(priceUsd: number, usdUahRate?: number | null): s
   return `$${priceUsd.toLocaleString('uk-UA')}`;
 }
 
+function normalizeCompactText(value: string | undefined): string {
+  return (value ?? '').replace(/\s+/g, ' ').trim();
+}
+
+export function resolveProductDescription(product: Product): string {
+  const uk = normalizeCompactText(product.description);
+  if (uk) return uk;
+  const ru = normalizeCompactText(product.descriptionRu);
+  if (ru) return ru;
+  return `${product.title} (${product.brand || COMPANY_INFO.name}). ${product.statusLabel || (product.inStock ? 'В наявності' : 'Під замовлення')}. Офіційне обладнання Energo Comfort в Одесі.`;
+}
+
+function selectFeaturedSearchProducts(products: Product[], limit = 12): Product[] {
+  const visible = products.filter((p) => p.isVisible !== false);
+  return [...visible]
+    .sort((a, b) => {
+      const kitDelta = Number(b.isKit || b.cat === 'kits') - Number(a.isKit || a.cat === 'kits');
+      if (kitDelta !== 0) return kitDelta;
+      const stockDelta = Number(b.inStock) - Number(a.inStock);
+      if (stockDelta !== 0) return stockDelta;
+      const priceDelta = Number(b.price > 0) - Number(a.price > 0);
+      if (priceDelta !== 0) return priceDelta;
+      const descDelta =
+        Number(Boolean(normalizeCompactText(b.description) || normalizeCompactText(b.descriptionRu))) -
+        Number(Boolean(normalizeCompactText(a.description) || normalizeCompactText(a.descriptionRu)));
+      if (descDelta !== 0) return descDelta;
+      return a.title.localeCompare(b.title);
+    })
+    .slice(0, limit);
+}
+
+export function buildRobotsTxt(options: { baseUrl: string; lastUpdatedIso?: string }): string {
+  const cleanBase = options.baseUrl.replace(/\/+$/, '') || 'https://energocomfort.shop';
+  const commonRules = [
+    'Allow: /',
+    'Disallow: /api/',
+    'Disallow: /crm',
+    'Disallow: /login',
+    'Disallow: /account',
+  ];
+  const updatedDate = options.lastUpdatedIso?.trim().slice(0, 10);
+
+  return [
+    'User-agent: *',
+    ...commonRules,
+    '',
+    'User-agent: OAI-SearchBot',
+    ...commonRules,
+    '',
+    'User-agent: GPTBot',
+    ...commonRules,
+    '',
+    'User-agent: ChatGPT-User',
+    ...commonRules,
+    '',
+    'User-agent: PerplexityBot',
+    ...commonRules,
+    '',
+    'User-agent: ClaudeBot',
+    ...commonRules,
+    '',
+    'User-agent: Claude-SearchBot',
+    ...commonRules,
+    '',
+    'User-agent: Claude-User',
+    ...commonRules,
+    '',
+    'User-agent: Google-Extended',
+    ...commonRules,
+    '',
+    'User-agent: Applebot',
+    ...commonRules,
+    '',
+    'User-agent: Applebot-Extended',
+    ...commonRules,
+    '',
+    'User-agent: bingbot',
+    ...commonRules,
+    '',
+    `Sitemap: ${cleanBase}/sitemap.xml`,
+    `# Agentmap: ${cleanBase}/.well-known/ard.json`,
+    `# LLMs: ${cleanBase}/llms.txt`,
+    `# LLMs-Full: ${cleanBase}/llms-full.txt`,
+    `# ARD: ${cleanBase}/.well-known/ai-catalog.json`,
+    `# Merchant-Feed: ${cleanBase}/feed.xml`,
+    ...(updatedDate ? [`# Last-Updated: ${updatedDate}`] : []),
+  ].join('\n');
+}
+
+export function buildMerchantFeedXml(options: {
+  baseUrl: string;
+  products: Product[];
+  usdUahRate?: number | null;
+}): string {
+  const cleanBase = options.baseUrl.replace(/\/+$/, '') || 'https://energocomfort.shop';
+  const commercialRate = options.usdUahRate && options.usdUahRate > 0 ? options.usdUahRate : null;
+  const items = options.products.filter((p) => p.isVisible !== false && p.price > 0);
+  const channelItems = items.map((p) => {
+    const link = `${cleanBase}/shop/${encodeURIComponent(p.id)}`;
+    const imageLink = p.img
+      ? p.img.startsWith('http')
+        ? p.img
+        : `${cleanBase}${p.img.startsWith('/') ? '' : '/'}${p.img}`
+      : `${cleanBase}/assets/energocomfort/sto_110kw.jpg`;
+    const availability = p.inStock ? 'in_stock' : 'preorder';
+    const hasDiscount = p.oldPrice > p.price;
+    const formatFeedMoney = (usd: number) =>
+      commercialRate ? `${Math.round(usd * commercialRate)} UAH` : `${usd} USD`;
+    const priceValue = hasDiscount ? formatFeedMoney(p.oldPrice) : formatFeedMoney(p.price);
+    const salePriceValue = hasDiscount ? formatFeedMoney(p.price) : '';
+    const desc = resolveProductDescription(p).slice(0, 1000);
+    const itemId = p.sku || p.id;
+
+    return [
+      '    <item>',
+      `      <g:id>${escapeXml(itemId)}</g:id>`,
+      `      <g:mpn>${escapeXml(itemId)}</g:mpn>`,
+      `      <g:title>${escapeXml(p.title.slice(0, 150))}</g:title>`,
+      `      <g:description>${escapeXml(desc)}</g:description>`,
+      `      <g:link>${escapeXml(link)}</g:link>`,
+      `      <g:image_link>${escapeXml(imageLink)}</g:image_link>`,
+      `      <g:brand>${escapeXml(p.brand || COMPANY_INFO.name)}</g:brand>`,
+      `      <g:product_type>${escapeXml(resolveProductTypeLabel(p.cat))}</g:product_type>`,
+      `      <g:google_product_category>${escapeXml(resolveGoogleProductCategory(p.cat))}</g:google_product_category>`,
+      '      <g:condition>new</g:condition>',
+      `      <g:availability>${availability}</g:availability>`,
+      `      <g:price>${escapeXml(priceValue)}</g:price>`,
+      ...(salePriceValue ? [`      <g:sale_price>${escapeXml(salePriceValue)}</g:sale_price>`] : []),
+      '    </item>',
+    ].join('\n');
+  });
+
+  return [
+    '<?xml version="1.0" encoding="UTF-8"?>',
+    '<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0">',
+    '  <channel>',
+    '    <title>Energo Comfort — Товарний фід</title>',
+    `    <link>${escapeXml(cleanBase)}</link>`,
+    '    <description>Обладнання СЕС та системи резервного живлення Energo Comfort</description>',
+    ...channelItems,
+    '  </channel>',
+    '</rss>',
+  ].join('\n');
+}
+
 function buildSsrNavFooter(cleanBase: string): string {
   return [
     '<footer>',
@@ -186,6 +331,9 @@ function buildProductSsrHtml(cleanBase: string, product: Product, usdUahRate?: n
     `<p>Артикул (SKU): ${escapeXml(product.sku || product.id)} · Бренд: ${escapeXml(product.brand || COMPANY_INFO.name)} · Наявність: ${escapeXml(product.statusLabel || (product.inStock ? 'В наявності' : 'Під замовлення'))}</p>`,
     `<p>Ціна: <strong>${escapeXml(priceLabel)}</strong> · Доступна держпрограма розстрочки 0% Ощадбанк (КМУ №673) та доставка по Україні зі складу в Одесі.</p>`,
     product.description ? `<section><h2>Опис обладнання</h2><p>${escapeXml(product.description)}</p></section>` : '',
+    product.descriptionRu && normalizeCompactText(product.descriptionRu) !== normalizeCompactText(product.description)
+      ? `<section lang="ru"><h2>Описание оборудования</h2><p>${escapeXml(product.descriptionRu)}</p></section>`
+      : '',
     specsRows
       ? `<section><h2>Технічні характеристики</h2><table><tbody>${specsRows}</tbody></table></section>`
       : '',
@@ -352,10 +500,7 @@ export function renderRouteSeoHtml(input: RouteSeoInput): string {
     const uahPrice = product.price > 0 && input.usdUahRate ? Math.round(product.price * input.usdUahRate) : null;
     const shortTitle = product.title.length > 48 ? `${product.title.slice(0, 45).trimEnd()}…` : product.title;
     title = `${shortTitle} — Energo Comfort`;
-    description = (
-      product.description.trim() ||
-      `${product.title} (${product.brand}). ${product.statusLabel}. Доставка зі складу в Одесі, гарантія та монтаж.`
-    ).slice(0, 158);
+    description = resolveProductDescription(product).slice(0, 158);
     ogType = 'product';
     if (product.img) {
       ogImage = product.img.startsWith('http')
@@ -589,10 +734,12 @@ export function buildLlmsTxt(options: {
   products?: Product[];
   projectCases?: ProjectCase[];
   usdUahRate?: number | null;
+  lastUpdatedIso?: string;
 }): string {
   const cleanBase = options.baseUrl.replace(/\/+$/, '') || 'https://energocomfort.shop';
-  const products = options.products ?? [];
+  const products = (options.products ?? []).filter((p) => p.isVisible !== false);
   const projectCases = (options.projectCases && options.projectCases.length > 0) ? options.projectCases : PROJECTS;
+  const lastUpdatedDate = options.lastUpdatedIso?.trim().slice(0, 10) || SERVICES_LAST_UPDATED_ISO;
 
   const categoryCounts: Record<ProductCategory, number> = {
     kits: 0,
@@ -601,9 +748,15 @@ export function buildLlmsTxt(options: {
     panels: 0,
     parts: 0,
   };
+  let withUkDesc = 0;
+  let withRuDesc = 0;
   for (const p of products) {
     if (p.cat in categoryCounts) categoryCounts[p.cat] += 1;
+    if (normalizeCompactText(p.description)) withUkDesc += 1;
+    if (normalizeCompactText(p.descriptionRu)) withRuDesc += 1;
   }
+
+  const featuredProducts = selectFeaturedSearchProducts(products, 12);
 
   const lines = [
     `# ${COMPANY_INFO.name}`,
@@ -620,11 +773,15 @@ export function buildLlmsTxt(options: {
     `- Contacts: ${cleanBase}/contacts`,
     `- Sitemap: ${cleanBase}/sitemap.xml`,
     `- Merchant Feed (RSS/Google Shopping): ${cleanBase}/feed.xml`,
+    `- AI Resource Discovery Manifest (ARD): ${cleanBase}/.well-known/ard.json`,
     `- Address: ${COMPANY_INFO.address}`,
     `- Phones: ${COMPANY_INFO.phone1}, ${COMPANY_INFO.phone2}`,
     `- Schedule: ${COMPANY_INFO.schedule}`,
     ...(options.usdUahRate ? [`- Active Commercial Rate (USD/UAH): ${options.usdUahRate.toFixed(2)}`] : []),
-    `- Last Updated: ${SERVICES_LAST_UPDATED_ISO}`,
+    ...(products.length > 0
+      ? [`- Catalog Coverage: ${products.length} visible SKUs (UA descriptions: ${withUkDesc}, RU descriptions: ${withRuDesc})`]
+      : []),
+    `- Last Updated: ${lastUpdatedDate}`,
     '',
     '## Product Catalog Categories (/shop)',
     '',
@@ -634,13 +791,14 @@ export function buildLlmsTxt(options: {
       return `- [${meta.breadcrumb}](${cleanBase}/shop?cat=${cat})${countSuffix}: ${meta.description}`;
     }),
     '',
-    ...(products.length > 0
+    ...(featuredProducts.length > 0
       ? [
           '## Featured Turnkey Solutions & Top Equipment',
           '',
-          ...products.slice(0, 12).map((p) => {
+          ...featuredProducts.map((p) => {
             const priceLabel = formatServerPriceLabel(p.price, options.usdUahRate);
-            return `- [${p.title}](${cleanBase}/shop/${encodeURIComponent(p.id)}) — SKU ${p.sku || p.id}, ${p.brand || COMPANY_INFO.name}, ${priceLabel}, ${p.inStock ? 'In Stock' : 'Preorder'}`;
+            const snippet = normalizeCompactText(p.description || p.descriptionRu).slice(0, 140);
+            return `- [${p.title}](${cleanBase}/shop/${encodeURIComponent(p.id)}) — SKU ${p.sku || p.id}, ${p.brand || COMPANY_INFO.name}, ${priceLabel}, ${p.inStock ? 'In Stock' : 'Preorder'}${snippet ? ` — ${snippet}` : ''}`;
           }),
           '',
         ]
@@ -675,12 +833,14 @@ export function buildLlmsFullTxt(options: {
   products: Product[];
   projectCases?: ProjectCase[];
   usdUahRate?: number | null;
+  lastUpdatedIso?: string;
 }): string {
   const cleanBase = options.baseUrl.replace(/\/+$/, '') || 'https://energocomfort.shop';
+  const visibleProducts = options.products.filter((p) => p.isVisible !== false);
   const projectCases = (options.projectCases && options.projectCases.length > 0) ? options.projectCases : PROJECTS;
 
   const sections: string[] = [
-    buildLlmsTxt(options),
+    buildLlmsTxt({ ...options, products: visibleProducts }),
     '',
     '---',
     '',
@@ -689,15 +849,20 @@ export function buildLlmsFullTxt(options: {
   ];
 
   for (const cat of ['kits', 'inverters', 'batteries', 'panels', 'parts'] as const) {
-    const items = options.products.filter((p) => p.cat === cat);
+    const items = visibleProducts.filter((p) => p.cat === cat);
     if (items.length === 0) continue;
     sections.push(`### ${CATEGORY_SEO_META[cat].breadcrumb} (${items.length}) — ${cleanBase}/shop?cat=${cat}`);
     sections.push('');
     for (const p of items) {
       const priceLabel = formatServerPriceLabel(p.price, options.usdUahRate);
       const specsText = (p.specs || []).map(([k, v]) => `${k}: ${v}`).join('; ');
+      const descUk = normalizeCompactText(p.description);
+      const descRu = normalizeCompactText(p.descriptionRu);
+      const descParts: string[] = [];
+      if (descUk) descParts.push(`Опис (UA): ${descUk}`);
+      if (descRu && descRu !== descUk) descParts.push(`Описание (RU): ${descRu}`);
       sections.push(
-        `- **${p.title}** ([Link](${cleanBase}/shop/${encodeURIComponent(p.id)})) | SKU: ${p.sku || p.id} | Brand: ${p.brand || COMPANY_INFO.name} | Price: ${priceLabel} | Status: ${p.inStock ? 'In Stock' : 'Preorder'}${specsText ? ` | Specs: ${specsText}` : ''}${p.description ? ` | ${p.description.replace(/\s+/g, ' ').trim()}` : ''}`,
+        `- **${p.title}** ([Link](${cleanBase}/shop/${encodeURIComponent(p.id)})) | SKU: ${p.sku || p.id} | Brand: ${p.brand || COMPANY_INFO.name} | Price: ${priceLabel} | Status: ${p.inStock ? 'In Stock' : 'Preorder'}${specsText ? ` | Specs: ${specsText}` : ''}${descParts.length > 0 ? ` | ${descParts.join(' | ')}` : ''}`,
       );
     }
     sections.push('');
@@ -921,17 +1086,18 @@ export function buildAiCatalogManifest(options: {
     },
   ];
 
-  const featuredProducts = products.slice(0, 12);
+  const featuredProducts = selectFeaturedSearchProducts(products, 12);
   for (const product of featuredProducts) {
     const slug = encodeURIComponent(product.id);
     const safeId = product.id.replace(/[^a-zA-Z0-9._-]/g, '-');
     const priceLabel = formatServerPriceLabel(product.price, options.usdUahRate);
+    const descSnippet = normalizeCompactText(product.description || product.descriptionRu).slice(0, 180);
     entries.push({
       identifier: `urn:air:${hostname}:product:${safeId}`,
       displayName: product.title,
       type: 'application/ai-registry+json',
       url: `${cleanBase}/shop/${slug}`,
-      description: `${product.brand || COMPANY_INFO.name} (SKU ${product.sku || product.id}) · ${priceLabel} · ${product.statusLabel || (product.inStock ? 'В наявності' : 'Під замовлення')}`,
+      description: `${product.brand || COMPANY_INFO.name} (SKU ${product.sku || product.id}) · ${priceLabel} · ${product.statusLabel || (product.inStock ? 'В наявності' : 'Під замовлення')}${descSnippet ? ` — ${descSnippet}` : ''}`,
       tags: [product.cat, product.brand || COMPANY_INFO.name].filter(Boolean),
       representativeQueries: [
         `Купити ${product.title} ціна в Одесі`,

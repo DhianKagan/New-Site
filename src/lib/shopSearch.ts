@@ -68,14 +68,21 @@ export function scoreProductSearchMatch(product: Product, rawQuery: string): num
 
   const { isExplicitSku, term: skuCandidate } = extractSkuSearchTerm(trimmed);
   const titleLower = product.title.toLowerCase();
+  const titleRuLower = (product.titleRu ?? '').toLowerCase();
   const skuLower = product.sku.toLowerCase();
   const brandLower = product.brand.toLowerCase();
   const descLower = product.description.toLowerCase();
+  const descRuLower = (product.descriptionRu ?? '').toLowerCase();
+  const specsLower = [...(product.specs ?? []), ...(product.specsRu ?? [])]
+    .map(([k, v]) => `${k} ${v}`)
+    .join(' ')
+    .toLowerCase();
 
   const compactQuery = normalizeCompact(trimmed);
   const compactSkuCandidate = normalizeCompact(skuCandidate);
   const compactSku = normalizeCompact(product.sku);
   const compactTitle = normalizeCompact(product.title);
+  const compactTitleRu = normalizeCompact(product.titleRu ?? '');
 
   // Explicit SKU query (e.g. "SKU: 10018", "арт. 10018", "#10018")
   if (isExplicitSku) {
@@ -103,22 +110,26 @@ export function scoreProductSearchMatch(product: Product, rawQuery: string): num
     return 100;
   }
 
-  // Direct substring match on SKU or Title
+  // Direct substring match on SKU or Title (UA / RU)
   if (skuLower.startsWith(trimmed) || (compactQuery.length > 1 && compactSku.startsWith(compactQuery))) {
     return 90;
   }
   if (skuLower.includes(trimmed) || (compactQuery.length > 1 && compactSku.includes(compactQuery))) {
     return 80;
   }
-  if (titleLower.includes(trimmed) || (compactQuery.length > 1 && compactTitle.includes(compactQuery))) {
+  if (
+    titleLower.includes(trimmed) ||
+    titleRuLower.includes(trimmed) ||
+    (compactQuery.length > 1 && (compactTitle.includes(compactQuery) || compactTitleRu.includes(compactQuery)))
+  ) {
     return 70;
   }
 
-  // Multi-token match across title and SKU (all tokens must match)
+  // Multi-token match across title/SKU/brand/specs/descriptions (all tokens must match)
   const tokens = trimmed.split(/\s+/).filter(Boolean);
   if (tokens.length > 1) {
-    const titleAndSku = `${titleLower} ${skuLower}`;
-    const compactTitleAndSku = `${compactTitle} ${compactSku}`;
+    const titleAndSku = `${titleLower} ${titleRuLower} ${skuLower}`;
+    const compactTitleAndSku = `${compactTitle} ${compactTitleRu} ${compactSku}`;
     const allInTitleOrSku = tokens.every((tok) => {
       const compactTok = normalizeCompact(tok);
       return titleAndSku.includes(tok) || (compactTok.length > 0 && compactTitleAndSku.includes(compactTok));
@@ -127,15 +138,18 @@ export function scoreProductSearchMatch(product: Product, rawQuery: string): num
       return 60;
     }
 
-    const combinedAll = `${titleLower} ${skuLower} ${brandLower} ${descLower}`;
+    const combinedAll = `${titleLower} ${titleRuLower} ${skuLower} ${brandLower} ${specsLower} ${descLower} ${descRuLower}`;
     const allInCombined = tokens.every((tok) => combinedAll.includes(tok));
     if (allInCombined) {
       return 40;
     }
   }
 
-  // Single-token fallback on brand or description
-  if (brandLower.includes(trimmed) || descLower.includes(trimmed)) {
+  // Single-token fallback on brand, specs, or UA/RU description
+  if (brandLower.includes(trimmed) || specsLower.includes(trimmed)) {
+    return 35;
+  }
+  if (descLower.includes(trimmed) || descRuLower.includes(trimmed)) {
     return 30;
   }
 

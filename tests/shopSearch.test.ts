@@ -102,6 +102,35 @@ test('filters products by multi-token title match and ranks title/SKU matches fi
   assert.equal(ranked[0].id, 'deye-8k');
 });
 
+test('filters products by updated Russian description, Russian title, and specs', () => {
+  const enriched: Product[] = [
+    {
+      ...SAMPLE_PRODUCTS[0],
+      titleRu: 'Гибридный инвертор Дейе 8 кВт',
+      descriptionRu: 'Поддерживает чистую синусоиду и параллельную работу до 16 устройств.',
+      specs: [['Ступінь захисту', 'IP65']],
+    },
+    SAMPLE_PRODUCTS[1],
+  ];
+
+  assert.deepEqual(
+    filterAndRankProductsBySearch(enriched, 'синусоиду').map((p) => p.id),
+    ['deye-8k'],
+  );
+  assert.deepEqual(
+    filterAndRankProductsBySearch(enriched, 'дейе').map((p) => p.id),
+    ['deye-8k'],
+  );
+  assert.deepEqual(
+    filterAndRankProductsBySearch(enriched, 'ip65').map((p) => p.id),
+    ['deye-8k'],
+  );
+  assert.deepEqual(
+    filterAndRankProductsBySearch(enriched, 'ip65 синусоиду').map((p) => p.id),
+    ['deye-8k'],
+  );
+});
+
 test('matches featured brand checkboxes including multi-select and Trina Solar alias', () => {
   assert.deepEqual(
     FEATURED_BRAND_FILTERS.map((b) => b.id),
