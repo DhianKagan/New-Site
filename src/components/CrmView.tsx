@@ -44,6 +44,7 @@ import {
   UserCheck,
   UserCog,
   Users,
+  Wand2,
   X,
 } from 'lucide-react';
 import { getRuntimeFirebaseConfig } from '../lib/firebaseAuth.ts';
@@ -91,6 +92,7 @@ import { StaffTab } from './crm/StaffTab.tsx';
 import { DataManagementTab } from './crm/DataManagementTab.tsx';
 import { ManagerCalculatorTab, type ManagerCalculatorDealDraft } from './crm/ManagerCalculatorTab.tsx';
 import { ProductImageFinderModal } from './crm/ProductImageFinderModal.tsx';
+import { BackgroundRemoverModal } from './crm/BackgroundRemoverModal.tsx';
 import { PerformanceDiagnosticsPanel } from './crm/PerformanceDiagnosticsPanel.tsx';
 import { PerformanceProfiler } from './PerformanceProfiler.tsx';
 import { tr, type Locale } from '../lib/i18n.ts';
@@ -545,6 +547,7 @@ function CrmWorkspace({
   const [prodSpecs, setProdSpecs] = useState<Array<[string, string]>>([]);
   const [uploadingProdPhoto, setUploadingProdPhoto] = useState(false);
   const [imageFinderOpen, setImageFinderOpen] = useState(false);
+  const [bgRemoverOpen, setBgRemoverOpen] = useState(false);
   const [confirmDeleteProd, setConfirmDeleteProd] = useState(false);
   const [prodModalErr, setProdModalErr] = useState('');
   const [catalogMsg, setCatalogMsg] = useState('');
@@ -3631,6 +3634,15 @@ function CrmWorkspace({
                       <Search className="w-4 h-4" />
                       {tr('Знайти фото в інтернеті', 'Найти фото в интернете')}
                     </button>
+                    <button
+                      type="button"
+                      disabled={!prodImg.trim()}
+                      onClick={() => setBgRemoverOpen(true)}
+                      className="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg border border-emerald-600/40 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-45 text-sm font-bold text-emerald-800 cursor-pointer"
+                    >
+                      <Wand2 className="w-4 h-4" />
+                      {tr('Прибрати білий фон', 'Убрать белый фон')}
+                    </button>
                   </div>
                   <input
                     type="text"
@@ -3783,6 +3795,25 @@ function CrmWorkspace({
         locale={locale}
         authFetch={authFetch}
         onSelectUploadedUrl={(url) => {
+          setProdImg(url);
+          setProdModalErr('');
+        }}
+        onSelectAndRemoveBg={(url) => {
+          setProdImg(url);
+          setProdModalErr('');
+          setBgRemoverOpen(true);
+        }}
+      />
+
+      <BackgroundRemoverModal
+        open={bgRemoverOpen}
+        onOpenChange={setBgRemoverOpen}
+        imageUrl={prodImg}
+        productTitle={prodTitle}
+        productCat={prodCat}
+        locale={locale}
+        authFetch={authFetch}
+        onSavedUrl={(url) => {
           setProdImg(url);
           setProdModalErr('');
         }}

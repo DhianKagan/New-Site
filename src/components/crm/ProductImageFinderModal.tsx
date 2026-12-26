@@ -9,6 +9,7 @@ import {
   Loader2,
   Search,
   ShieldCheck,
+  Wand2,
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog.tsx';
 import type { Locale } from '../../lib/i18n.ts';
@@ -50,6 +51,7 @@ interface ProductImageFinderModalProps {
   locale: Locale;
   authFetch: (url: string, init?: RequestInit) => Promise<Response>;
   onSelectUploadedUrl: (url: string) => void;
+  onSelectAndRemoveBg?: (url: string) => void;
 }
 
 type PreviewBgMode = 'branded' | 'checker' | 'white';
@@ -101,6 +103,7 @@ export function ProductImageFinderModal({
   locale,
   authFetch,
   onSelectUploadedUrl,
+  onSelectAndRemoveBg,
 }: ProductImageFinderModalProps) {
   const t = (uk: string, ru: string) => (locale === 'ru' ? ru : uk);
 
@@ -221,7 +224,7 @@ export function ProductImageFinderModal({
     }
   }
 
-  async function handleImportImage(imageUrl: string) {
+  async function handleImportImage(imageUrl: string, openBgRemover = false) {
     if (!isSafeDisplayUrl(imageUrl)) {
       setError(t('Некоректне посилання на зображення', 'Некорректная ссылка на изображение'));
       return;
@@ -239,7 +242,11 @@ export function ProductImageFinderModal({
         setError(data.error || t('Не вдалося завантажити фото на сервер', 'Не удалось загрузить фото на сервер'));
         return;
       }
-      onSelectUploadedUrl(data.url);
+      if (openBgRemover && onSelectAndRemoveBg) {
+        onSelectAndRemoveBg(data.url);
+      } else {
+        onSelectUploadedUrl(data.url);
+      }
       onOpenChange(false);
     } catch {
       setError(t('Помилка при збереженні фото на сервер', 'Ошибка при сохранении фото на сервер'));
@@ -535,11 +542,11 @@ export function ProductImageFinderModal({
                           {item.sourceDomain || 'web'}
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1">
                         <button
                           type="button"
                           disabled={Boolean(importingUrl)}
-                          onClick={() => void handleImportImage(item.imageUrl)}
+                          onClick={() => void handleImportImage(item.imageUrl, false)}
                           className="flex-1 inline-flex items-center justify-center gap-1 h-8 px-2 rounded-lg bg-[#1769aa] hover:bg-[#12568c] disabled:opacity-60 text-white text-xs font-bold cursor-pointer"
                         >
                           {isImporting ? (
@@ -549,6 +556,17 @@ export function ProductImageFinderModal({
                           )}
                           {t('Взяти', 'Взять')}
                         </button>
+                        {onSelectAndRemoveBg && (
+                          <button
+                            type="button"
+                            disabled={Boolean(importingUrl)}
+                            onClick={() => void handleImportImage(item.imageUrl, true)}
+                            title={t('Взяти і прибрати білий фон', 'Взять и убрать белый фон')}
+                            className="inline-flex items-center justify-center w-8 h-8 rounded-lg border border-emerald-600/40 bg-emerald-50 hover:bg-emerald-100 disabled:opacity-60 text-emerald-700 cursor-pointer shrink-0"
+                          >
+                            <Wand2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                         {isSafeDisplayUrl(item.imageUrl) && (
                           <a
                             href={item.imageUrl}
