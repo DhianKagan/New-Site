@@ -3594,11 +3594,15 @@ function CrmWorkspace({
             <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
               <label className="block text-sm font-bold text-slate-600">{tr('Фото товару (завантаження на сервер або URL)', 'Фото товара (загрузка на сервер или URL)')}</label>
               <div className="flex flex-wrap items-center gap-3.5">
-                <div className="w-20 h-20 rounded-xl border border-slate-200 bg-white overflow-hidden shrink-0 flex items-center justify-center">
+                <div
+                  data-stage-cat={prodCat}
+                  className="w-24 h-24 rounded-xl border border-sky-200/80 ec-product-stage overflow-hidden shrink-0 flex items-center justify-center p-1.5"
+                >
                   <SmartImage
                     key={prodImg}
                     src={prodImg}
                     alt={prodTitle || 'Товар'}
+                    wrapperClassName="relative z-[1] w-full h-full"
                     className="w-full h-full object-contain"
                   />
                 </div>
@@ -3775,6 +3779,7 @@ function CrmWorkspace({
         onOpenChange={setImageFinderOpen}
         productTitle={prodTitle}
         productBrand={prodBrand}
+        productCat={prodCat}
         locale={locale}
         authFetch={authFetch}
         onSelectUploadedUrl={(url) => {

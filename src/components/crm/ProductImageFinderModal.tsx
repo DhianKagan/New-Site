@@ -46,9 +46,20 @@ interface ProductImageFinderModalProps {
   onOpenChange: (open: boolean) => void;
   productTitle: string;
   productBrand: string;
+  productCat?: string;
   locale: Locale;
   authFetch: (url: string, init?: RequestInit) => Promise<Response>;
   onSelectUploadedUrl: (url: string) => void;
+}
+
+type PreviewBgMode = 'branded' | 'checker' | 'white';
+
+function getFormatHint(url: string): 'PNG' | 'WEBP' | 'JPG' | null {
+  const clean = String(url || '').split('?')[0].split('#')[0].toLowerCase();
+  if (clean.endsWith('.png')) return 'PNG';
+  if (clean.endsWith('.webp')) return 'WEBP';
+  if (clean.endsWith('.jpg') || clean.endsWith('.jpeg')) return 'JPG';
+  return null;
 }
 
 function buildInitialQuery(title: string, brand: string): string {
@@ -86,6 +97,7 @@ export function ProductImageFinderModal({
   onOpenChange,
   productTitle,
   productBrand,
+  productCat = 'inverters',
   locale,
   authFetch,
   onSelectUploadedUrl,
@@ -93,6 +105,7 @@ export function ProductImageFinderModal({
   const t = (uk: string, ru: string) => (locale === 'ru' ? ru : uk);
 
   const [mode, setMode] = useState<'search' | 'url'>('search');
+  const [previewBg, setPreviewBg] = useState<PreviewBgMode>('branded');
   const [query, setQuery] = useState('');
   const [officialOnly, setOfficialOnly] = useState(false);
   const [searching, setSearching] = useState(false);
@@ -105,7 +118,7 @@ export function ProductImageFinderModal({
   const [pageOrImageUrl, setPageOrImageUrl] = useState('');
   const [extracting, setExtracting] = useState(false);
   const [importingUrl, setImportingUrl] = useState<string | null>(null);
-  const [brokenThumbs, setBrokenThumbs] = useState<Record<string, boolean>>({});
+  const [thumbStage, setThumbStage] = useState<Record<string, 'orig' | 'thumb' | 'broken'>>({});
   const [hasSearched, setHasSearched] = useState(false);
 
   useEffect(() => {
@@ -116,7 +129,7 @@ export function ProductImageFinderModal({
     setError('');
     setWarning('');
     setPageOrImageUrl('');
-    setBrokenThumbs({});
+    setThumbStage({});
     setHasSearched(false);
     setResults([]);
     if (initial.length >= 2) {
@@ -134,7 +147,7 @@ export function ProductImageFinderModal({
     setSearching(true);
     setError('');
     setWarning('');
-    setBrokenThumbs({});
+    setThumbStage({});
     try {
       const params = new URLSearchParams({
         q: trimmed,
@@ -177,7 +190,7 @@ export function ProductImageFinderModal({
     setExtracting(true);
     setError('');
     setWarning('');
-    setBrokenThumbs({});
+    setThumbStage({});
     try {
       const resp = await authFetch('/api/crm/images/extract', {
         method: 'POST',
@@ -252,38 +265,67 @@ export function ProductImageFinderModal({
         </DialogHeader>
 
         <div className="p-4 sm:p-5 space-y-4 overflow-y-auto flex-1">
-          {/* Mode Switch */}
-          <div className="flex flex-wrap items-center gap-2 border-b border-slate-200 pb-3">
-            <button
-              type="button"
-              onClick={() => {
-                setMode('search');
-                setError('');
-              }}
-              className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-sm font-bold cursor-pointer transition-colors ${
-                mode === 'search'
-                  ? 'bg-[#0d1f33] text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
+          {/* Mode Switch + Preview Background Toggle */}
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('search');
+                  setError('');
+                }}
+                className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-sm font-bold cursor-pointer transition-colors ${
+                  mode === 'search'
+                    ? 'bg-[#0d1f33] text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <Search className="w-4 h-4" />
+                {t('Пошук по моделі', 'Поиск по модели')}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('url');
+                  setError('');
+                }}
+                className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-sm font-bold cursor-pointer transition-colors ${
+                  mode === 'url'
+                    ? 'bg-[#0d1f33] text-white'
+                    : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+                }`}
+              >
+                <Link2 className="w-4 h-4" />
+                {t('За посиланням (сторінка або фото)', 'По ссылке (страница или фото)')}
+              </button>
+            </div>
+
+            <div
+              role="group"
+              aria-label={t('Фон прев’ю', 'Фон превью')}
+              className="inline-flex items-center rounded-lg border border-slate-200 bg-slate-100 p-0.5 text-xs font-bold"
             >
-              <Search className="w-4 h-4" />
-              {t('Пошук по моделі', 'Поиск по модели')}
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setMode('url');
-                setError('');
-              }}
-              className={`inline-flex items-center gap-2 h-9 px-3.5 rounded-lg text-sm font-bold cursor-pointer transition-colors ${
-                mode === 'url'
-                  ? 'bg-[#0d1f33] text-white'
-                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-              }`}
-            >
-              <Link2 className="w-4 h-4" />
-              {t('За посиланням (сторінка або фото)', 'По ссылке (страница или фото)')}
-            </button>
+              {(
+                [
+                  ['branded', t('Фірмовий', 'Фирменный')],
+                  ['checker', t('PNG-сітка', 'PNG-сетка')],
+                  ['white', t('Білий', 'Белый')],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => setPreviewBg(id)}
+                  className={`h-8 px-2.5 rounded-md cursor-pointer transition-colors ${
+                    previewBg === id
+                      ? 'bg-white text-[#0b66b2] shadow-xs'
+                      : 'text-slate-600 hover:text-[#0d1f33]'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {mode === 'search' ? (
@@ -416,36 +458,70 @@ export function ProductImageFinderModal({
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-3">
               {results.map((item) => {
                 const isImporting = importingUrl === item.imageUrl;
-                const broken = Boolean(brokenThumbs[item.imageUrl]);
+                const formatHint = getFormatHint(item.imageUrl);
+                const preferOriginal =
+                  previewBg !== 'white' && (formatHint === 'PNG' || formatHint === 'WEBP');
+                const stage =
+                  thumbStage[item.imageUrl] ?? (preferOriginal ? 'orig' : 'thumb');
+                const activeSrc = stage === 'orig' ? item.imageUrl : item.thumbnailUrl;
+                const isBroken = stage === 'broken';
+                const stageClass =
+                  previewBg === 'branded'
+                    ? 'ec-product-stage'
+                    : previewBg === 'checker'
+                      ? 'bg-[repeating-conic-gradient(#e2e8f0_0%_25%,#ffffff_0%_50%)_50%/16px_16px]'
+                      : 'bg-white';
+
                 return (
                   <div
                     key={item.imageUrl}
                     className="rounded-xl border border-slate-200 bg-white overflow-hidden flex flex-col hover:border-[#1769aa] transition-colors"
                   >
-                    <div className="relative aspect-square bg-slate-50 flex items-center justify-center p-2 border-b border-slate-100">
-                      {broken ? (
-                        <div className="text-center text-xs text-slate-400 px-2">
+                    <div
+                      data-stage-cat={previewBg === 'branded' ? productCat : undefined}
+                      className={`relative aspect-square flex items-center justify-center p-2.5 border-b border-sky-200/60 overflow-hidden ${stageClass}`}
+                    >
+                      {isBroken ? (
+                        <div className="relative z-[1] text-center text-xs text-slate-500 px-2">
                           <ImageIcon className="w-7 h-7 mx-auto mb-1 opacity-50" />
                           {t('Прев’ю заблоковано сайтом', 'Превью заблокировано сайтом')}
                         </div>
                       ) : (
                         <img
-                          src={item.thumbnailUrl}
+                          src={activeSrc}
                           alt={item.title || productTitle}
                           loading="lazy"
                           referrerPolicy="no-referrer"
-                          onError={() => setBrokenThumbs((prev) => ({ ...prev, [item.imageUrl]: true }))}
-                          className="w-full h-full object-contain"
+                          onError={() =>
+                            setThumbStage((prev) => ({
+                              ...prev,
+                              [item.imageUrl]: stage === 'orig' && item.thumbnailUrl !== item.imageUrl ? 'thumb' : 'broken',
+                            }))
+                          }
+                          className="relative z-[1] w-full h-full object-contain"
                         />
                       )}
                       {item.isOfficial && (
-                        <span className="absolute top-1.5 left-1.5 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold shadow-xs">
+                        <span className="absolute top-1.5 left-1.5 z-10 inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-600 text-white text-[10px] font-bold shadow-xs">
                           <ShieldCheck className="w-3 h-3" />
                           {t('Офіційний', 'Официальный')}
                         </span>
                       )}
+                      {formatHint && (
+                        <span
+                          className={`absolute top-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded text-[9.5px] font-mono font-bold shadow-xs ${
+                            formatHint === 'PNG'
+                              ? 'bg-[#0b66b2] text-white'
+                              : formatHint === 'WEBP'
+                                ? 'bg-teal-600 text-white'
+                                : 'bg-slate-700/80 text-white'
+                          }`}
+                        >
+                          {formatHint}
+                        </span>
+                      )}
                       {item.width > 0 && item.height > 0 && (
-                        <span className="absolute bottom-1.5 right-1.5 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[10px] font-mono">
+                        <span className="absolute bottom-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[10px] font-mono">
                           {item.width}×{item.height}
                         </span>
                       )}
