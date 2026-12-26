@@ -2050,7 +2050,13 @@ function CrmWorkspace({
         <div className="bg-white/95 backdrop-blur-md border border-slate-200/90 rounded-2xl p-4 sm:p-5 flex flex-wrap items-center justify-between gap-4 shadow-sm">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2 text-xs sm:text-sm font-bold text-[#1769aa] mb-1.5">
-              <LayoutDashboard className="w-4 h-4 shrink-0" />
+              <img
+                src="/icon.svg"
+                alt="Energo Comfort"
+                width={24}
+                height={24}
+                className="w-6 h-6 rounded-md shrink-0 shadow-sm"
+              />
               <span>Energo Comfort</span>
               <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               <span>CRM</span>

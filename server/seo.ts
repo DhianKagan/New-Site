@@ -1167,7 +1167,7 @@ export function buildAiCatalogManifest(options: {
     host: {
       displayName: COMPANY_INFO.name,
       documentationUrl: `${cleanBase}/llms.txt`,
-      logoUrl: `${cleanBase}/assets/energocomfort/logo_mark.svg`,
+      logoUrl: `${cleanBase}/icon.svg`,
     },
     entries,
   };

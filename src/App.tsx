@@ -1944,7 +1944,7 @@ function AppContent() {
               width={48}
               height={48}
               priority
-              className="h-9 w-9 sm:h-11 sm:w-11 lg:h-12 lg:w-12 rounded-xl shadow-[0_4px_14px_rgba(14,165,233,0.32)] shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
+              className="h-9 w-9 sm:h-11 sm:w-11 lg:h-12 lg:w-12 object-contain drop-shadow-[0_2px_10px_rgba(251,191,36,0.38)] shrink-0 transition-transform duration-200 group-hover:scale-[1.04]"
             />
             <span className="flex flex-col min-w-0 leading-none">
               <span className="text-[13.5px] min-[390px]:text-[15px] sm:text-lg lg:text-[20px] font-extrabold tracking-tight text-white leading-tight">
@@ -2574,23 +2574,18 @@ function AppContent() {
                 <a
                   href="/"
                   onClick={(e) => handleNavAnchor(e, 'home')}
-                  className="inline-flex items-center gap-3 mb-3.5 text-left group"
+                  className="inline-flex flex-col items-start gap-2 mb-3.5 text-left group"
                 >
                   <SmartImage
-                    src="/assets/energocomfort/logo_mark.svg"
+                    src="/assets/energocomfort/logo_full.svg"
                     alt="Energo Comfort — сонячні станції та резервне живлення"
-                    width={56}
-                    height={56}
+                    width={112}
+                    height={120}
                     loading="lazy"
-                    className="h-14 w-14 rounded-2xl shadow-[0_6px_20px_rgba(14,165,233,0.28)] shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
+                    className="h-24 w-auto object-contain drop-shadow-[0_4px_14px_rgba(251,191,36,0.32)] shrink-0 transition-transform duration-200 group-hover:scale-[1.03]"
                   />
-                  <span className="flex flex-col min-w-0">
-                    <span className="text-xl font-extrabold tracking-tight text-white leading-tight group-hover:text-sky-200 transition-colors">
-                      Energo Comfort
-                    </span>
-                    <span className="text-xs font-semibold text-sky-200/90 leading-snug">
-                      {tr('Сонячні станції · Резервне живлення', 'Солнечные станции · Резервное питание')}
-                    </span>
+                  <span className="text-xs font-semibold text-sky-200/90 leading-snug">
+                    {tr('Сонячні станції · Резервне живлення', 'Солнечные станции · Резервное питание')}
                   </span>
                 </a>
                 <p className="text-xs text-sky-100/75 leading-relaxed mb-3.5">
