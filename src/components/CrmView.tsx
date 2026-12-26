@@ -90,6 +90,7 @@ import { TasksTab } from './crm/TasksTab.tsx';
 import { StaffTab } from './crm/StaffTab.tsx';
 import { DataManagementTab } from './crm/DataManagementTab.tsx';
 import { ManagerCalculatorTab, type ManagerCalculatorDealDraft } from './crm/ManagerCalculatorTab.tsx';
+import { ProductImageFinderModal } from './crm/ProductImageFinderModal.tsx';
 import { PerformanceDiagnosticsPanel } from './crm/PerformanceDiagnosticsPanel.tsx';
 import { PerformanceProfiler } from './PerformanceProfiler.tsx';
 import { tr, type Locale } from '../lib/i18n.ts';
@@ -543,6 +544,7 @@ function CrmWorkspace({
   const [prodDescriptionRu, setProdDescriptionRu] = useState('');
   const [prodSpecs, setProdSpecs] = useState<Array<[string, string]>>([]);
   const [uploadingProdPhoto, setUploadingProdPhoto] = useState(false);
+  const [imageFinderOpen, setImageFinderOpen] = useState(false);
   const [confirmDeleteProd, setConfirmDeleteProd] = useState(false);
   const [prodModalErr, setProdModalErr] = useState('');
   const [catalogMsg, setCatalogMsg] = useState('');
@@ -3617,6 +3619,14 @@ function CrmWorkspace({
                         }}
                       />
                     </label>
+                    <button
+                      type="button"
+                      onClick={() => setImageFinderOpen(true)}
+                      className="inline-flex items-center gap-2 h-9 px-3.5 rounded-lg border border-[#1769aa]/40 bg-[#1769aa]/5 hover:bg-[#1769aa]/10 text-sm font-bold text-[#1769aa] cursor-pointer"
+                    >
+                      <Search className="w-4 h-4" />
+                      {tr('Знайти фото в інтернеті', 'Найти фото в интернете')}
+                    </button>
                   </div>
                   <input
                     type="text"
@@ -3759,6 +3769,19 @@ function CrmWorkspace({
           </form>
         </DialogContent>
       </Dialog>
+
+      <ProductImageFinderModal
+        open={imageFinderOpen}
+        onOpenChange={setImageFinderOpen}
+        productTitle={prodTitle}
+        productBrand={prodBrand}
+        locale={locale}
+        authFetch={authFetch}
+        onSelectUploadedUrl={(url) => {
+          setProdImg(url);
+          setProdModalErr('');
+        }}
+      />
 
       <Dialog
         open={excelImportPreview !== null}

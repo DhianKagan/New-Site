@@ -257,6 +257,11 @@ import {
   uploadLocalVolumeFile,
   UploadValidationError,
 } from './server/storage.ts';
+import {
+  extractImagesFromPageUrl,
+  importExternalImageToStorage,
+  searchWebProductImages,
+} from './server/productImageFinder.ts';
 
 const IS_PROD = process.env.NODE_ENV === 'production';
 const PORT = Number(process.env.PORT) || 3000;
@@ -3331,6 +3336,53 @@ async function startServer() {
       const { buffer, format } = await parseMultipartImageUpload(req);
       const uploaded = await uploadImageBuffer(buffer, { format });
       res.status(201).json({ url: uploaded.url });
+    } catch (err) {
+      if (err instanceof UploadValidationError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  }));
+
+  app.get('/api/crm/images/search', requireRoles('admin', 'manager'), asyncHandler(async (req, res) => {
+    try {
+      const q = String(req.query.q || '').trim();
+      const brand = String(req.query.brand || '').trim();
+      const officialOnly = String(req.query.officialOnly || '') === '1';
+      const payload = await searchWebProductImages({ query: q, brand, officialOnly });
+      res.json(payload);
+    } catch (err) {
+      if (err instanceof UploadValidationError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  }));
+
+  app.post('/api/crm/images/extract', requireRoles('admin', 'manager'), asyncHandler(async (req, res) => {
+    try {
+      const body = (req.body ?? {}) as { url?: unknown; brand?: unknown };
+      const url = typeof body.url === 'string' ? body.url.trim() : '';
+      const brand = typeof body.brand === 'string' ? body.brand.trim() : '';
+      const payload = await extractImagesFromPageUrl(url, brand);
+      res.json(payload);
+    } catch (err) {
+      if (err instanceof UploadValidationError) {
+        res.status(err.statusCode).json({ error: err.message });
+        return;
+      }
+      throw err;
+    }
+  }));
+
+  app.post('/api/crm/images/import', requireRoles('admin', 'manager'), asyncHandler(async (req, res) => {
+    try {
+      const body = (req.body ?? {}) as { url?: unknown };
+      const url = typeof body.url === 'string' ? body.url.trim() : '';
+      const imported = await importExternalImageToStorage(url);
+      res.status(201).json(imported);
     } catch (err) {
       if (err instanceof UploadValidationError) {
         res.status(err.statusCode).json({ error: err.message });

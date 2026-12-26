@@ -16,7 +16,10 @@
     "lint": "tsc --noEmit",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx server/db/migrate.ts",
-    "migrate:appliances": "tsx scripts/migrate-appliances.ts"
+    "migrate:appliances": "tsx scripts/migrate-appliances.ts",
+    "photos:audit": "tsx scripts/photo-kit.ts audit",
+    "photos:apply": "tsx scripts/photo-kit.ts apply",
+    "photos:verify": "tsx scripts/photo-kit.ts verify"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1178.0",

@@ -10,3 +10,6 @@ coverage/
 *.db-*
 *.sqlite*
 server/data/
+photo-kit/backup/
+photo-kit/inbox/*
+!photo-kit/inbox/.gitkeep
