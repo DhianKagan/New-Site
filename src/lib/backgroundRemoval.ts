@@ -37,11 +37,20 @@ export interface TrimBounds {
   height: number;
 }
 
-function colorDist(r1: number, g1: number, b1: number, r2: number, g2: number, b2: number): number {
+const MAX_PROCESSING_PIXELS = 4_000_000;
+
+function colorDistSq(
+  r1: number,
+  g1: number,
+  b1: number,
+  r2: number,
+  g2: number,
+  b2: number,
+): number {
   const dr = r1 - r2;
   const dg = g1 - g2;
   const db = b1 - b2;
-  return Math.sqrt(0.299 * dr * dr + 0.587 * dg * dg + 0.114 * db * db);
+  return 0.299 * dr * dr + 0.587 * dg * dg + 0.114 * db * db;
 }
 
 function median(values: number[]): number {
@@ -90,7 +99,7 @@ export function sampleCornerBackgroundColor(
 
 /**
  * Removes background using border-seeded flood-fill + edge contrast protection
- * + smooth anti-aliased fringe un-matting so WHITE inverter/battery casings
+ * + boundary-only anti-aliased fringe un-matting so WHITE inverter/battery casings
  * surrounded by even subtle borders remain completely solid opaque.
  */
 export function removeBackgroundEdgeFlood(
@@ -98,15 +107,36 @@ export function removeBackgroundEdgeFlood(
   width: number,
   height: number,
   options: BgRemovalOptions,
+  reuseOut?: Uint8ClampedArray,
 ): { data: Uint8ClampedArray; stats: BgRemovalStats } {
   const total = width * height;
-  const out = new Uint8ClampedArray(srcData);
   const bg = options.bgColor ?? sampleCornerBackgroundColor(srcData, width, height);
+
+  if (total <= 0 || total > MAX_PROCESSING_PIXELS || srcData.length < total * 4) {
+    const safeOut = reuseOut && reuseOut.length === srcData.length ? reuseOut : new Uint8ClampedArray(srcData);
+    if (safeOut !== srcData) safeOut.set(srcData);
+    return {
+      data: safeOut,
+      stats: { bgColor: bg, removedPixels: 0, totalPixels: Math.max(0, total), removedRatio: 0 },
+    };
+  }
+
+  const out = reuseOut && reuseOut.length === srcData.length ? reuseOut : new Uint8ClampedArray(srcData.length);
+  out.set(srcData);
+
   const tol = Math.max(1, Math.min(120, options.tolerance));
   const feather = Math.max(0, Math.min(60, options.feather));
   const edgeProtect = Math.max(2, Math.min(100, options.edgeProtect));
 
-  // Precompute mask: 0 = keep, 1 = visited background
+  const tolSq = tol * tol;
+  const tolSeedHiSq = (tol * 1.15) * (tol * 1.15);
+  const tolBarrierSq = (tol * 0.35) * (tol * 0.35);
+  const edgeProtectSq = edgeProtect * edgeProtect;
+  const bgR = bg.r;
+  const bgG = bg.g;
+  const bgB = bg.b;
+
+  // Mask: 0 = keep, 1 = confirmed background, 2 = pass-1 boundary candidate, 3 = pass-2 boundary candidate
   const bgMask = new Uint8Array(total);
   const queue = new Int32Array(total);
   let head = 0;
@@ -122,9 +152,8 @@ export function removeBackgroundEdgeFlood(
       queue[tail++] = p;
       return;
     }
-    const d = colorDist(srcData[i], srcData[i + 1], srcData[i + 2], bg.r, bg.g, bg.b);
-    const limit = allowSlightlyHigher ? tol * 1.15 : tol;
-    if (d <= limit) {
+    const dSq = colorDistSq(srcData[i], srcData[i + 1], srcData[i + 2], bgR, bgG, bgB);
+    if (dSq <= (allowSlightlyHigher ? tolSeedHiSq : tolSq)) {
       bgMask[p] = 1;
       queue[tail++] = p;
     }
@@ -133,23 +162,25 @@ export function removeBackgroundEdgeFlood(
   // Seed from all 4 outer borders
   for (let x = 0; x < width; x += 1) {
     trySeed(x, 0);
-    trySeed(x, height - 1);
+    if (height > 1) trySeed(x, height - 1);
   }
   for (let y = 1; y < height - 1; y += 1) {
     trySeed(0, y);
-    trySeed(width - 1, y);
+    if (width > 1) trySeed(width - 1, y);
   }
 
   // Seed from user-clicked extra pockets (e.g. trapped white handle holes)
   if (options.extraSeeds && options.extraSeeds.length > 0) {
+    const pocketTol = Math.max(tol * 2.2, 48);
+    const pocketTolSq = pocketTol * pocketTol;
     for (const s of options.extraSeeds) {
       const sx = Math.max(0, Math.min(width - 1, Math.round(s.x * (width - 1))));
       const sy = Math.max(0, Math.min(height - 1, Math.round(s.y * (height - 1))));
       const sp = sy * width + sx;
+      if (bgMask[sp] === 1) continue;
       const si = sp * 4;
-      // Allow clicking a slightly shaded white pocket and flooding using its local tint if close to bg
-      const sd = colorDist(srcData[si], srcData[si + 1], srcData[si + 2], bg.r, bg.g, bg.b);
-      if (sd <= Math.max(tol * 2.2, 48)) {
+      const sdSq = colorDistSq(srcData[si], srcData[si + 1], srcData[si + 2], bgR, bgG, bgB);
+      if (sdSq <= pocketTolSq) {
         bgMask[sp] = 1;
         queue[tail++] = sp;
       } else {
@@ -158,7 +189,9 @@ export function removeBackgroundEdgeFlood(
     }
   }
 
-  // BFS flood-fill (4-connected prevents leaking diagonally through 1px dark outlines)
+  // Inline 4-connected BFS flood-fill (zero per-pixel closure or sqrt allocations)
+  const wMinus1 = width - 1;
+  const hMinus1 = height - 1;
   while (head < tail) {
     const p = queue[head++];
     const x = p % width;
@@ -168,92 +201,221 @@ export function removeBackgroundEdgeFlood(
     const pg = srcData[pi + 1];
     const pb = srcData[pi + 2];
 
-    const checkNeighbor = (nx: number, ny: number) => {
-      const np = ny * width + nx;
-      if (bgMask[np] === 1) return;
-      const ni = np * 4;
-      if (srcData[ni + 3] < 16) {
-        bgMask[np] = 1;
-        queue[tail++] = np;
-        return;
-      }
-      const nr = srcData[ni];
-      const ng = srcData[ni + 1];
-      const nb = srcData[ni + 2];
-      const dBg = colorDist(nr, ng, nb, bg.r, bg.g, bg.b);
-      if (dBg > tol) return;
-      // Barrier check: stop crossing a subtle edge (protects white inverter housings)
-      const dStep = colorDist(nr, ng, nb, pr, pg, pb);
-      if (dStep > edgeProtect && dBg > tol * 0.35) return;
-      bgMask[np] = 1;
-      queue[tail++] = np;
-    };
-
-    if (x > 0) checkNeighbor(x - 1, y);
-    if (x + 1 < width) checkNeighbor(x + 1, y);
-    if (y > 0) checkNeighbor(x, y - 1);
-    if (y + 1 < height) checkNeighbor(x, y + 1);
-  }
-
-  // Clear confirmed background pixels
-  let removedPixels = 0;
-  for (let p = 0; p < total; p += 1) {
-    if (bgMask[p] === 1) {
-      out[p * 4 + 3] = 0;
-      removedPixels += 1;
-    }
-  }
-
-  // Anti-aliased halo feathering & background un-matting (up to 2px boundary band)
-  if (feather > 0) {
-    const softBand = tol + feather * 1.9;
-    let boundary = new Uint8Array(bgMask);
-
-    for (let pass = 0; pass < 2; pass += 1) {
-      const nextBoundary = new Uint8Array(boundary);
-      for (let y = 0; y < height; y += 1) {
-        for (let x = 0; x < width; x += 1) {
-          const p = y * width + x;
-          if (boundary[p] === 1) continue;
-          const touchesBg =
-            (x > 0 && boundary[p - 1] === 1) ||
-            (x + 1 < width && boundary[p + 1] === 1) ||
-            (y > 0 && boundary[p - width] === 1) ||
-            (y + 1 < height && boundary[p + width] === 1);
-          if (!touchesBg) continue;
-
-          const i = p * 4;
-          const alpha = out[i + 3];
-          if (alpha === 0) continue;
-
-          const r = srcData[i];
-          const g = srcData[i + 1];
-          const b = srcData[i + 2];
-          const d = colorDist(r, g, b, bg.r, bg.g, bg.b);
-
-          if (d <= softBand) {
-            const rampBase = pass === 0 ? 0.15 : 0.45;
-            const norm = Math.max(0, Math.min(1, (d - tol * 0.25) / Math.max(1, softBand - tol * 0.25)));
-            const newAlphaFactor = rampBase + (1 - rampBase) * norm * norm;
-            const finalAlpha = Math.round(alpha * Math.min(1, newAlphaFactor));
-
-            // Decontaminate white fringe so cutout has no glowing halo on dark/branded backdrops
-            const aRatio = Math.max(0.18, finalAlpha / 255);
-            const unR = (r - (1 - aRatio) * bg.r) / aRatio;
-            const unG = (g - (1 - aRatio) * bg.g) / aRatio;
-            const unB = (b - (1 - aRatio) * bg.b) / aRatio;
-
-            out[i] = Math.max(0, Math.min(255, Math.round(unR * 0.65 + r * 0.35)));
-            out[i + 1] = Math.max(0, Math.min(255, Math.round(unG * 0.65 + g * 0.35)));
-            out[i + 2] = Math.max(0, Math.min(255, Math.round(unB * 0.65 + b * 0.35)));
-            out[i + 3] = finalAlpha;
-            if (pass === 0 && d <= tol + feather * 0.6) {
-              nextBoundary[p] = 1;
+    if (x > 0) {
+      const np = p - 1;
+      if (bgMask[np] === 0) {
+        const ni = np * 4;
+        if (srcData[ni + 3] < 16) {
+          bgMask[np] = 1;
+          queue[tail++] = np;
+        } else {
+          const nr = srcData[ni];
+          const ng = srcData[ni + 1];
+          const nb = srcData[ni + 2];
+          const dBgSq = colorDistSq(nr, ng, nb, bgR, bgG, bgB);
+          if (dBgSq <= tolSq) {
+            const dStepSq = colorDistSq(nr, ng, nb, pr, pg, pb);
+            if (!(dStepSq > edgeProtectSq && dBgSq > tolBarrierSq)) {
+              bgMask[np] = 1;
+              queue[tail++] = np;
             }
           }
         }
       }
-      boundary = nextBoundary;
+    }
+
+    if (x < wMinus1) {
+      const np = p + 1;
+      if (bgMask[np] === 0) {
+        const ni = np * 4;
+        if (srcData[ni + 3] < 16) {
+          bgMask[np] = 1;
+          queue[tail++] = np;
+        } else {
+          const nr = srcData[ni];
+          const ng = srcData[ni + 1];
+          const nb = srcData[ni + 2];
+          const dBgSq = colorDistSq(nr, ng, nb, bgR, bgG, bgB);
+          if (dBgSq <= tolSq) {
+            const dStepSq = colorDistSq(nr, ng, nb, pr, pg, pb);
+            if (!(dStepSq > edgeProtectSq && dBgSq > tolBarrierSq)) {
+              bgMask[np] = 1;
+              queue[tail++] = np;
+            }
+          }
+        }
+      }
+    }
+
+    if (y > 0) {
+      const np = p - width;
+      if (bgMask[np] === 0) {
+        const ni = np * 4;
+        if (srcData[ni + 3] < 16) {
+          bgMask[np] = 1;
+          queue[tail++] = np;
+        } else {
+          const nr = srcData[ni];
+          const ng = srcData[ni + 1];
+          const nb = srcData[ni + 2];
+          const dBgSq = colorDistSq(nr, ng, nb, bgR, bgG, bgB);
+          if (dBgSq <= tolSq) {
+            const dStepSq = colorDistSq(nr, ng, nb, pr, pg, pb);
+            if (!(dStepSq > edgeProtectSq && dBgSq > tolBarrierSq)) {
+              bgMask[np] = 1;
+              queue[tail++] = np;
+            }
+          }
+        }
+      }
+    }
+
+    if (y < hMinus1) {
+      const np = p + width;
+      if (bgMask[np] === 0) {
+        const ni = np * 4;
+        if (srcData[ni + 3] < 16) {
+          bgMask[np] = 1;
+          queue[tail++] = np;
+        } else {
+          const nr = srcData[ni];
+          const ng = srcData[ni + 1];
+          const nb = srcData[ni + 2];
+          const dBgSq = colorDistSq(nr, ng, nb, bgR, bgG, bgB);
+          if (dBgSq <= tolSq) {
+            const dStepSq = colorDistSq(nr, ng, nb, pr, pg, pb);
+            if (!(dStepSq > edgeProtectSq && dBgSq > tolBarrierSq)) {
+              bgMask[np] = 1;
+              queue[tail++] = np;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // Clear confirmed background pixels (we already have them in queue[0..tail])
+  const removedPixels = tail;
+  for (let q = 0; q < tail; q += 1) {
+    out[queue[q] * 4 + 3] = 0;
+  }
+
+  // Anti-aliased halo feathering strictly on boundary pixels touching the removed background
+  if (feather > 0 && tail > 0) {
+    const softBand = tol + feather * 1.9;
+    const softBandSq = softBand * softBand;
+    const denom = Math.max(1, softBand - tol * 0.25);
+    const pass0PromoteMax = tol + feather * 0.6;
+    const pass0PromoteMaxSq = pass0PromoteMax * pass0PromoteMax;
+
+    // Collect pass-0 boundary ring from the already-visited background queue (O(removed), zero full-image scan)
+    const ring0: number[] = [];
+    for (let q = 0; q < tail; q += 1) {
+      const p = queue[q];
+      const x = p % width;
+      const y = (p - x) / width;
+      if (x > 0 && bgMask[p - 1] === 0) {
+        bgMask[p - 1] = 2;
+        ring0.push(p - 1);
+      }
+      if (x < wMinus1 && bgMask[p + 1] === 0) {
+        bgMask[p + 1] = 2;
+        ring0.push(p + 1);
+      }
+      if (y > 0 && bgMask[p - width] === 0) {
+        bgMask[p - width] = 2;
+        ring0.push(p - width);
+      }
+      if (y < hMinus1 && bgMask[p + width] === 0) {
+        bgMask[p + width] = 2;
+        ring0.push(p + width);
+      }
+    }
+
+    const promoted: number[] = [];
+    for (let k = 0; k < ring0.length; k += 1) {
+      const p = ring0[k];
+      const i = p * 4;
+      const alpha = out[i + 3];
+      if (alpha === 0) continue;
+
+      const r = srcData[i];
+      const g = srcData[i + 1];
+      const b = srcData[i + 2];
+      const dSq = colorDistSq(r, g, b, bgR, bgG, bgB);
+      if (dSq > softBandSq) continue;
+
+      const d = Math.sqrt(dSq);
+      const norm = Math.max(0, Math.min(1, (d - tol * 0.25) / denom));
+      const newAlphaFactor = 0.15 + 0.85 * norm * norm;
+      const finalAlpha = Math.round(alpha * Math.min(1, newAlphaFactor));
+
+      const aRatio = Math.max(0.18, finalAlpha / 255);
+      const unR = (r - (1 - aRatio) * bgR) / aRatio;
+      const unG = (g - (1 - aRatio) * bgG) / aRatio;
+      const unB = (b - (1 - aRatio) * bgB) / aRatio;
+
+      out[i] = Math.max(0, Math.min(255, Math.round(unR * 0.65 + r * 0.35)));
+      out[i + 1] = Math.max(0, Math.min(255, Math.round(unG * 0.65 + g * 0.35)));
+      out[i + 2] = Math.max(0, Math.min(255, Math.round(unB * 0.65 + b * 0.35)));
+      out[i + 3] = finalAlpha;
+
+      if (dSq <= pass0PromoteMaxSq) {
+        promoted.push(p);
+      }
+    }
+
+    if (promoted.length > 0) {
+      const ring1: number[] = [];
+      for (let k = 0; k < promoted.length; k += 1) {
+        const p = promoted[k];
+        const x = p % width;
+        const y = (p - x) / width;
+        if (x > 0 && bgMask[p - 1] === 0) {
+          bgMask[p - 1] = 3;
+          ring1.push(p - 1);
+        }
+        if (x < wMinus1 && bgMask[p + 1] === 0) {
+          bgMask[p + 1] = 3;
+          ring1.push(p + 1);
+        }
+        if (y > 0 && bgMask[p - width] === 0) {
+          bgMask[p - width] = 3;
+          ring1.push(p - width);
+        }
+        if (y < hMinus1 && bgMask[p + width] === 0) {
+          bgMask[p + width] = 3;
+          ring1.push(p + width);
+        }
+      }
+
+      for (let k = 0; k < ring1.length; k += 1) {
+        const p = ring1[k];
+        const i = p * 4;
+        const alpha = out[i + 3];
+        if (alpha === 0) continue;
+
+        const r = srcData[i];
+        const g = srcData[i + 1];
+        const b = srcData[i + 2];
+        const dSq = colorDistSq(r, g, b, bgR, bgG, bgB);
+        if (dSq > softBandSq) continue;
+
+        const d = Math.sqrt(dSq);
+        const norm = Math.max(0, Math.min(1, (d - tol * 0.25) / denom));
+        const newAlphaFactor = 0.45 + 0.55 * norm * norm;
+        const finalAlpha = Math.round(alpha * Math.min(1, newAlphaFactor));
+
+        const aRatio = Math.max(0.18, finalAlpha / 255);
+        const unR = (r - (1 - aRatio) * bgR) / aRatio;
+        const unG = (g - (1 - aRatio) * bgG) / aRatio;
+        const unB = (b - (1 - aRatio) * bgB) / aRatio;
+
+        out[i] = Math.max(0, Math.min(255, Math.round(unR * 0.65 + r * 0.35)));
+        out[i + 1] = Math.max(0, Math.min(255, Math.round(unG * 0.65 + g * 0.35)));
+        out[i + 2] = Math.max(0, Math.min(255, Math.round(unB * 0.65 + b * 0.35)));
+        out[i + 3] = finalAlpha;
+      }
     }
   }
 
@@ -302,16 +464,27 @@ export function findOpaqueBounds(
 
 export function renderCutoutToTrimmedCanvas(
   sourceCanvas: HTMLCanvasElement,
-  options: { autoTrim: boolean; paddingRatio?: number; maxDimension?: number },
+  options: {
+    autoTrim: boolean;
+    paddingRatio?: number;
+    maxDimension?: number;
+    pixelData?: Uint8ClampedArray;
+    targetCanvas?: HTMLCanvasElement;
+  },
 ): HTMLCanvasElement {
-  const ctx = sourceCanvas.getContext('2d');
-  if (!ctx) return sourceCanvas;
-  const imgData = ctx.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height);
   const maxDim = options.maxDimension ?? 1200;
+  let bounds: TrimBounds | null = null;
 
-  const bounds = options.autoTrim
-    ? findOpaqueBounds(imgData.data, sourceCanvas.width, sourceCanvas.height)
-    : null;
+  if (options.autoTrim) {
+    if (options.pixelData) {
+      bounds = findOpaqueBounds(options.pixelData, sourceCanvas.width, sourceCanvas.height);
+    } else {
+      const ctx = sourceCanvas.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return sourceCanvas;
+      const imgData = ctx.getImageData(0, 0, sourceCanvas.width, sourceCanvas.height);
+      bounds = findOpaqueBounds(imgData.data, sourceCanvas.width, sourceCanvas.height);
+    }
+  }
 
   const sx = bounds ? bounds.x : 0;
   const sy = bounds ? bounds.y : 0;
@@ -325,12 +498,15 @@ export function renderCutoutToTrimmedCanvas(
   const drawH = Math.max(1, Math.round(sh * scale));
   const padX = Math.round(Math.max(drawW, drawH) * padRatio);
   const padY = Math.round(Math.max(drawW, drawH) * padRatio);
+  const outW = drawW + padX * 2;
+  const outH = drawH + padY * 2;
 
-  const out = document.createElement('canvas');
-  out.width = drawW + padX * 2;
-  out.height = drawH + padY * 2;
+  const out = options.targetCanvas ?? document.createElement('canvas');
+  if (out.width !== outW) out.width = outW;
+  if (out.height !== outH) out.height = outH;
   const octx = out.getContext('2d');
   if (!octx) return sourceCanvas;
+  octx.clearRect(0, 0, outW, outH);
   octx.imageSmoothingEnabled = true;
   octx.imageSmoothingQuality = 'high';
   octx.drawImage(sourceCanvas, sx, sy, sw, sh, padX, padY, drawW, drawH);

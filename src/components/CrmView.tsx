@@ -3810,7 +3810,7 @@ function CrmWorkspace({
         onSelectAndRemoveBg={(url) => {
           setProdImg(url);
           setProdModalErr('');
-          setBgRemoverOpen(true);
+          window.setTimeout(() => setBgRemoverOpen(true), 60);
         }}
       />
 

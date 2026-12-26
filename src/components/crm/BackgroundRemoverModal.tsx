@@ -30,7 +30,8 @@ interface BackgroundRemoverModalProps {
 
 type PreviewMode = 'branded' | 'dark' | 'checker' | 'white';
 
-const MAX_WORK_DIMENSION = 1200;
+const MAX_EXPORT_DIMENSION = 1200;
+const MAX_PREVIEW_DIMENSION = 480;
 
 export function BackgroundRemoverModal({
   open,
@@ -57,99 +58,185 @@ export function BackgroundRemoverModal({
   const [removedPct, setRemovedPct] = useState<number | null>(null);
   const [sourceSize, setSourceSize] = useState<{ width: number; height: number } | null>(null);
 
-  const srcImageDataRef = useRef<{ data: Uint8ClampedArray; width: number; height: number } | null>(null);
-  const origCanvasRef = useRef<HTMLCanvasElement | null>(null);
-  const workCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const fullSrcRef = useRef<{ data: Uint8ClampedArray; width: number; height: number } | null>(null);
+  const previewSrcRef = useRef<{ data: Uint8ClampedArray; width: number; height: number } | null>(null);
+  const previewOutRef = useRef<Uint8ClampedArray<ArrayBuffer> | null>(null);
+  const previewImgDataRef = useRef<ImageData | null>(null);
+  const previewOrigCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const previewWorkCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
+  const loadSeqRef = useRef(0);
+  const renderTimerRef = useRef<number | null>(null);
+  const renderRafRef = useRef<number | null>(null);
 
-  const loadSourceImage = useCallback(async (rawUrl: string) => {
-    const trLocal = (uk: string, ru: string) => (locale === 'ru' ? ru : uk);
-    setLoading(true);
-    setError('');
-    setRemovedPct(null);
-    srcImageDataRef.current = null;
+  const releaseBuffers = useCallback(() => {
+    fullSrcRef.current = null;
+    previewSrcRef.current = null;
+    previewOutRef.current = null;
+    previewImgDataRef.current = null;
+    if (previewOrigCanvasRef.current) {
+      previewOrigCanvasRef.current.width = 0;
+      previewOrigCanvasRef.current.height = 0;
+      previewOrigCanvasRef.current = null;
+    }
+    if (previewWorkCanvasRef.current) {
+      previewWorkCanvasRef.current.width = 0;
+      previewWorkCanvasRef.current.height = 0;
+      previewWorkCanvasRef.current = null;
+    }
+    if (displayCanvasRef.current) {
+      displayCanvasRef.current.width = 0;
+      displayCanvasRef.current.height = 0;
+    }
+  }, []);
 
-    try {
-      let loadSrc = rawUrl.trim();
-      if (!loadSrc) {
-        setError(trLocal('Спочатку завантажте фото товару', 'Сначала загрузите фото товара'));
-        return;
-      }
+  const loadSourceImage = useCallback(
+    async (rawUrl: string) => {
+      const seq = ++loadSeqRef.current;
+      const trLocal = (uk: string, ru: string) => (locale === 'ru' ? ru : uk);
+      setLoading(true);
+      setError('');
+      setRemovedPct(null);
+      setSourceSize(null);
+      releaseBuffers();
 
-      // If URL is external (e.g. separate S3 domain or web site), import same-origin first to avoid canvas CORS taint
-      const isSameOrigin =
-        loadSrc.startsWith('/') ||
-        loadSrc.startsWith('data:') ||
-        loadSrc.startsWith('blob:') ||
-        loadSrc.startsWith(window.location.origin);
-
-      if (!isSameOrigin) {
-        const importResp = await authFetch('/api/crm/images/import', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ url: loadSrc }),
-        });
-        const imported = (await importResp.json()) as { url?: string; error?: string };
-        if (!importResp.ok || !imported.url) {
-          setError(
-            imported.error ||
-              trLocal(
-                'Не вдалося підготувати зовнішнє фото для редагування',
-                'Не удалось подготовить внешнее фото для редактирования',
-              ),
-          );
+      try {
+        let loadSrc = rawUrl.trim();
+        if (!loadSrc) {
+          if (seq === loadSeqRef.current) {
+            setError(trLocal('Спочатку завантажте фото товару', 'Сначала загрузите фото товара'));
+          }
           return;
         }
-        loadSrc = imported.url;
+
+        // If URL is external (e.g. separate S3 domain or web site), import same-origin first to avoid canvas CORS taint
+        const isSameOrigin =
+          loadSrc.startsWith('/') ||
+          loadSrc.startsWith('data:') ||
+          loadSrc.startsWith('blob:') ||
+          loadSrc.startsWith(window.location.origin);
+
+        if (!isSameOrigin) {
+          const importResp = await authFetch('/api/crm/images/import', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: loadSrc }),
+          });
+          if (seq !== loadSeqRef.current) return;
+          const imported = (await importResp.json()) as { url?: string; error?: string };
+          if (!importResp.ok || !imported.url) {
+            if (seq === loadSeqRef.current) {
+              setError(
+                imported.error ||
+                  trLocal(
+                    'Не вдалося підготувати зовнішнє фото для редагування',
+                    'Не удалось подготовить внешнее фото для редактирования',
+                  ),
+              );
+            }
+            return;
+          }
+          loadSrc = imported.url;
+        }
+
+        const isInlineScheme = loadSrc.startsWith('data:') || loadSrc.startsWith('blob:');
+        const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+          const el = new Image();
+          if (!isInlineScheme) {
+            el.crossOrigin = 'anonymous';
+          }
+          el.decoding = 'async';
+          el.onload = () => resolve(el);
+          el.onerror = () => reject(new Error('Image load failed'));
+          el.src = loadSrc;
+        });
+
+        if (seq !== loadSeqRef.current) return;
+
+        const maxNat = Math.max(img.naturalWidth, img.naturalHeight, 1);
+
+        // Full-res buffer (capped at 1200px) — used ONLY once when saving final PNG
+        const fullScale = Math.min(1, MAX_EXPORT_DIMENSION / maxNat);
+        const fw = Math.max(1, Math.round(img.naturalWidth * fullScale));
+        const fh = Math.max(1, Math.round(img.naturalHeight * fullScale));
+
+        const fullCanvas = document.createElement('canvas');
+        fullCanvas.width = fw;
+        fullCanvas.height = fh;
+        const fctx = fullCanvas.getContext('2d', { willReadFrequently: true });
+        if (!fctx) throw new Error('Canvas unavailable');
+        fctx.drawImage(img, 0, 0, fw, fh);
+        const fullImgData = fctx.getImageData(0, 0, fw, fh);
+        fullSrcRef.current = {
+          data: fullImgData.data,
+          width: fw,
+          height: fh,
+        };
+        fullCanvas.width = 0;
+        fullCanvas.height = 0;
+
+        // Lightweight preview buffer (capped at 480px) — keeps live slider dragging silky smooth & prevents crashes
+        const prevScale = Math.min(1, MAX_PREVIEW_DIMENSION / maxNat);
+        const pw = Math.max(1, Math.round(img.naturalWidth * prevScale));
+        const ph = Math.max(1, Math.round(img.naturalHeight * prevScale));
+
+        const previewOrig = document.createElement('canvas');
+        previewOrig.width = pw;
+        previewOrig.height = ph;
+        const poctx = previewOrig.getContext('2d', { willReadFrequently: true });
+        if (!poctx) throw new Error('Canvas unavailable');
+        poctx.imageSmoothingEnabled = true;
+        poctx.imageSmoothingQuality = 'high';
+        poctx.drawImage(img, 0, 0, pw, ph);
+        const previewData = poctx.getImageData(0, 0, pw, ph);
+
+        const outBuf = new Uint8ClampedArray(new ArrayBuffer(pw * ph * 4));
+        const previewWork = document.createElement('canvas');
+        previewWork.width = pw;
+        previewWork.height = ph;
+
+        previewOrigCanvasRef.current = previewOrig;
+        previewWorkCanvasRef.current = previewWork;
+        previewSrcRef.current = {
+          data: previewData.data,
+          width: pw,
+          height: ph,
+        };
+        previewOutRef.current = outBuf;
+        previewImgDataRef.current = new ImageData(outBuf, pw, ph);
+
+        setSourceSize({ width: fw, height: fh });
+      } catch {
+        if (seq !== loadSeqRef.current) return;
+        setError(
+          trLocal(
+            'Не вдалося відкрити зображення для видалення фону. Спробуйте перезавантажити файл.',
+            'Не удалось открыть изображение для удаления фона. Попробуйте перезагрузить файл.',
+          ),
+        );
+      } finally {
+        if (seq === loadSeqRef.current) {
+          setLoading(false);
+        }
       }
-
-      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
-        const el = new Image();
-        el.crossOrigin = 'anonymous';
-        el.onload = () => resolve(el);
-        el.onerror = () => reject(new Error('Image load failed'));
-        el.src = loadSrc;
-      });
-
-      const scale = Math.min(1, MAX_WORK_DIMENSION / Math.max(img.naturalWidth, img.naturalHeight, 1));
-      const w = Math.max(1, Math.round(img.naturalWidth * scale));
-      const h = Math.max(1, Math.round(img.naturalHeight * scale));
-
-      const origCanvas = document.createElement('canvas');
-      origCanvas.width = w;
-      origCanvas.height = h;
-      const octx = origCanvas.getContext('2d', { willReadFrequently: true });
-      if (!octx) throw new Error('Canvas unavailable');
-      octx.drawImage(img, 0, 0, w, h);
-
-      const imageData = octx.getImageData(0, 0, w, h);
-      origCanvasRef.current = origCanvas;
-      srcImageDataRef.current = {
-        data: new Uint8ClampedArray(imageData.data),
-        width: w,
-        height: h,
-      };
-      setSourceSize({ width: w, height: h });
-
-      const workCanvas = document.createElement('canvas');
-      workCanvas.width = w;
-      workCanvas.height = h;
-      workCanvasRef.current = workCanvas;
-    } catch {
-      const trLocal = (uk: string, ru: string) => (locale === 'ru' ? ru : uk);
-      setError(
-        trLocal(
-          'Не вдалося відкрити зображення для видалення фону. Спробуйте перезавантажити файл.',
-          'Не удалось открыть изображение для удаления фона. Попробуйте перезагрузить файл.',
-        ),
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [authFetch, locale]);
+    },
+    [authFetch, locale, releaseBuffers],
+  );
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      loadSeqRef.current += 1;
+      if (renderTimerRef.current !== null) {
+        window.clearTimeout(renderTimerRef.current);
+        renderTimerRef.current = null;
+      }
+      if (renderRafRef.current !== null) {
+        window.cancelAnimationFrame(renderRafRef.current);
+        renderRafRef.current = null;
+      }
+      releaseBuffers();
+      return;
+    }
     setTolerance(24);
     setFeather(18);
     setEdgeProtect(14);
@@ -158,50 +245,100 @@ export function BackgroundRemoverModal({
     setPreviewMode('branded');
     setExtraSeeds([]);
     void loadSourceImage(imageUrl);
-  }, [open, imageUrl, loadSourceImage]);
+  }, [open, imageUrl, loadSourceImage, releaseBuffers]);
 
   useEffect(() => {
-    if (!open || !srcImageDataRef.current || !workCanvasRef.current || !displayCanvasRef.current) return;
+    return () => {
+      loadSeqRef.current += 1;
+      if (renderTimerRef.current !== null) window.clearTimeout(renderTimerRef.current);
+      if (renderRafRef.current !== null) window.cancelAnimationFrame(renderRafRef.current);
+      releaseBuffers();
+    };
+  }, [releaseBuffers]);
 
-    const { data, width, height } = srcImageDataRef.current;
-    const workCanvas = workCanvasRef.current;
-    const wctx = workCanvas.getContext('2d');
-    if (!wctx) return;
+  useEffect(() => {
+    if (!open || !sourceSize || !previewSrcRef.current || !previewWorkCanvasRef.current) return;
 
-    if (showOriginal && origCanvasRef.current) {
+    if (renderTimerRef.current !== null) {
+      window.clearTimeout(renderTimerRef.current);
+      renderTimerRef.current = null;
+    }
+    if (renderRafRef.current !== null) {
+      window.cancelAnimationFrame(renderRafRef.current);
+      renderRafRef.current = null;
+    }
+
+    const renderFrame = () => {
       const display = displayCanvasRef.current;
-      display.width = width;
-      display.height = height;
-      const dctx = display.getContext('2d');
-      if (dctx) {
-        dctx.clearRect(0, 0, width, height);
-        dctx.drawImage(origCanvasRef.current, 0, 0);
+      const previewSrc = previewSrcRef.current;
+      const workCanvas = previewWorkCanvasRef.current;
+      const outBuf = previewOutRef.current;
+      const outImg = previewImgDataRef.current;
+      if (!display || !previewSrc || !workCanvas || !outBuf || !outImg) return;
+
+      const { data, width, height } = previewSrc;
+
+      if (showOriginal && previewOrigCanvasRef.current) {
+        if (display.width !== width) display.width = width;
+        if (display.height !== height) display.height = height;
+        const dctx = display.getContext('2d');
+        if (dctx) {
+          dctx.clearRect(0, 0, width, height);
+          dctx.drawImage(previewOrigCanvasRef.current, 0, 0);
+        }
+        return;
       }
-      return;
-    }
 
-    const result = removeBackgroundEdgeFlood(data, width, height, {
-      tolerance,
-      feather,
-      edgeProtect,
-      extraSeeds,
-    });
-    const outImg = new ImageData(new Uint8ClampedArray(result.data), width, height);
-    wctx.putImageData(outImg, 0, 0);
-    setRemovedPct(Math.round(result.stats.removedRatio * 100));
+      const result = removeBackgroundEdgeFlood(
+        data,
+        width,
+        height,
+        { tolerance, feather, edgeProtect, extraSeeds },
+        outBuf,
+      );
+      const wctx = workCanvas.getContext('2d', { willReadFrequently: true });
+      if (!wctx) return;
+      wctx.putImageData(outImg, 0, 0);
+      setRemovedPct(Math.round(result.stats.removedRatio * 100));
 
-    const trimmed = autoTrim
-      ? renderCutoutToTrimmedCanvas(workCanvas, { autoTrim: true, paddingRatio: 0.06, maxDimension: MAX_WORK_DIMENSION })
-      : workCanvas;
+      if (autoTrim) {
+        renderCutoutToTrimmedCanvas(workCanvas, {
+          autoTrim: true,
+          paddingRatio: 0.06,
+          maxDimension: MAX_PREVIEW_DIMENSION,
+          pixelData: outBuf,
+          targetCanvas: display,
+        });
+      } else {
+        if (display.width !== width) display.width = width;
+        if (display.height !== height) display.height = height;
+        const dctx = display.getContext('2d');
+        if (dctx) {
+          dctx.clearRect(0, 0, width, height);
+          dctx.drawImage(workCanvas, 0, 0);
+        }
+      }
+    };
 
-    const display = displayCanvasRef.current;
-    display.width = trimmed.width;
-    display.height = trimmed.height;
-    const dctx = display.getContext('2d');
-    if (dctx) {
-      dctx.clearRect(0, 0, trimmed.width, trimmed.height);
-      dctx.drawImage(trimmed, 0, 0);
-    }
+    // Debounce + rAF coalesce so fast slider drags never pile up synchronous pixel floods
+    renderTimerRef.current = window.setTimeout(() => {
+      renderTimerRef.current = null;
+      renderRafRef.current = window.requestAnimationFrame(() => {
+        renderRafRef.current = null;
+        renderFrame();
+      });
+    }, 45);
+
+    return () => {
+      if (renderTimerRef.current !== null) {
+        window.clearTimeout(renderTimerRef.current);
+        renderTimerRef.current = null;
+      }
+      if (renderRafRef.current !== null) {
+        window.cancelAnimationFrame(renderRafRef.current);
+        renderRafRef.current = null;
+      }
+    };
   }, [open, sourceSize, tolerance, feather, edgeProtect, extraSeeds, autoTrim, showOriginal]);
 
   function handleCanvasClick(e: MouseEvent<HTMLCanvasElement>) {
@@ -214,17 +351,40 @@ export function BackgroundRemoverModal({
   }
 
   async function handleSavePng() {
-    if (!workCanvasRef.current) return;
+    if (!fullSrcRef.current) return;
     setSaving(true);
     setError('');
+    let fullWorkCanvas: HTMLCanvasElement | null = null;
+    let exportCanvas: HTMLCanvasElement | null = null;
     try {
-      const exportCanvas = renderCutoutToTrimmedCanvas(workCanvasRef.current, {
-        autoTrim,
-        paddingRatio: 0.06,
-        maxDimension: MAX_WORK_DIMENSION,
+      // Yield one frame so the saving spinner paints cleanly before running full-res export once
+      await new Promise<void>((resolve) => window.requestAnimationFrame(() => resolve()));
+
+      const { data, width, height } = fullSrcRef.current;
+      const result = removeBackgroundEdgeFlood(data, width, height, {
+        tolerance,
+        feather,
+        edgeProtect,
+        extraSeeds,
       });
 
-      const blob = await new Promise<Blob | null>((resolve) => exportCanvas.toBlob(resolve, 'image/png'));
+      fullWorkCanvas = document.createElement('canvas');
+      fullWorkCanvas.width = width;
+      fullWorkCanvas.height = height;
+      const fwctx = fullWorkCanvas.getContext('2d', { willReadFrequently: true });
+      if (!fwctx) throw new Error('Canvas unavailable');
+      const fullOut = new Uint8ClampedArray(new ArrayBuffer(result.data.length));
+      fullOut.set(result.data);
+      fwctx.putImageData(new ImageData(fullOut, width, height), 0, 0);
+
+      exportCanvas = renderCutoutToTrimmedCanvas(fullWorkCanvas, {
+        autoTrim,
+        paddingRatio: 0.06,
+        maxDimension: MAX_EXPORT_DIMENSION,
+        pixelData: fullOut,
+      });
+
+      const blob = await new Promise<Blob | null>((resolve) => exportCanvas?.toBlob(resolve, 'image/png'));
       if (!blob) throw new Error('PNG encoding failed');
       if (blob.size > 4 * 1024 * 1024) {
         setError(
@@ -242,16 +402,24 @@ export function BackgroundRemoverModal({
         method: 'POST',
         body: formData,
       });
-      const data = (await resp.json()) as { url?: string; error?: string };
-      if (!resp.ok || !data.url) {
-        setError(data.error || t('Помилка збереження PNG на сервер', 'Ошибка сохранения PNG на сервер'));
+      const dataResp = (await resp.json()) as { url?: string; error?: string };
+      if (!resp.ok || !dataResp.url) {
+        setError(dataResp.error || t('Помилка збереження PNG на сервер', 'Ошибка сохранения PNG на сервер'));
         return;
       }
-      onSavedUrl(data.url);
+      onSavedUrl(dataResp.url);
       onOpenChange(false);
     } catch {
       setError(t('Не вдалося зберегти прозорий PNG', 'Не удалось сохранить прозрачный PNG'));
     } finally {
+      if (fullWorkCanvas) {
+        fullWorkCanvas.width = 0;
+        fullWorkCanvas.height = 0;
+      }
+      if (exportCanvas && exportCanvas !== fullWorkCanvas) {
+        exportCanvas.width = 0;
+        exportCanvas.height = 0;
+      }
       setSaving(false);
     }
   }

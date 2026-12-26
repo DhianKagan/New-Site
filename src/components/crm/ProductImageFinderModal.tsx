@@ -244,11 +244,12 @@ export function ProductImageFinderModal({
         return;
       }
       if (openBgRemover && onSelectAndRemoveBg) {
+        onOpenChange(false);
         onSelectAndRemoveBg(data.url);
       } else {
         onSelectUploadedUrl(data.url);
+        onOpenChange(false);
       }
-      onOpenChange(false);
     } catch {
       setError(t('Помилка при збереженні фото на сервер', 'Ошибка при сохранении фото на сервер'));
     } finally {
@@ -467,10 +468,18 @@ export function ProductImageFinderModal({
               {results.map((item) => {
                 const isImporting = importingUrl === item.imageUrl;
                 const formatHint = getFormatHint(item.imageUrl);
-                const preferOriginal =
-                  previewBg !== 'white' && (formatHint === 'PNG' || formatHint === 'WEBP');
+                // Only load original PNG/WEBP directly in checker mode when dimensions are safely small (<= 1000px)
+                // to avoid decoding dozens of 4K-5K bitmaps simultaneously and crashing the browser tab.
+                const safeForDirectOriginal =
+                  previewBg === 'checker' &&
+                  (formatHint === 'PNG' || formatHint === 'WEBP') &&
+                  item.width > 0 &&
+                  item.height > 0 &&
+                  item.width <= 1000 &&
+                  item.height <= 1000;
+                const hasThumb = Boolean(item.thumbnailUrl && item.thumbnailUrl !== item.imageUrl);
                 const stage =
-                  thumbStage[item.imageUrl] ?? (preferOriginal ? 'orig' : 'thumb');
+                  thumbStage[item.imageUrl] ?? (safeForDirectOriginal || !hasThumb ? 'orig' : 'thumb');
                 const activeSrc = stage === 'orig' ? item.imageUrl : item.thumbnailUrl;
                 const isBroken = stage === 'broken';
                 const stageClass =
@@ -499,11 +508,13 @@ export function ProductImageFinderModal({
                           src={activeSrc}
                           alt={item.title || productTitle}
                           loading="lazy"
+                          decoding="async"
                           referrerPolicy="no-referrer"
                           onError={() =>
                             setThumbStage((prev) => ({
                               ...prev,
-                              [item.imageUrl]: stage === 'orig' && item.thumbnailUrl !== item.imageUrl ? 'thumb' : 'broken',
+                              [item.imageUrl]:
+                                stage === 'orig' && hasThumb ? 'thumb' : 'broken',
                             }))
                           }
                           className="relative z-[1] w-full h-full object-contain"
