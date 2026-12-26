@@ -1,6 +1,7 @@
 import { X, ShoppingBag, ArrowUpRight, CheckCircle2, ExternalLink, Heart, Scale } from 'lucide-react';
 import type { Product } from '../types.ts';
 import { SmartImage } from './SmartImage.tsx';
+import { BrandStageMark } from './BrandStageMark.tsx';
 import { formatUahFromUsd } from '../lib/currency.ts';
 import { formatPlainUah, getProductMonthlyAnchor, getSolarPanelConditionalAnchor } from '../lib/installment.ts';
 import { getActiveLocale, localizeCatalogText, tr } from '../lib/i18n.ts';
@@ -168,10 +169,7 @@ export function QuickViewModal({
                 }`}
               />
               {!(product.isKit && product.id !== 'vysokovoltna-sistema-solax-x3-ies-p15b15') && (
-                <span className="ec-product-stage-mark" aria-hidden="true">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]/70" />
-                  Energo Comfort
-                </span>
+                <BrandStageMark />
               )}
               {discountPct > 0 && (
                 <span className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-rose-600 text-white font-mono text-xs font-extrabold tabular-nums shadow-xs">

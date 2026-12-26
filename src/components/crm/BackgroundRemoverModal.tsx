@@ -15,6 +15,7 @@ import {
   type BgRemovalSeed,
 } from '../../lib/backgroundRemoval.ts';
 import type { Locale } from '../../lib/i18n.ts';
+import { BrandStageMark } from '../BrandStageMark.tsx';
 
 interface BackgroundRemoverModalProps {
   open: boolean;
@@ -342,10 +343,7 @@ export function BackgroundRemoverModal({
                 />
               )}
               {previewMode === 'branded' && !showOriginal && (
-                <span className="ec-product-stage-mark" aria-hidden="true">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]/80" />
-                  Energo Comfort
-                </span>
+                <BrandStageMark />
               )}
               {removedPct !== null && !showOriginal && !loading && (
                 <span className="absolute top-2.5 right-2.5 z-10 px-2 py-0.5 rounded-md bg-slate-900/75 text-white text-[11px] font-mono">

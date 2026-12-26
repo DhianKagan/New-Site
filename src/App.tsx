@@ -1947,8 +1947,9 @@ function AppContent() {
               className="h-9 w-9 sm:h-11 sm:w-11 lg:h-12 lg:w-12 object-contain drop-shadow-[0_2px_10px_rgba(251,191,36,0.38)] shrink-0 transition-transform duration-200 group-hover:scale-[1.04]"
             />
             <span className="flex flex-col min-w-0 leading-none">
-              <span className="text-[13.5px] min-[390px]:text-[15px] sm:text-lg lg:text-[20px] font-extrabold tracking-tight text-white leading-tight">
-                Energo Comfort
+              <span className="ec-brand-wordmark text-[13.5px] min-[390px]:text-[15px] sm:text-lg lg:text-[19px] text-white leading-tight uppercase tracking-[0.04em]">
+                <strong className="font-extrabold">Energo</strong>{' '}
+                <span className="font-medium text-sky-100/95">Comfort</span>
               </span>
               <span className="hidden min-[380px]:block sm:hidden mt-0.5 text-[9.5px] font-semibold tracking-wide text-sky-200/90 leading-tight">
                 {tr('СЕС · АКБ', 'СЭС · АКБ')}

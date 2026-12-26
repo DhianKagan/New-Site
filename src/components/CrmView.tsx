@@ -2057,7 +2057,10 @@ function CrmWorkspace({
                 height={24}
                 className="w-6 h-6 rounded-md shrink-0 shadow-sm"
               />
-              <span>Energo Comfort</span>
+              <span className="ec-brand-wordmark text-[#061c36] uppercase tracking-[0.04em]">
+                <strong className="font-extrabold">Energo</strong>{' '}
+                <span className="font-medium text-[#1e4670]">Comfort</span>
+              </span>
               <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />
               <span>CRM</span>
               <ChevronRight className="w-4 h-4 text-slate-400 shrink-0" />

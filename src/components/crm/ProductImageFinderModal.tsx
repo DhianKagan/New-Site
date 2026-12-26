@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog.tsx';
 import type { Locale } from '../../lib/i18n.ts';
+import { BrandStageMark } from '../BrandStageMark.tsx';
 
 interface WebImageCandidate {
   imageUrl: string;
@@ -526,6 +527,9 @@ export function ProductImageFinderModal({
                         >
                           {formatHint}
                         </span>
+                      )}
+                      {previewBg === 'branded' && (
+                        <BrandStageMark compact />
                       )}
                       {item.width > 0 && item.height > 0 && (
                         <span className="absolute bottom-1.5 right-1.5 z-10 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[10px] font-mono">

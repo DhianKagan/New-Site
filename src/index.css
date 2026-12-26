@@ -216,6 +216,42 @@
   src: url(/fonts/onest-500-latin.woff2) format('woff2');
   unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
 }
+/* Montserrat (cyrillic-ext) */
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url(/fonts/montserrat-500-800-cyrillic-ext.woff2) format('woff2');
+  unicode-range: U+0460-052F, U+1C80-1C8A, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F;
+}
+/* Montserrat (cyrillic) */
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url(/fonts/montserrat-500-800-cyrillic.woff2) format('woff2');
+  unicode-range: U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116;
+}
+/* Montserrat (latin-ext) */
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url(/fonts/montserrat-500-800-latin-ext.woff2) format('woff2');
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+}
+/* Montserrat (latin) */
+@font-face {
+  font-family: 'Montserrat';
+  font-style: normal;
+  font-weight: 500 800;
+  font-display: swap;
+  src: url(/fonts/montserrat-500-800-latin.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
 @theme {
   --text-xs: 0.78rem;
@@ -1134,21 +1170,77 @@
   display: none;
 }
 
-/* Subtle brand mark whisper anchored in bottom-left corner of CSS stage (DOM only, not in image file) */
+/* Brand wordmark typography matching the official Energo Comfort vector logo */
+.ec-brand-wordmark {
+  font-family: 'Montserrat', 'Onest', system-ui, sans-serif;
+  letter-spacing: 0.045em;
+}
+
+/* Refined brand lockup anchored in bottom-left corner of CSS stage (DOM only, not in image file) */
 .ec-product-stage-mark {
   position: absolute;
   left: 10px;
-  bottom: 8px;
+  bottom: 10px;
   z-index: 2;
   pointer-events: none;
   user-select: none;
   display: inline-flex;
   align-items: center;
+  gap: 6px;
+  padding: 4px 9px 4px 4px;
+  border-radius: 9px;
+  background: rgba(255, 255, 255, 0.78);
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+  border: 1px solid rgba(11, 102, 178, 0.14);
+  box-shadow: 0 3px 12px rgba(6, 28, 54, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+}
+
+.ec-product-stage-mark--compact {
+  left: 6px;
+  bottom: 6px;
+  padding: 0;
+  background: transparent;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: none;
+  box-shadow: none;
+}
+
+.ec-product-stage-mark-icon {
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  display: block;
+  flex-shrink: 0;
+  box-shadow: 0 1px 4px rgba(6, 28, 54, 0.22);
+}
+
+.ec-product-stage-mark--compact .ec-product-stage-mark-icon {
+  width: 21px;
+  height: 21px;
+  border-radius: 6px;
+  box-shadow: 0 2px 7px rgba(6, 28, 54, 0.26);
+}
+
+.ec-product-stage-mark-text {
+  display: inline-flex;
+  align-items: baseline;
   gap: 4px;
-  font-family: 'IBM Plex Mono', monospace;
-  font-size: 9px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  font-family: 'Montserrat', 'Onest', system-ui, sans-serif;
+  font-size: 10.5px;
+  line-height: 1;
+  letter-spacing: 0.055em;
   text-transform: uppercase;
-  color: rgba(6, 28, 54, 0.44);
+  white-space: nowrap;
+}
+
+.ec-product-stage-mark-strong {
+  font-weight: 800;
+  color: #061c36;
+}
+
+.ec-product-stage-mark-light {
+  font-weight: 500;
+  color: #1e4670;
 }
