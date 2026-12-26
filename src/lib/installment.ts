@@ -240,6 +240,100 @@ export function calculateOschadbankInstallment(
   };
 }
 
+export interface OschadScheduleMonth {
+  month: number;
+  year: number;
+  ratePct: number;
+  principalUah: number;
+  interestUah: number;
+  paymentUah: number;
+  remainingUah: number;
+}
+
+export interface OschadScheduleYear {
+  year: number;
+  monthFrom: number;
+  monthTo: number;
+  ratePct: number;
+  avgPaymentUah: number;
+  firstPaymentUah: number;
+  lastPaymentUah: number;
+  totalPrincipalUah: number;
+  totalInterestUah: number;
+  totalPaymentUah: number;
+  endBalanceUah: number;
+}
+
+export function buildOschadbankSchedule(input: OschadInstallmentInput): {
+  months: OschadScheduleMonth[];
+  years: OschadScheduleYear[];
+} {
+  const plan = calculateOschadbankInstallment(input);
+  if (!plan.eligible || plan.netPrincipalAfterCompensationUah <= 0) {
+    return { months: [], years: [] };
+  }
+
+  const uird3mPct =
+    input.uird3mPct !== undefined && Number.isFinite(input.uird3mPct)
+      ? Math.max(5, Math.min(30, input.uird3mPct))
+      : OSCHAD_UIRD_3M_DEFAULT_PCT;
+  const year4PlusRatePct = Math.round((uird3mPct + OSCHAD_YEAR4_MARGIN_PCT) * 10) / 10;
+
+  const monthlyPrincipal = plan.netPrincipalAfterCompensationUah / plan.termMonths;
+  let remaining = plan.netPrincipalAfterCompensationUah;
+  const months: OschadScheduleMonth[] = [];
+  const yearMap = new Map<number, OschadScheduleMonth[]>();
+
+  for (let m = 1; m <= plan.termMonths; m++) {
+    const year = Math.ceil(m / 12);
+    const ratePct =
+      m <= 12
+        ? OSCHAD_YEAR1_RATE_PCT
+        : m <= 24
+          ? OSCHAD_YEAR2_RATE_PCT
+          : m <= 36
+            ? OSCHAD_YEAR3_RATE_PCT
+            : year4PlusRatePct;
+    const interest = (remaining * (ratePct / 100)) / 12;
+    const nextRemaining = m === plan.termMonths ? 0 : Math.max(0, remaining - monthlyPrincipal);
+    const row: OschadScheduleMonth = {
+      month: m,
+      year,
+      ratePct,
+      principalUah: Math.round(monthlyPrincipal),
+      interestUah: Math.round(interest),
+      paymentUah: Math.round(monthlyPrincipal + interest),
+      remainingUah: Math.round(nextRemaining),
+    };
+    months.push(row);
+    const bucket = yearMap.get(year) ?? [];
+    bucket.push(row);
+    yearMap.set(year, bucket);
+    remaining = nextRemaining;
+  }
+
+  const years: OschadScheduleYear[] = Array.from(yearMap.entries()).map(([year, rows]) => {
+    const totalPrincipalUah = rows.reduce((s, r) => s + r.principalUah, 0);
+    const totalInterestUah = rows.reduce((s, r) => s + r.interestUah, 0);
+    const totalPaymentUah = rows.reduce((s, r) => s + r.paymentUah, 0);
+    return {
+      year,
+      monthFrom: rows[0].month,
+      monthTo: rows[rows.length - 1].month,
+      ratePct: rows[0].ratePct,
+      avgPaymentUah: Math.round(totalPaymentUah / rows.length),
+      firstPaymentUah: rows[0].paymentUah,
+      lastPaymentUah: rows[rows.length - 1].paymentUah,
+      totalPrincipalUah,
+      totalInterestUah,
+      totalPaymentUah,
+      endBalanceUah: rows[rows.length - 1].remainingUah,
+    };
+  });
+
+  return { months, years };
+}
+
 export interface Business579Input {
   priceUah: number;
   termMonths?: number;

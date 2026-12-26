@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Check } from 'lucide-react';
+import { ArrowRight, Check, Maximize2 } from 'lucide-react';
 import { COMPANY_INFO, EXTRA_SERVICES, MONTAGE_SERVICES } from '../data/siteContent.ts';
 import {
   COMMISSIONING_STEPS,
@@ -16,6 +16,7 @@ import { formatUahFromUsd } from '../lib/currency.ts';
 import { SmartImage } from './SmartImage.tsx';
 import { VideoBackground } from './VideoBackground.tsx';
 import { ExpandableDetailModal, type ExpandableDetailItem } from './ExpandableDetailModal.tsx';
+import { TableZoomModal } from './TableZoomModal.tsx';
 import { getActiveLocale, tr } from '../lib/i18n.ts';
 
 interface ServicesViewProps {
@@ -30,7 +31,43 @@ type ServiceCategoryFilter = 'all' | 'montage' | 'extra';
 export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate }: ServicesViewProps) {
   const isRussian = getActiveLocale() === 'ru';
   const [expandedDetail, setExpandedDetail] = useState<ExpandableDetailItem | null>(null);
+  const [matrixModalOpen, setMatrixModalOpen] = useState(false);
   const [categoryFilter, setCategoryFilter] = useState<ServiceCategoryFilter>('all');
+
+  const openMatrixRowModal = (row: (typeof SERVICE_COMPARISON_MATRIX)[number]) => {
+    const solution = isRussian ? row.solutionRu : row.solutionUk;
+    const timeline = isRussian ? row.timelineRu : row.timelineUk;
+    const warranty = isRussian ? row.warrantyRu : row.warrantyUk;
+    const protection = isRussian ? row.protectionRu : row.protectionUk;
+    const bestFor = isRussian ? row.bestForRu : row.bestForUk;
+
+    setExpandedDetail({
+      kicker: tr('Порівняльна матриця рішень', 'Сравнительная матрица решений'),
+      title: solution,
+      badge: row.powerRange,
+      summary: bestFor,
+      specs: [
+        { label: tr('Потужність / Ємність', 'Мощность / Ёмкость'), value: row.powerRange },
+        { label: tr('Час перемикання', 'Время переключения'), value: row.switchTime },
+        { label: tr('Термін робіт', 'Срок работ'), value: timeline },
+        { label: tr('Гарантія', 'Гарантия'), value: warranty },
+      ],
+      details: [
+        `${tr('Обов’язковий захист DC/AC', 'Обязательная защита DC/AC')}: ${protection}`,
+        `${tr('Рекомендовано для', 'Рекомендовано для')}: ${bestFor}`,
+      ],
+      primaryAction: {
+        label: tr('Замовити розрахунок під об’єкт', 'Заказать расчёт под объект'),
+        onClick: () => onOrderService(`${tr('Консультація', 'Консультация')}: ${solution}`),
+      },
+      secondaryAction: onNavigateCreditTerms
+        ? {
+            label: tr('Розстрочка 0%', 'Рассрочка 0%'),
+            onClick: onNavigateCreditTerms,
+          }
+        : undefined,
+    });
+  };
 
   const formatPriceLabel = (label: string) =>
     label.replace(/\$(\d+(?:[.,]\d+)?)/g, (_match, amount: string) =>
@@ -242,16 +279,40 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
           </div>
 
           <dl className="grid grid-cols-2 lg:grid-cols-4 gap-3 pt-4 border-t border-slate-300/60">
-            {SERVICES_KEY_METRICS.map((metric) => (
-              <div key={metric.valueUk} className="bg-white/75 rounded-xl border border-slate-200/90 px-4 py-3">
-                <dt className="text-[11px] font-semibold text-[#355675] mb-1">
-                  {isRussian ? metric.labelRu : metric.labelUk}
-                </dt>
-                <dd className="font-mono text-base sm:text-lg font-extrabold text-[#07213e] tabular-nums">
-                  {isRussian ? metric.valueRu : metric.valueUk}
-                </dd>
-              </div>
-            ))}
+            {SERVICES_KEY_METRICS.map((metric) => {
+              const label = isRussian ? metric.labelRu : metric.labelUk;
+              const value = isRussian ? metric.valueRu : metric.valueUk;
+              return (
+                <button
+                  key={metric.valueUk}
+                  type="button"
+                  onClick={() =>
+                    setExpandedDetail({
+                      kicker: tr('Ключові показники Energo Comfort', 'Ключевые показатели Energo Comfort'),
+                      title: label,
+                      badge: value,
+                      summary: tr(
+                        'Підтверджені інженерні нормативи нашої власної монтажної служби в Одесі та Одеській області.',
+                        'Подтверждённые инженерные нормативы нашей собственной монтажной службы в Одессе и Одесской области.',
+                      ),
+                      primaryAction: {
+                        label: tr('Замовити інженерний розрахунок', 'Заказать инженерный расчёт'),
+                        onClick: () => onOrderService(tr('Інженерний розрахунок СЕС/ДБЖ', 'Инженерный расчёт СЭС/ИБП')),
+                      },
+                    })
+                  }
+                  className="group text-left bg-white/80 hover:bg-white rounded-xl border border-slate-200/90 hover:border-[#0b66b2]/60 px-4 py-3 transition-colors cursor-pointer"
+                >
+                  <dt className="flex items-start justify-between gap-2 text-[11px] font-semibold text-[#355675] mb-1">
+                    <span>{label}</span>
+                    <Maximize2 className="w-3 h-3 text-[#0b66b2]/55 group-hover:text-[#0b66b2] shrink-0 mt-0.5 transition-colors" />
+                  </dt>
+                  <dd className="font-mono text-base sm:text-lg font-extrabold text-[#07213e] tabular-nums">
+                    {value}
+                  </dd>
+                </button>
+              );
+            })}
           </dl>
         </div>
       </header>
@@ -409,45 +470,98 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
             </div>
 
             <div className="ec-glass-card rounded-2xl overflow-hidden">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 border-b border-slate-200/80 bg-white/80">
+                <span className="text-[11px] sm:text-xs font-semibold text-[#355675]">
+                  {tr(
+                    'Натисніть на будь-який рядок, щоб відкрити деталі, або розгорніть усю таблицю',
+                    'Нажмите на любую строку для деталей или разверните всю таблицу',
+                  )}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setMatrixModalOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#0b66b2]/30 bg-sky-50/90 hover:bg-[#0b66b2] hover:text-white px-3 py-1.5 text-xs font-extrabold text-[#0b66b2] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <Maximize2 className="w-3.5 h-3.5 shrink-0" />
+                  <span>{tr('Розгорнути таблицю', 'Развернуть таблицу')}</span>
+                </button>
+              </div>
+
               <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse min-w-[760px]">
+                <table className="w-full text-left border-collapse table-auto">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50/90 text-[11px] font-extrabold text-[#07213e]">
-                      <th scope="col" className="py-3.5 px-4">{tr('Тип рішення', 'Тип решения')}</th>
-                      <th scope="col" className="py-3.5 px-4">{tr('Потужність / Ємність', 'Мощность / Ёмкость')}</th>
-                      <th scope="col" className="py-3.5 px-4">{tr('Перемикання', 'Переключение')}</th>
-                      <th scope="col" className="py-3.5 px-4">{tr('Обов’язковий захист DC/AC', 'Обязательная защита DC/AC')}</th>
-                      <th scope="col" className="py-3.5 px-4">{tr('Термін робіт', 'Срок работ')}</th>
-                      <th scope="col" className="py-3.5 px-4">{tr('Гарантія', 'Гарантия')}</th>
-                      <th scope="col" className="py-3.5 px-4">{tr('Призначення', 'Назначение')}</th>
+                    <tr className="border-b border-slate-200 bg-slate-50/95 text-[10.5px] font-extrabold text-[#07213e] leading-tight">
+                      <th scope="col" className="py-2 px-2.5 sm:px-3 sticky left-0 bg-slate-50/95 z-[1] min-w-[140px]">
+                        {tr('Тип рішення', 'Тип решения')}
+                      </th>
+                      <th scope="col" className="py-2 px-2.5 whitespace-nowrap">
+                        {tr('Потужність', 'Мощность')}
+                      </th>
+                      <th scope="col" className="py-2 px-2 whitespace-nowrap">
+                        {tr('Перемик.', 'Перекл.')}
+                      </th>
+                      <th scope="col" className="py-2 px-2.5 min-w-[165px]">
+                        {tr('Захист DC/AC', 'Защита DC/AC')}
+                      </th>
+                      <th scope="col" className="py-2 px-2 whitespace-nowrap">
+                        {tr('Термін', 'Срок')}
+                      </th>
+                      <th scope="col" className="py-2 px-2.5 min-w-[120px]">
+                        {tr('Гарантія', 'Гарантия')}
+                      </th>
+                      <th scope="col" className="py-2 px-2.5 min-w-[165px]">
+                        {tr('Призначення', 'Назначение')}
+                      </th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-200/80 text-xs text-[#133659]">
-                    {SERVICE_COMPARISON_MATRIX.map((row) => (
-                      <tr key={row.id} className="hover:bg-sky-50/40 transition-colors align-top">
-                        <th scope="row" className="py-3.5 px-4 font-extrabold text-[#061c36] whitespace-nowrap">
-                          {isRussian ? row.solutionRu : row.solutionUk}
-                        </th>
-                        <td className="py-3.5 px-4 font-mono font-semibold text-[#07213e] tabular-nums whitespace-nowrap">
-                          {row.powerRange}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono font-bold text-[#0b66b2] tabular-nums whitespace-nowrap">
-                          {row.switchTime}
-                        </td>
-                        <td className="py-3.5 px-4 font-medium min-w-[200px]">
-                          {isRussian ? row.protectionRu : row.protectionUk}
-                        </td>
-                        <td className="py-3.5 px-4 font-mono font-semibold text-[#07213e] tabular-nums whitespace-nowrap">
-                          {isRussian ? row.timelineRu : row.timelineUk}
-                        </td>
-                        <td className="py-3.5 px-4 font-medium whitespace-nowrap">
-                          {isRussian ? row.warrantyRu : row.warrantyUk}
-                        </td>
-                        <td className="py-3.5 px-4 font-medium min-w-[210px]">
-                          {isRussian ? row.bestForRu : row.bestForUk}
-                        </td>
-                      </tr>
-                    ))}
+                  <tbody className="divide-y divide-slate-200/80 text-[11.5px] leading-snug text-[#133659]">
+                    {SERVICE_COMPARISON_MATRIX.map((row) => {
+                      const solution = isRussian ? row.solutionRu : row.solutionUk;
+                      return (
+                        <tr
+                          key={row.id}
+                          tabIndex={0}
+                          role="button"
+                          aria-label={`${tr('Відкрити деталі', 'Открыть детали')}: ${solution}`}
+                          onClick={() => openMatrixRowModal(row)}
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter' || e.key === ' ') {
+                              e.preventDefault();
+                              openMatrixRowModal(row);
+                            }
+                          }}
+                          className="group hover:bg-sky-50/80 focus-visible:bg-sky-50/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#0b66b2] transition-colors align-middle cursor-pointer"
+                        >
+                          <th
+                            scope="row"
+                            className="py-2 px-2.5 sm:px-3 font-extrabold text-[#061c36] sticky left-0 bg-white/95 group-hover:bg-sky-50/95 transition-colors"
+                          >
+                            <span className="inline-flex items-center gap-1.5">
+                              <span>{solution}</span>
+                              <Maximize2 className="w-3 h-3 text-[#0b66b2]/45 group-hover:text-[#0b66b2] shrink-0" />
+                            </span>
+                          </th>
+                          <td className="py-2 px-2.5 font-mono text-[11px] font-semibold text-[#07213e] tabular-nums whitespace-nowrap">
+                            {row.powerRange}
+                          </td>
+                          <td className="py-2 px-2 font-mono text-[11px] font-bold text-[#0b66b2] tabular-nums">
+                            {row.switchTime}
+                          </td>
+                          <td className="py-2 px-2.5 font-medium">
+                            {isRussian ? row.protectionRu : row.protectionUk}
+                          </td>
+                          <td className="py-2 px-2 font-mono text-[11px] font-semibold text-[#07213e] tabular-nums whitespace-nowrap">
+                            {isRussian ? row.timelineRu : row.timelineUk}
+                          </td>
+                          <td className="py-2 px-2.5 font-medium">
+                            {isRussian ? row.warrantyRu : row.warrantyUk}
+                          </td>
+                          <td className="py-2 px-2.5 font-medium">
+                            {isRussian ? row.bestForRu : row.bestForUk}
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
@@ -476,28 +590,51 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
               </p>
             </div>
 
-            <ol className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-4">
-              {COMMISSIONING_STEPS.map((step) => (
-                <li
-                  key={step.stepNumber}
-                  className="ec-glass-card rounded-2xl p-5 flex flex-col justify-between gap-4"
-                >
-                  <div>
-                    <div className="font-mono text-xs font-extrabold text-[#0b66b2] tabular-nums mb-1.5">
-                      {tr(`Етап ${step.stepNumber}`, `Этап ${step.stepNumber}`)}
-                    </div>
-                    <h3 className="text-sm sm:text-base font-extrabold text-[#061c36] leading-snug mb-2">
-                      {isRussian ? step.titleRu : step.titleUk}
-                    </h3>
-                    <p className="text-xs sm:text-[13px] text-[#133659] font-medium leading-relaxed">
-                      {isRussian ? step.summaryRu : step.summaryUk}
-                    </p>
-                  </div>
-                  <div className="pt-3 border-t border-slate-200/80 text-[11px] font-mono font-semibold text-[#355675]">
-                    {isRussian ? step.toolsAndNormsRu : step.toolsAndNormsUk}
-                  </div>
-                </li>
-              ))}
+            <ol className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3.5">
+              {COMMISSIONING_STEPS.map((step) => {
+                const title = isRussian ? step.titleRu : step.titleUk;
+                const summary = isRussian ? step.summaryRu : step.summaryUk;
+                const tools = isRussian ? step.toolsAndNormsRu : step.toolsAndNormsUk;
+                return (
+                  <li key={step.stepNumber}>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setExpandedDetail({
+                          kicker: tr(`Регламент пусконалагодження · Етап ${step.stepNumber}`, `Регламент пусконаладки · Этап ${step.stepNumber}`),
+                          title,
+                          badge: `${tr('Етап', 'Этап')} ${step.stepNumber}`,
+                          summary,
+                          note: `${tr('Прилади та нормативи', 'Приборы и нормативы')}: ${tools}`,
+                          primaryAction: {
+                            label: tr('Замовити виїзд інженера', 'Заказать выезд инженера'),
+                            onClick: () => onOrderService(`${tr('Етап', 'Этап')} ${step.stepNumber}: ${title}`),
+                          },
+                        })
+                      }
+                      className="group w-full h-full text-left ec-glass-card rounded-2xl p-4 sm:p-5 flex flex-col justify-between gap-3 hover:border-[#0b66b2]/60 hover:shadow-lg transition-all cursor-pointer"
+                    >
+                      <div>
+                        <div className="flex items-center justify-between gap-2 mb-1.5">
+                          <span className="font-mono text-xs font-extrabold text-[#0b66b2] tabular-nums">
+                            {tr(`Етап ${step.stepNumber}`, `Этап ${step.stepNumber}`)}
+                          </span>
+                          <Maximize2 className="w-3.5 h-3.5 text-[#0b66b2]/45 group-hover:text-[#0b66b2] shrink-0 transition-colors" />
+                        </div>
+                        <h3 className="text-sm sm:text-[15px] font-extrabold text-[#061c36] leading-snug mb-1.5">
+                          {title}
+                        </h3>
+                        <p className="text-xs text-[#133659] font-medium leading-relaxed line-clamp-4">
+                          {summary}
+                        </p>
+                      </div>
+                      <div className="pt-2.5 border-t border-slate-200/80 text-[11px] font-mono font-semibold text-[#355675]">
+                        {tools}
+                      </div>
+                    </button>
+                  </li>
+                );
+              })}
             </ol>
           </section>
 
@@ -516,18 +653,39 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
                 )}
               </h2>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
-                {ENGINEERING_STANDARDS.map((item) => (
-                  <article key={item.code} className="rounded-xl border border-slate-200/90 bg-white/85 p-4 sm:p-5">
-                    <div className="font-mono text-xs font-extrabold text-[#0b66b2] mb-1">{item.code}</div>
-                    <h3 className="text-base font-extrabold text-[#061c36] mb-1.5">
-                      {isRussian ? item.titleRu : item.titleUk}
-                    </h3>
-                    <p className="text-xs sm:text-[13px] text-[#133659] font-medium leading-relaxed">
-                      {isRussian ? item.scopeRu : item.scopeUk}
-                    </p>
-                  </article>
-                ))}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 mb-6">
+                {ENGINEERING_STANDARDS.map((item) => {
+                  const title = isRussian ? item.titleRu : item.titleUk;
+                  const scope = isRussian ? item.scopeRu : item.scopeUk;
+                  return (
+                    <button
+                      key={item.code}
+                      type="button"
+                      onClick={() =>
+                        setExpandedDetail({
+                          kicker: tr('Нормативна база Energo Comfort', 'Нормативная база Energo Comfort'),
+                          title,
+                          badge: item.code,
+                          summary: scope,
+                          primaryAction: {
+                            label: tr('Отримати консультацію інженера', 'Получить консультацию инженера'),
+                            onClick: () => onOrderService(`${item.code}: ${title}`),
+                          },
+                        })
+                      }
+                      className="group text-left rounded-xl border border-slate-200/90 hover:border-[#0b66b2]/60 bg-white/85 hover:bg-white p-4 sm:p-5 transition-all cursor-pointer"
+                    >
+                      <div className="flex items-center justify-between gap-2 mb-1">
+                        <span className="font-mono text-xs font-extrabold text-[#0b66b2]">{item.code}</span>
+                        <Maximize2 className="w-3.5 h-3.5 text-[#0b66b2]/45 group-hover:text-[#0b66b2] shrink-0 transition-colors" />
+                      </div>
+                      <h3 className="text-base font-extrabold text-[#061c36] mb-1.5">{title}</h3>
+                      <p className="text-xs sm:text-[13px] text-[#133659] font-medium leading-relaxed">
+                        {scope}
+                      </p>
+                    </button>
+                  );
+                })}
               </div>
 
               <div className="rounded-xl border border-sky-200/90 bg-sky-50/75 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -575,17 +733,37 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
               </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {SERVICES_FAQ_ITEMS.map((faq) => (
-                <article key={faq.id} className="ec-glass-card rounded-2xl p-5 sm:p-6">
-                  <h3 className="text-sm sm:text-base font-extrabold text-[#061c36] mb-2 leading-snug">
-                    {isRussian ? faq.qRu : faq.qUk}
-                  </h3>
-                  <p className="text-xs sm:text-sm text-[#133659] font-medium leading-relaxed">
-                    {isRussian ? faq.aRu : faq.aUk}
-                  </p>
-                </article>
-              ))}
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {SERVICES_FAQ_ITEMS.map((faq) => {
+                const q = isRussian ? faq.qRu : faq.qUk;
+                const a = isRussian ? faq.aRu : faq.aUk;
+                return (
+                  <button
+                    key={faq.id}
+                    type="button"
+                    onClick={() =>
+                      setExpandedDetail({
+                        kicker: tr('Відповідь інженера Energo Comfort', 'Ответ инженера Energo Comfort'),
+                        title: q,
+                        summary: a,
+                        primaryAction: {
+                          label: tr('Задати питання інженеру', 'Задать вопрос инженеру'),
+                          onClick: () => onOrderService(`${tr('Питання', 'Вопрос')}: ${q}`),
+                        },
+                      })
+                    }
+                    className="group text-left ec-glass-card rounded-2xl p-4 sm:p-5 hover:border-[#0b66b2]/60 hover:shadow-lg transition-all cursor-pointer flex flex-col justify-between gap-2"
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <h3 className="text-sm sm:text-base font-extrabold text-[#061c36] leading-snug">{q}</h3>
+                      <Maximize2 className="w-3.5 h-3.5 text-[#0b66b2]/45 group-hover:text-[#0b66b2] shrink-0 mt-1 transition-colors" />
+                    </div>
+                    <p className="text-xs sm:text-sm text-[#133659] font-medium leading-relaxed line-clamp-3">
+                      {a}
+                    </p>
+                  </button>
+                );
+              })}
             </div>
           </section>
 
@@ -623,6 +801,89 @@ export function ServicesView({ onOrderService, onNavigateCreditTerms, usdUahRate
           </footer>
         </div>
       </section>
+
+      <TableZoomModal
+        open={matrixModalOpen}
+        onClose={() => setMatrixModalOpen(false)}
+        kicker={tr('03. Порівняльна технічна специфікація', '03. Сравнительная техническая спецификация')}
+        title={tr(
+          'Порівняльна матриця інженерних рішень, строків і гарантій',
+          'Сравнительная матрица инженерных решений, сроков и гарантий',
+        )}
+        subtitle={tr(
+          'Використовуйте перемикач A-/A/A+ у правому верхньому кутку для зручного читання',
+          'Используйте переключатель A-/A/A+ в правом верхнем углу для удобного чтения',
+        )}
+        defaultZoom="normal"
+        footerNote={tr(
+          'Натисніть на будь-який рядок, щоб відкрити картку конкретного рішення',
+          'Нажмите на любую строку, чтобы открыть карточку конкретного решения',
+        )}
+        footerAction={{
+          label: tr('Замовити інженерний розрахунок', 'Заказать инженерный расчёт'),
+          onClick: () =>
+            onOrderService(
+              tr('Інженерний аудит та кошторис монтажу СЕС/ДБЖ', 'Инженерный аудит и смета монтажа СЭС/ИБП'),
+            ),
+        }}
+      >
+        {(zoom) => (
+          <div className="overflow-x-auto rounded-xl border border-slate-200 bg-white">
+            <table className={`w-full text-left border-collapse ${zoom.tableText}`}>
+              <thead>
+                <tr className="border-b border-slate-200 bg-sky-50/90 font-extrabold text-[#07213e]">
+                  <th scope="col" className={`${zoom.headCell} sticky left-0 bg-sky-50/95 z-[1]`}>
+                    {tr('Тип рішення', 'Тип решения')}
+                  </th>
+                  <th scope="col" className={zoom.headCell}>{tr('Потужність / Ємність', 'Мощность / Ёмкость')}</th>
+                  <th scope="col" className={zoom.headCell}>{tr('Перемикання', 'Переключение')}</th>
+                  <th scope="col" className={zoom.headCell}>{tr('Обов’язковий захист DC/AC', 'Обязательная защита DC/AC')}</th>
+                  <th scope="col" className={zoom.headCell}>{tr('Термін робіт', 'Срок работ')}</th>
+                  <th scope="col" className={zoom.headCell}>{tr('Гарантія', 'Гарантия')}</th>
+                  <th scope="col" className={zoom.headCell}>{tr('Призначення', 'Назначение')}</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200 text-[#133659]">
+                {SERVICE_COMPARISON_MATRIX.map((row) => {
+                  const solution = isRussian ? row.solutionRu : row.solutionUk;
+                  return (
+                    <tr
+                      key={row.id}
+                      onClick={() => {
+                        setMatrixModalOpen(false);
+                        openMatrixRowModal(row);
+                      }}
+                      className="hover:bg-sky-50/75 transition-colors cursor-pointer align-top"
+                    >
+                      <th scope="row" className={`${zoom.bodyCell} font-extrabold text-[#061c36] sticky left-0 bg-white`}>
+                        {solution}
+                      </th>
+                      <td className={`${zoom.bodyCell} font-mono font-semibold text-[#07213e] tabular-nums whitespace-nowrap`}>
+                        {row.powerRange}
+                      </td>
+                      <td className={`${zoom.bodyCell} font-mono font-bold text-[#0b66b2] tabular-nums whitespace-nowrap`}>
+                        {row.switchTime}
+                      </td>
+                      <td className={`${zoom.bodyCell} font-medium min-w-[220px]`}>
+                        {isRussian ? row.protectionRu : row.protectionUk}
+                      </td>
+                      <td className={`${zoom.bodyCell} font-mono font-semibold text-[#07213e] tabular-nums whitespace-nowrap`}>
+                        {isRussian ? row.timelineRu : row.timelineUk}
+                      </td>
+                      <td className={`${zoom.bodyCell} font-medium whitespace-nowrap`}>
+                        {isRussian ? row.warrantyRu : row.warrantyUk}
+                      </td>
+                      <td className={`${zoom.bodyCell} font-medium min-w-[220px]`}>
+                        {isRussian ? row.bestForRu : row.bestForUk}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </TableZoomModal>
 
       <ExpandableDetailModal item={expandedDetail} onClose={() => setExpandedDetail(null)} />
     </main>
