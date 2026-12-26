@@ -95,14 +95,20 @@ export const ProductCard = memo(function ProductCard({
         className,
       )}
     >
-      <div className="relative h-52 w-full bg-white/95 border-b border-sky-100 overflow-hidden group">
+      <div
+        data-stage-cat={product.cat}
+        className={cn(
+          'relative h-52 w-full border-b border-sky-200/70 overflow-hidden group',
+          useCoverImage ? 'bg-white ec-product-stage--cover' : 'ec-product-stage',
+        )}
+      >
         <button
           type="button"
           onClick={() => onSelect(product)}
           onPointerEnter={() => prefetchModalChunk('product')}
           onFocus={() => prefetchModalChunk('product')}
           aria-label={localizedTitle}
-          className="w-full h-full block text-left cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2]"
+          className="relative z-[1] w-full h-full block text-left cursor-pointer focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#0b66b2]"
         >
           <SmartImage
             src={product.img}
@@ -112,9 +118,9 @@ export const ProductCard = memo(function ProductCard({
             loading="lazy"
             progressive
             placeholderTone={product.cat}
-            wrapperClassName="w-full h-full transition-transform duration-200 group-hover:scale-[1.02]"
+            wrapperClassName="w-full h-full transition-transform duration-200 group-hover:scale-[1.025]"
             className={`w-full h-full ${
-              useCoverImage ? 'object-cover' : 'object-contain p-3.5'
+              useCoverImage ? 'object-cover' : 'object-contain p-4'
             }`}
           />
         </button>

@@ -147,18 +147,32 @@ export function QuickViewModal({
 
         <div className="grid grid-cols-1 md:grid-cols-12 gap-5 sm:gap-6 p-5 sm:p-6 items-start">
           <div className="md:col-span-5 flex flex-col gap-3.5 min-w-0">
-            <div className="bg-white border border-sky-200/80 rounded-2xl h-64 md:h-72 overflow-hidden flex items-center justify-center relative shadow-xs">
+            <div
+              data-stage-cat={product.cat}
+              className={`border border-sky-200/80 rounded-2xl h-64 md:h-72 overflow-hidden flex items-center justify-center relative shadow-xs ${
+                product.isKit && product.id !== 'vysokovoltna-sistema-solax-x3-ies-p15b15'
+                  ? 'bg-white ec-product-stage--cover'
+                  : 'ec-product-stage'
+              }`}
+            >
               <SmartImage
                 src={product.img}
                 alt={title}
                 progressive
                 placeholderTone={product.cat}
+                wrapperClassName="relative z-[1] w-full h-full"
                 className={`w-full h-full ${
                   product.isKit && product.id !== 'vysokovoltna-sistema-solax-x3-ies-p15b15'
                     ? 'object-cover'
-                    : 'object-contain p-5'
+                    : 'object-contain p-6'
                 }`}
               />
+              {!(product.isKit && product.id !== 'vysokovoltna-sistema-solax-x3-ies-p15b15') && (
+                <span className="ec-product-stage-mark" aria-hidden="true">
+                  <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b]/70" />
+                  Energo Comfort
+                </span>
+              )}
               {discountPct > 0 && (
                 <span className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded-lg bg-rose-600 text-white font-mono text-xs font-extrabold tabular-nums shadow-xs">
                   -{discountPct}%
