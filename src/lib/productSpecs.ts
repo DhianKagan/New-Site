@@ -239,34 +239,115 @@ export function extractBatteryCapacityKwh(product: Product): number | null {
 export function extractPhaseCount(product: Product): 1 | 3 | null {
   const specPhase = product.specs.find(([k]) => /мережа|сеть|фаз|phase/i.test(k))?.[1] ?? '';
   const text = `${specPhase} ${product.title} ${product.id}`;
-  if (/1[\s-]*фаз|однофаз|sg\d+lp1|\bx1[-_]|og648|4024|6248|pv18-/i.test(text)) return 1;
-  if (/3[\s-]*фаз|трифаз|трехфаз|sg\d+[lh]p3|\bx3[-_]|gr3p|gc\d+k|ktl/i.test(text)) return 3;
+  if (/1[\s-]*фаз|однофаз|sg\d+lp1|[xх]1[-_\s]|og648|4024|6248|pv18-/i.test(text)) return 1;
+  if (/3[\s-]*фаз|трифаз|трехфаз|sg\d*[lh]p3|[xх]3[-_\s]|gr3p|gc\d+k|ktl|sun[-\s]?(?:1[2-9]|[2-9]\d|\d{3})k[-\s]?g/i.test(text)) return 3;
+  return null;
+}
+
+const HV_SIGNAL_RE =
+  /високовольт|высоковольт|high\s*voltage|\(hv\)|\bhv\b|sg\d*hp[13]\b|\bhp[13]\b|\bult\b|x3-aelio|x3-ies|bos-g|tb-hr|t-hs5\.1|t-bat\s*h\s*s|t-bat\s*h\d/i;
+const LV_SIGNAL_RE =
+  /низьковольт|низковольт|low\s*voltage|\(lv\)|\blv\b|sg\d*lp[13]\b|\blp[13]\b|(?:\d(?:\.\d)?|k)lv\b|48\s*\/\s*51[.,]2|51[.,]2\s*(?:в|v)|25[.,]6\s*(?:в|v)|48\s*(?:в|v)|24\s*(?:в|v)/i;
+
+function classifyVoltageText(text: string): 'LV' | 'HV' | null {
+  if (!text) return null;
+  if (HV_SIGNAL_RE.test(text)) return 'HV';
+  if (LV_SIGNAL_RE.test(text)) return 'LV';
+  // SolaX / PROSOLAX X1-HYBRID / X3-HYBRID M/D models without explicit LV suffix are high-voltage (HV)
+  if (/[xх][13]-hybrid\b/i.test(text) && !/lv\b/i.test(text)) return 'HV';
   return null;
 }
 
 export function extractVoltageSystem(product: Product): 'LV' | 'HV' | null {
-  const text = getCombinedText(product).toLowerCase();
-  if (
-    text.includes('високовольт') ||
-    text.includes('высоковольт') ||
-    text.includes('high voltage') ||
-    /\(hv\)|\bhv\b|\bh[p]?3\b|\bult\b|bos-g|tb-hr|t-hs5\.1|t-bat h s/i.test(text)
-  ) {
-    return 'HV';
-  }
-  if (
-    text.includes('низьковольт') ||
-    text.includes('низковольт') ||
-    text.includes('low voltage') ||
-    /\(lv\)|\blv\b|48\s*\/\s*51\.2|51[.,]2\s*(?:в|v)|25[.,]6\s*(?:в|v)|48\s*(?:в|v)|24\s*(?:в|v)/i.test(text)
-  ) {
-    return 'LV';
-  }
+  // Tiered precedence prevents stale URL slugs (e.g. old hp3 slug on an LP3/48V inverter)
+  // or marketing comparisons in description from overriding the actual title/specs.
+  const titleMatch = classifyVoltageText(product.title || '');
+  if (titleMatch) return titleMatch;
+
+  const specsText = product.specs.map(([k, v]) => `${k} ${v}`).join(' ');
+  const specsMatch = classifyVoltageText(specsText);
+  if (specsMatch) return specsMatch;
+
+  const idMatch = classifyVoltageText(normalizeSlugText(product.id || ''));
+  if (idMatch) return idMatch;
+
+  const descMatch = classifyVoltageText(product.description || '');
+  if (descMatch) return descMatch;
+
   const v = extractBatteryVoltageV(product);
   if (v !== null) {
     return v >= 100 ? 'HV' : 'LV';
   }
   return null;
+}
+
+export type EquipmentVoltageClass = '24V' | '48V' | 'HV';
+
+export type IncompatibilityReason =
+  | 'brand_mismatch'
+  | 'voltage_mismatch'
+  | 'ongrid_inverter'
+  | 'slave_battery'
+  | 'unknown_voltage'
+  | 'missing_brand';
+
+export function normalizeEquipmentBrand(brand: string | null | undefined): string {
+  const cleaned = String(brand || '').trim().toLowerCase();
+  if (!cleaned) return '';
+  if (cleaned === 'prosolax' || cleaned.startsWith('solax')) return 'solax';
+  return cleaned;
+}
+
+export function isSlaveOnlyBattery(product: Product): boolean {
+  return /\bslave\b/i.test(`${product.title} ${product.id}`);
+}
+
+export function isStackableBduBattery(product: Product): boolean {
+  return /\bstack\s*100\b/i.test(`${product.title} ${product.id}`);
+}
+
+export function getEquipmentVoltageClass(product: Product): EquipmentVoltageClass | null {
+  const sys = extractVoltageSystem(product);
+  if (sys === 'HV') return 'HV';
+  const text = `${product.id} ${product.title} ${product.specs.map(([k, v]) => `${k} ${v}`).join(' ')}`;
+  if (/(?:^|[^\d])(?:24|25[.,-]6)\s*(?:в|v)\b|lp16-24|pv18-4024/i.test(text)) {
+    return '24V';
+  }
+  if (sys === 'LV') return '48V';
+  return null;
+}
+
+export function checkInverterBatteryCompatibility(
+  inverter: Product,
+  battery: Product,
+): { compatible: boolean; reason?: IncompatibilityReason } {
+  if (extractInverterKind(inverter) === 'ongrid') {
+    return { compatible: false, reason: 'ongrid_inverter' };
+  }
+  if (isSlaveOnlyBattery(battery)) {
+    return { compatible: false, reason: 'slave_battery' };
+  }
+  const invBrand = normalizeEquipmentBrand(inverter.brand);
+  const batBrand = normalizeEquipmentBrand(battery.brand);
+  if (!invBrand || !batBrand) {
+    return { compatible: false, reason: 'missing_brand' };
+  }
+  if (invBrand !== batBrand) {
+    return { compatible: false, reason: 'brand_mismatch' };
+  }
+  const invVolt = getEquipmentVoltageClass(inverter);
+  const batVolt = getEquipmentVoltageClass(battery);
+  if (!invVolt || !batVolt) {
+    return { compatible: false, reason: 'unknown_voltage' };
+  }
+  if (invVolt !== batVolt) {
+    return { compatible: false, reason: 'voltage_mismatch' };
+  }
+  return { compatible: true };
+}
+
+export function hasCompatibleBattery(inverter: Product, batteries: readonly Product[]): boolean {
+  return batteries.some((b) => checkInverterBatteryCompatibility(inverter, b).compatible);
 }
 
 export function extractInverterKind(product: Product): 'hybrid' | 'ongrid' | 'offgrid' | null {

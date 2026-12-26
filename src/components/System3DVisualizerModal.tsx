@@ -992,9 +992,23 @@ export function System3DVisualizerModal({
                                         {formatProductTitle(opt.product, opt.product.title)}
                                       </div>
                                       <div className="text-[10px] font-mono text-slate-500">
-                                        {opt.moduleKwh} {tr('кВт·год/мод.', 'кВт·ч/мод.')} · {opt.isHv ? 'HV' : 'LV 48/51.2V'} ·{' '}
+                                        {opt.moduleKwh} {tr('кВт·год/мод.', 'кВт·ч/мод.')} ·{' '}
+                                        {opt.voltageClass === 'HV'
+                                          ? 'HV'
+                                          : opt.voltageClass === '24V'
+                                            ? 'LV 24/25.6V'
+                                            : 'LV 48/51.2V'}{' '}
+                                        ·{' '}
                                         <span className={opt.compatibleWithInverter ? 'text-emerald-700 font-bold' : 'text-amber-700'}>
-                                          {opt.compatibleWithInverter ? tr('Сумісна', 'Совместима') : tr('Інша напруга', 'Другое напряж.')}
+                                          {opt.compatibleWithInverter
+                                            ? tr('Сумісна', 'Совместима')
+                                            : opt.incompatibilityReason === 'brand_mismatch'
+                                              ? tr('Інший бренд', 'Другой бренд')
+                                              : opt.incompatibilityReason === 'ongrid_inverter'
+                                                ? tr('Мереж. інвертор', 'Сетев. инвертор')
+                                                : opt.incompatibilityReason === 'slave_battery'
+                                                  ? tr('Тільки Slave', 'Только Slave')
+                                                  : tr('Інша напруга', 'Другое напряж.')}
                                         </span>
                                       </div>
                                     </div>

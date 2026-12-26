@@ -16,6 +16,12 @@ import {
   PAYBACK_POWER_TIERS,
 } from './calculators.ts';
 import {
+  checkInverterBatteryCompatibility,
+  getEquipmentVoltageClass,
+  type EquipmentVoltageClass,
+  type IncompatibilityReason,
+} from './productSpecs.ts';
+import {
   ENGINEER_CONTINUOUS_APPLIANCES,
   ENGINEER_SCENARIO_PRESETS,
   ENGINEER_SHORT_CYCLE_APPLIANCES,
@@ -1034,8 +1040,10 @@ export interface CatalogBatteryOption {
   product: Product;
   moduleKwh: number;
   isHv: boolean;
+  voltageClass: EquipmentVoltageClass | null;
   unitPriceUah: number;
   compatibleWithInverter: boolean;
+  incompatibilityReason?: IncompatibilityReason;
 }
 
 export interface CatalogPanelOption {
@@ -1057,9 +1065,6 @@ export function getCatalogReplacementOptions(
 ): CatalogReplacementOptions {
   const rate = usdUahRate && Number.isFinite(usdUahRate) && usdUahRate > 0 ? usdUahRate : 42;
   const visibleProducts = products.filter(isProductVisible);
-  const invIsHv = config.matchedInverter
-    ? isHighVoltageBatteryOrInverter(config.matchedInverter)
-    : config.recommendedInverterKw >= 15;
 
   const inverters: CatalogInverterOption[] = visibleProducts
     .filter((p) => p.cat === 'inverters' && p.price > 0)
@@ -1092,12 +1097,19 @@ export function getCatalogReplacementOptions(
     .filter(isBatteryModule)
     .map((product) => {
       const isHv = isHighVoltageBatteryOrInverter(product);
+      const voltageClass = getEquipmentVoltageClass(product);
+      const compat =
+        !config.includeInverter || !config.matchedInverter
+          ? { compatible: true as const }
+          : checkInverterBatteryCompatibility(config.matchedInverter, product);
       return {
         product,
         moduleKwh: parseBatteryKwh(product),
         isHv,
+        voltageClass,
         unitPriceUah: Math.round(product.price * rate),
-        compatibleWithInverter: !config.includeInverter || !config.matchedInverter || isHv === invIsHv,
+        compatibleWithInverter: compat.compatible,
+        incompatibilityReason: compat.reason,
       };
     })
     .sort((a, b) => {

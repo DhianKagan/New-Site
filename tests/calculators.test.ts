@@ -765,3 +765,136 @@ test('calculators show live matched equipment and honest approximate/credit disc
   assert.match(solarSource, /виїзду спеціаліста/);
   assert.match(solarSource, /480 000 ₴/);
 });
+
+test('all calculators enforce same-brand, same-voltage-class (24V/48V/HV) and reject on-grid/slave mismatches', async () => {
+  const {
+    checkInverterBatteryCompatibility,
+    extractPhaseCount,
+    extractVoltageSystem,
+    getEquipmentVoltageClass,
+    isSlaveOnlyBattery,
+    normalizeEquipmentBrand,
+  } = await import('../src/lib/productSpecs.ts');
+  const { buildManagerQuickPresetItems } = await import('../src/lib/managerCalculator.ts');
+
+  // Verify problematic real catalog SKUs resolve accurately
+  const bySku = (sku: string) => CATALOG.find((p) => String(p.sku) === sku);
+  const p10043 = bySku('10043');
+  const p10049 = bySku('10049');
+  const p10038 = bySku('10038');
+  const p10034 = bySku('10034');
+  const p10057 = bySku('10057');
+  const p5040 = bySku('5040');
+  const p5041 = bySku('5041');
+  const p8918 = bySku('8918');
+
+  if (p10043) {
+    // Stale sg01hp3 slug must NOT override LP3 / 48V in title & specs
+    assert.equal(extractVoltageSystem(p10043), 'LV');
+    assert.equal(getEquipmentVoltageClass(p10043), '48V');
+  }
+  if (p10049) assert.equal(getEquipmentVoltageClass(p10049), 'HV');
+  if (p10057) assert.equal(getEquipmentVoltageClass(p10057), 'HV');
+  if (p10038) {
+    assert.equal(extractPhaseCount(p10038), 1);
+    assert.equal(getEquipmentVoltageClass(p10038), 'HV');
+  }
+  if (p10034) assert.equal(getEquipmentVoltageClass(p10034), '48V');
+  if (p5040 && p5041) {
+    assert.equal(getEquipmentVoltageClass(p5040), '24V');
+    assert.equal(getEquipmentVoltageClass(p5041), '24V');
+    assert.equal(checkInverterBatteryCompatibility(p5040, p5041).compatible, true);
+  }
+  if (p10043 && p5041) {
+    assert.equal(checkInverterBatteryCompatibility(p10043, p5041).reason, 'brand_mismatch');
+  }
+  if (p10049 && bySku('50022')) {
+    assert.equal(checkInverterBatteryCompatibility(p10049, bySku('50022')!).reason, 'voltage_mismatch');
+  }
+  if (p10038 && p8918) {
+    assert.equal(checkInverterBatteryCompatibility(p10038, p8918).reason, 'slave_battery');
+  }
+
+  // Unified system calculator matrix
+  for (const tariffType of ['home', 'business'] as const) {
+    for (const monthlyKwh of [250, 600, 1500, 5000, 10000]) {
+      for (const outageHours of [4, 8, 12]) {
+        const res = calculateUnifiedSystemEstimate({
+          includeInverter: true,
+          includeBattery: true,
+          includePanels: true,
+          tariffType,
+          monthlyKwh,
+          tariffUah: tariffType === 'business' ? DEFAULT_BUSINESS_TARIFF_UAH : DEFAULT_RESIDENTIAL_TARIFF_UAH,
+          outageHours,
+          usdUahRate: 42,
+          products: CATALOG,
+        });
+        assert.ok(res.matchedInverter && res.matchedBattery);
+        const compat = checkInverterBatteryCompatibility(res.matchedInverter, res.matchedBattery);
+        assert.equal(compat.compatible, true, `Unified ${tariffType}/${monthlyKwh}/${outageHours}: ${compat.reason}`);
+        if (res.matchedKit) {
+          assert.equal(
+            normalizeEquipmentBrand(res.matchedKit.brand),
+            normalizeEquipmentBrand(res.matchedInverter.brand),
+          );
+        }
+      }
+    }
+  }
+
+  // Constructor equipment matcher matrix
+  for (const phases of [1, 3] as const) {
+    for (const kw of [5, 6, 8, 10, 15, 20, 30, 50, 80]) {
+      const res = matchConstructorEquipment({
+        products: CATALOG,
+        recommendedInverterKw: kw,
+        recommendedBatteryKwh: kw >= 20 ? 30 : 10,
+        phases,
+        solarKw: kw,
+      });
+      assert.ok(res.inverter && res.battery);
+      const compat = checkInverterBatteryCompatibility(res.inverter, res.battery);
+      assert.equal(compat.compatible, true, `Constructor ${phases}F/${kw}kW: ${compat.reason}`);
+    }
+  }
+
+  // Engineer load presets
+  for (const [id, preset] of Object.entries(ENGINEER_SCENARIO_PRESETS)) {
+    const res = calculateEngineerLoadBudget({
+      phases: preset.phases,
+      autonomyHours: preset.autonomyHours,
+      continuousSelections: Object.entries(preset.continuous).map(([k, v]) => ({ id: k, ...v })),
+      shortCycleSelections: Object.entries(preset.shortCycles).map(([k, c]) => ({ id: k, cycles: c })),
+      usdUahRate: 42,
+      products: CATALOG,
+    });
+    assert.ok(res.matchedInverter && res.matchedBattery);
+    const compat = checkInverterBatteryCompatibility(res.matchedInverter, res.matchedBattery);
+    assert.equal(compat.compatible, true, `Engineer ${id}: ${compat.reason}`);
+    if (res.matchedKit) {
+      assert.equal(
+        normalizeEquipmentBrand(res.matchedKit.brand),
+        normalizeEquipmentBrand(res.matchedInverter.brand),
+      );
+    }
+  }
+
+  // Manager presets
+  for (const presetId of ['apartment_backup', 'house_hybrid_solar', 'business_3phase'] as const) {
+    const lines = buildManagerQuickPresetItems(presetId, CATALOG);
+    const inv = lines.find((l) => l.product.cat === 'inverters')?.product;
+    const bat = lines.find((l) => l.product.cat === 'batteries')?.product;
+    if (inv && bat) {
+      const compat = checkInverterBatteryCompatibility(inv, bat);
+      assert.equal(compat.compatible, true, `Manager preset ${presetId}: ${compat.reason}`);
+    }
+  }
+
+  // Battery sizing never returns slave-only pack
+  const sizing = calculateBatterySizing({ dailyKwh: 20, backupHours: 12, usdUahRate: 42, products: CATALOG });
+  for (const opt of sizing.matchedOptions) {
+    assert.equal(isSlaveOnlyBattery(opt.product), false);
+  }
+});
+

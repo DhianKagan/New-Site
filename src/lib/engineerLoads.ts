@@ -3,12 +3,18 @@ import appliancesData from '../data/appliances.json' with { type: 'json' };
 import {
   extractProductPowerKw,
   isBatteryModule,
+  isFullSolarKit,
   isHybridInverter,
-  isHighVoltageBatteryOrInverter,
   isProductVisible,
   parseBatteryKwh,
   parseInverterPhases,
 } from './calculators.ts';
+import {
+  checkInverterBatteryCompatibility,
+  hasCompatibleBattery,
+  isStackableBduBattery,
+  normalizeEquipmentBrand,
+} from './productSpecs.ts';
 
 /**
  * Engineering appliance specification pre-migrated from:
@@ -341,8 +347,10 @@ export function calculateEngineerLoadBudget(input: EngineerLoadCalcInput): Engin
     recommendedPhases === 3 &&
     (concurrentShortW >= 1800 || maxInductiveSurgeW >= 1800 || recommendedInverterKw === 10);
 
-  // Catalog matching: pick visible inverter, battery modules, and compatible kit
+  // Catalog matching: pick visible inverter, same-brand/voltage compatible battery modules, and matching backup kit
   const visibleProducts = input.products.filter(isProductVisible);
+  const batteryPool = visibleProducts.filter(isBatteryModule);
+
   const inverters = visibleProducts
     .filter((p) => p.cat === 'inverters' && p.price > 0)
     .map((p) => ({
@@ -350,13 +358,15 @@ export function calculateEngineerLoadBudget(input: EngineerLoadCalcInput): Engin
       kw: extractProductPowerKw(p) ?? 0,
       phases: parseInverterPhases(p),
       hybrid: isHybridInverter(p),
+      hasCompatBat: hasCompatibleBattery(p, batteryPool),
     }))
     .filter((x) => x.kw >= recommendedInverterKw * 0.85)
     .sort((a, b) => {
+      if (a.hybrid !== b.hybrid) return a.hybrid ? -1 : 1;
+      if (a.hasCompatBat !== b.hasCompatBat) return a.hasCompatBat ? -1 : 1;
       const aPhaseScore = a.phases === recommendedPhases ? 2 : a.phases === null ? 1 : 0;
       const bPhaseScore = b.phases === recommendedPhases ? 2 : b.phases === null ? 1 : 0;
       if (aPhaseScore !== bPhaseScore) return bPhaseScore - aPhaseScore;
-      if (a.hybrid !== b.hybrid) return a.hybrid ? -1 : 1;
       const diff = Math.abs(a.kw - recommendedInverterKw) - Math.abs(b.kw - recommendedInverterKw);
       if (diff !== 0) return diff;
       if (a.p.inStock !== b.p.inStock) return a.p.inStock ? -1 : 1;
@@ -364,19 +374,19 @@ export function calculateEngineerLoadBudget(input: EngineerLoadCalcInput): Engin
     });
 
   const matchedInverter = inverters[0]?.p ?? null;
-  const invIsHv = matchedInverter ? isHighVoltageBatteryOrInverter(matchedInverter) : false;
 
-  const batteries = visibleProducts
-    .filter(isBatteryModule)
+  const compatibleBatteries = matchedInverter
+    ? batteryPool.filter((b) => checkInverterBatteryCompatibility(matchedInverter, b).compatible)
+    : batteryPool;
+
+  const batteries = compatibleBatteries
     .map((p) => ({
       p,
       kwh: parseBatteryKwh(p),
-      hv: isHighVoltageBatteryOrInverter(p),
+      stackOnly: isStackableBduBattery(p),
     }))
     .sort((a, b) => {
-      const aVolt = a.hv === invIsHv ? 1 : 0;
-      const bVolt = b.hv === invIsHv ? 1 : 0;
-      if (aVolt !== bVolt) return bVolt - aVolt;
+      if (a.stackOnly !== b.stackOnly) return a.stackOnly ? 1 : -1;
       const targetMod = recommendedBatteryTier.nominalKwh >= 15 ? 15 : 5.12;
       const diff = Math.abs(a.kwh - targetMod) - Math.abs(b.kwh - targetMod);
       if (Math.abs(diff) > 0.6) return diff;
@@ -389,13 +399,24 @@ export function calculateEngineerLoadBudget(input: EngineerLoadCalcInput): Engin
     ? Math.max(1, Math.min(8, Math.ceil((recommendedBatteryTier.nominalKwh - 0.3) / Math.max(4.5, parseBatteryKwh(matchedBattery)))))
     : 1;
 
+  const invBrandNorm = matchedInverter ? normalizeEquipmentBrand(matchedInverter.brand) : '';
   const kits = visibleProducts
-    .filter((p) => (p.isKit || p.cat === 'kits') && p.price > 0)
+    .filter((p) => (p.isKit || p.cat === 'kits') && p.price > 0 && !isFullSolarKit(p))
+    .filter((p) => !invBrandNorm || normalizeEquipmentBrand(p.brand) === invBrandNorm)
+    .filter((p) => {
+      const kp = parseInverterPhases(p);
+      return kp === null || kp === recommendedPhases;
+    })
     .map((p) => ({
       p,
       kw: extractProductPowerKw(p) ?? 6,
       kwh: parseBatteryKwh(p),
     }))
+    .filter(
+      (k) =>
+        Math.abs(k.kw - recommendedInverterKw) <= 2 &&
+        Math.abs(k.kwh - recommendedBatteryTier.nominalKwh) <= 4,
+    )
     .sort((a, b) => {
       const aScore =
         Math.abs(a.kw - recommendedInverterKw) * 2 +

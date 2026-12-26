@@ -47,6 +47,7 @@ const SAMPLE_CATALOG: Product[] = [
     price: 1100,
     specs: [
       ['Ємність', '5.3 кВт·год'],
+      ['Напруга', '51.2 В (LV)'],
       ['Хімія', 'LiFePO4'],
     ],
   }),
@@ -79,6 +80,18 @@ const SAMPLE_CATALOG: Product[] = [
     specs: [
       ['Потужність', '5 кВт'],
       ['АКБ', '5.3 кВт·год LiFePO4'],
+    ],
+  }),
+  makeProduct({
+    id: 'bat-5k-hv',
+    sku: 'DY-BOS-5K',
+    title: 'Високовольтний акумуляторний модуль Deye BOS-G-Pack5.1 Pro (5.12 кВт·год, HV)',
+    cat: 'batteries',
+    price: 900,
+    specs: [
+      ['Ємність', '5.12 кВт·год'],
+      ['Тип системи', 'Високовольтна (HV)'],
+      ['Хімія', 'LiFePO4'],
     ],
   }),
 ];

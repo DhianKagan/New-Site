@@ -1,13 +1,18 @@
 import type { Product } from '../types.ts';
 import appliancesData from '../data/appliances.json' with { type: 'json' };
 import {
+  checkInverterBatteryCompatibility,
   extractBatteryCapacityKwh,
   extractInverterKind,
   extractPhaseCount,
   extractProductInverterPowerKw,
   extractSolarPanelPowerW,
   extractVoltageSystem,
+  hasCompatibleBattery,
   isBatteryAccessory,
+  isSlaveOnlyBattery,
+  isStackableBduBattery,
+  normalizeEquipmentBrand,
 } from './productSpecs.ts';
 
 /**
@@ -613,7 +618,7 @@ export function isProductVisible(p: Pick<Product, 'isVisible'>): boolean {
 
 export function isBatteryModule(p: Product): boolean {
   if (!isProductVisible(p) || p.cat !== 'batteries' || p.price <= 0) return false;
-  if (isBatteryAccessory(p)) return false;
+  if (isBatteryAccessory(p) || isSlaveOnlyBattery(p)) return false;
   const kwh = extractBatteryCapacityKwh(p);
   return kwh !== null && kwh >= 2.4;
 }
@@ -738,6 +743,8 @@ export function matchConstructorEquipment(params: {
   const { products, recommendedInverterKw, recommendedBatteryKwh, phases, solarKw } = params;
   const visibleProducts = products.filter(isProductVisible);
 
+  const batteryPool = visibleProducts.filter(isBatteryModule);
+
   const inverters = visibleProducts
     .filter((p) => p.cat === 'inverters' && p.price > 0)
     .map((p) => ({
@@ -745,13 +752,15 @@ export function matchConstructorEquipment(params: {
       kw: extractProductPowerKw(p) ?? 0,
       phaseMatch: parseInverterPhases(p),
       hybrid: isHybridInverter(p),
+      hasCompatBat: hasCompatibleBattery(p, batteryPool),
     }))
     .filter((x) => x.kw >= Math.max(3, recommendedInverterKw * 0.8))
     .sort((a, b) => {
+      if (a.hybrid !== b.hybrid) return a.hybrid ? -1 : 1;
+      if (a.hasCompatBat !== b.hasCompatBat) return a.hasCompatBat ? -1 : 1;
       const aPhaseOk = a.phaseMatch === phases ? 2 : a.phaseMatch === null ? 1 : 0;
       const bPhaseOk = b.phaseMatch === phases ? 2 : b.phaseMatch === null ? 1 : 0;
       if (aPhaseOk !== bPhaseOk) return bPhaseOk - aPhaseOk;
-      if (a.hybrid !== b.hybrid) return a.hybrid ? -1 : 1;
       const diff = Math.abs(a.kw - recommendedInverterKw) - Math.abs(b.kw - recommendedInverterKw);
       if (diff !== 0) return diff;
       if (a.p.inStock !== b.p.inStock) return a.p.inStock ? -1 : 1;
@@ -759,20 +768,20 @@ export function matchConstructorEquipment(params: {
     });
 
   const pickedInverter = inverters[0]?.p ?? null;
-  const invIsHv = pickedInverter ? isHighVoltageBatteryOrInverter(pickedInverter) : false;
 
   const targetSingleModuleKwh = recommendedBatteryKwh >= 12 ? Math.min(16, recommendedBatteryKwh) : 5.12;
-  const batteries = visibleProducts
-    .filter(isBatteryModule)
+  const compatibleBatteries = pickedInverter
+    ? batteryPool.filter((b) => checkInverterBatteryCompatibility(pickedInverter, b).compatible)
+    : batteryPool;
+
+  const batteries = compatibleBatteries
     .map((p) => ({
       p,
       kwh: parseBatteryKwh(p),
-      hv: isHighVoltageBatteryOrInverter(p),
+      stackOnly: isStackableBduBattery(p),
     }))
     .sort((a, b) => {
-      const aVoltOk = a.hv === invIsHv ? 1 : 0;
-      const bVoltOk = b.hv === invIsHv ? 1 : 0;
-      if (aVoltOk !== bVoltOk) return bVoltOk - aVoltOk;
+      if (a.stackOnly !== b.stackOnly) return a.stackOnly ? 1 : -1;
       const diff = Math.abs(a.kwh - targetSingleModuleKwh) - Math.abs(b.kwh - targetSingleModuleKwh);
       if (diff !== 0) return diff;
       if (a.p.inStock !== b.p.inStock) return a.p.inStock ? -1 : 1;
@@ -965,6 +974,7 @@ export function calculateBatterySizing(input: BatterySizingInput): BatterySizing
       const moduleKwh = parseBatteryKwh(p);
       const hv = isHighVoltageBatteryOrInverter(p);
       const is24v = is24VoltBattery(p);
+      const stackOnly = isStackableBduBattery(p);
       const modulesCount = Math.max(1, Math.min(16, Math.ceil((rawNominalKwh - 0.15) / moduleKwh)));
       const totalBankKwh = Math.round(modulesCount * moduleKwh * 100) / 100;
       const totalPriceUsd = Math.round(p.price * modulesCount);
@@ -973,6 +983,7 @@ export function calculateBatterySizing(input: BatterySizingInput): BatterySizing
         moduleKwh,
         hv,
         is24v,
+        stackOnly,
         modulesCount,
         totalBankKwh,
         totalPriceUsd,
@@ -981,6 +992,8 @@ export function calculateBatterySizing(input: BatterySizingInput): BatterySizing
     .sort((a, b) => {
       // Standard 48V/51.2V LV or HV preferred over legacy 24V modules
       if (a.is24v !== b.is24v) return a.is24v ? 1 : -1;
+      // Standalone parallel modules preferred over stackable tower bricks requiring a separate BDU base
+      if (a.stackOnly !== b.stackOnly) return a.stackOnly ? 1 : -1;
       // For residential/small commercial (< 20 kWh), strongly prefer 48V LV modules
       if (recommendedCapacityKwh < 20 && a.hv !== b.hv) return a.hv ? 1 : -1;
       // Prefer practical stack sizes (1-4 units) over stacking many small bricks
@@ -1170,7 +1183,8 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
     : 0;
   const batteryModules = includeBattery ? batterySizing.recommendedModules : 0;
 
-  // Match inverters
+  // Match inverters (when battery is active, prioritize inverters that have a compatible same-brand & voltage-class battery)
+  const batteryPool = visibleProducts.filter(isBatteryModule);
   const preferHybrid = includeBattery || !includePanels;
   const inverterTargetKw = recommendedInverterKw || basePanelsKw;
   const rankedInverters = visibleProducts
@@ -1181,12 +1195,16 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
       phaseMatch: parseInverterPhases(p),
       hybrid: isHybridInverter(p),
       ongrid: isOnGridInverter(p),
+      hasCompatBat: hasCompatibleBattery(p, batteryPool),
     }))
     .filter((x) => x.kw >= Math.max(3, inverterTargetKw * 0.65))
     .sort((a, b) => {
       const aModeScore = preferHybrid ? (a.hybrid ? 1 : 0) : a.ongrid ? 1 : 0;
       const bModeScore = preferHybrid ? (b.hybrid ? 1 : 0) : b.ongrid ? 1 : 0;
       if (aModeScore !== bModeScore) return bModeScore - aModeScore;
+      if (includeBattery && a.hasCompatBat !== b.hasCompatBat) {
+        return a.hasCompatBat ? -1 : 1;
+      }
       const aPhaseScore = a.phaseMatch === phases ? 2 : a.phaseMatch === null ? 1 : 0;
       const bPhaseScore = b.phaseMatch === phases ? 2 : b.phaseMatch === null ? 1 : 0;
       if (aPhaseScore !== bPhaseScore) return bPhaseScore - aPhaseScore;
@@ -1198,16 +1216,46 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
 
   const matchedInverter = includeInverter ? (rankedInverters[0]?.p ?? null) : null;
 
-  // Match battery respecting inverter HV/LV compatibility when both active
-  const invIsHv = matchedInverter ? isHighVoltageBatteryOrInverter(matchedInverter) : false;
-  const rankedBatteries = [...batterySizing.matchedOptions].sort((a, b) => {
-    if (!matchedInverter) return 0;
-    const aVolt = isHighVoltageBatteryOrInverter(a.product) === invIsHv ? 1 : 0;
-    const bVolt = isHighVoltageBatteryOrInverter(b.product) === invIsHv ? 1 : 0;
-    return bVolt - aVolt;
-  });
+  // Match battery across ALL visible modules strictly respecting inverter brand + voltage class (24V / 48V / HV)
+  const compatibleBatteryCandidates: BatterySizingMatchedOption[] = matchedInverter
+    ? batteryPool
+        .filter((p) => checkInverterBatteryCompatibility(matchedInverter, p).compatible)
+        .map((p) => {
+          const moduleKwh = parseBatteryKwh(p);
+          const modulesCount = Math.max(1, Math.min(16, Math.ceil((batterySizing.rawNominalKwh - 0.15) / moduleKwh)));
+          const totalBankKwh = Math.round(modulesCount * moduleKwh * 100) / 100;
+          const totalPriceUsd = Math.round(p.price * modulesCount);
+          return {
+            product: p,
+            moduleKwh,
+            modulesCount,
+            totalBankKwh,
+            totalPriceUsd,
+            totalPriceUah: rate ? Math.round(totalPriceUsd * rate) : null,
+          };
+        })
+        .sort((a, b) => {
+          const aStack = isStackableBduBattery(a.product) ? 1 : 0;
+          const bStack = isStackableBduBattery(b.product) ? 1 : 0;
+          if (aStack !== bStack) return aStack - bStack;
+          const aPractical = a.modulesCount <= 4 ? 1 : 0;
+          const bPractical = b.modulesCount <= 4 ? 1 : 0;
+          if (aPractical !== bPractical) return bPractical - aPractical;
+          const aFit = Math.abs(a.totalBankKwh - batterySizing.recommendedCapacityKwh);
+          const bFit = Math.abs(b.totalBankKwh - batterySizing.recommendedCapacityKwh);
+          if (Math.abs(aFit - bFit) > 1.2) return aFit - bFit;
+          if (a.product.inStock !== b.product.inStock) return a.product.inStock ? -1 : 1;
+          return a.totalPriceUsd - b.totalPriceUsd;
+        })
+    : [...batterySizing.matchedOptions];
+
+  const rankedBatteries = compatibleBatteryCandidates;
   const chosenBatteryOption = rankedBatteries[0] ?? null;
-  const matchedBattery = includeBattery ? (chosenBatteryOption?.product ?? batterySizing.primaryBattery) : null;
+  const matchedBattery = includeBattery
+    ? matchedInverter
+      ? (chosenBatteryOption?.product ?? null)
+      : (chosenBatteryOption?.product ?? batterySizing.primaryBattery)
+    : null;
   const resolvedBatteryUnits = includeBattery
     ? (chosenBatteryOption?.modulesCount ?? batteryModules)
     : 0;
@@ -1229,11 +1277,17 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
   const panelsCount = includePanels ? Math.ceil((recommendedPanelsKw * 1000) / panelWatts) : 0;
   const roofAreaM2 = includePanels ? Math.round(panelsCount * estimatePanelAreaM2(panelWatts)) : 0;
 
-  // Match turnkey kit when Inverter + Battery (with or without Panels) are enabled
+  // Match turnkey kit when Inverter + Battery (with or without Panels) are enabled — matching inverter brand & phase
   const targetKitKw = includePanels ? recommendedPanelsKw : recommendedInverterKw;
+  const invBrandNorm = matchedInverter ? normalizeEquipmentBrand(matchedInverter.brand) : '';
   const rankedKits = visibleProducts
     .filter((p) => (p.isKit || p.cat === 'kits') && p.price > 0)
     .filter((p) => (includePanels ? isFullSolarKit(p) : !isFullSolarKit(p)))
+    .filter((p) => !invBrandNorm || normalizeEquipmentBrand(p.brand) === invBrandNorm)
+    .filter((p) => {
+      const kp = parseInverterPhases(p);
+      return kp === null || kp === phases;
+    })
     .map((p) => ({ p, kw: extractProductPowerKw(p) ?? targetKitKw * 2 }))
     .sort((a, b) => {
       const diff = Math.abs(a.kw - targetKitKw) - Math.abs(b.kw - targetKitKw);

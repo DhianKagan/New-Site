@@ -22,6 +22,10 @@ import {
   type OschadInstallmentResult,
 } from './installment.ts';
 import { extractSkuSearchTerm } from './shopSearch.ts';
+import {
+  checkInverterBatteryCompatibility,
+  hasCompatibleBattery,
+} from './productSpecs.ts';
 
 export type ManagerClientSegment = 'home' | 'business';
 export type ManagerPaymentMode = 'oschad_0' | 'business_579' | 'cash';
@@ -523,6 +527,17 @@ export function buildManagerQuickPresetItems(
   const findFirst = (predicate: (p: Product) => boolean): Product | undefined =>
     priced.find((p) => p.inStock && predicate(p)) || priced.find(predicate);
 
+  const batteryPool = priced.filter(isBatteryModule);
+  const findCompatBattery = (inv: Product | undefined, kwhPredicate: (kwh: number) => boolean): Product | undefined => {
+    if (!inv) return undefined;
+    return findFirst(
+      (p) =>
+        isBatteryModule(p) &&
+        checkInverterBatteryCompatibility(inv, p).compatible &&
+        kwhPredicate(parseBatteryKwh(p)),
+    );
+  };
+
   if (presetId === 'apartment_backup') {
     const kit = findFirst(
       (p) => (p.isKit || p.cat === 'kits') && !isFullSolarKit(p) && (extractProductPowerKw(p) ?? 0) <= 8,
@@ -530,9 +545,13 @@ export function buildManagerQuickPresetItems(
     if (kit) return [{ product: kit, qty: 1 }];
 
     const inv = findFirst(
-      (p) => isHybridInverter(p) && parseInverterPhases(p) !== 3 && (extractProductPowerKw(p) ?? 0) >= 5,
+      (p) =>
+        isHybridInverter(p) &&
+        parseInverterPhases(p) !== 3 &&
+        (extractProductPowerKw(p) ?? 0) >= 5 &&
+        hasCompatibleBattery(p, batteryPool),
     );
-    const bat = findFirst((p) => isBatteryModule(p) && parseBatteryKwh(p) >= 5 && parseBatteryKwh(p) <= 6.5);
+    const bat = findCompatBattery(inv, (kwh) => kwh >= 5 && kwh <= 6.5) ?? findCompatBattery(inv, () => true);
     const lines: ManagerEquipmentLine[] = [];
     if (inv) lines.push({ product: inv, qty: 1 });
     if (bat) lines.push({ product: bat, qty: 1 });
@@ -544,9 +563,13 @@ export function buildManagerQuickPresetItems(
     if (fullKit) return [{ product: fullKit, qty: 1 }];
 
     const inv = findFirst(
-      (p) => isHybridInverter(p) && (extractProductPowerKw(p) ?? 0) >= 8 && (extractProductPowerKw(p) ?? 0) <= 12,
+      (p) =>
+        isHybridInverter(p) &&
+        (extractProductPowerKw(p) ?? 0) >= 8 &&
+        (extractProductPowerKw(p) ?? 0) <= 12 &&
+        hasCompatibleBattery(p, batteryPool),
     );
-    const bat = findFirst((p) => isBatteryModule(p) && parseBatteryKwh(p) >= 5);
+    const bat = findCompatBattery(inv, (kwh) => kwh >= 5) ?? findCompatBattery(inv, () => true);
     const panel = findFirst((p) => p.cat === 'panels' && parsePanelWatts(p) >= 540);
     const lines: ManagerEquipmentLine[] = [];
     if (inv) lines.push({ product: inv, qty: 1 });
@@ -556,10 +579,22 @@ export function buildManagerQuickPresetItems(
   }
 
   // business_3phase
-  const bizInv = findFirst(
-    (p) => (p.cat === 'inverters' || p.isKit) && parseInverterPhases(p) === 3 && (extractProductPowerKw(p) ?? 0) >= 15,
-  ) || findFirst((p) => p.cat === 'inverters' && (extractProductPowerKw(p) ?? 0) >= 15);
-  const bizBat = findFirst((p) => isBatteryModule(p) && parseBatteryKwh(p) >= 5);
+  const bizInv =
+    findFirst(
+      (p) =>
+        isHybridInverter(p) &&
+        parseInverterPhases(p) === 3 &&
+        (extractProductPowerKw(p) ?? 0) >= 15 &&
+        hasCompatibleBattery(p, batteryPool),
+    ) ||
+    findFirst(
+      (p) => (p.cat === 'inverters' || p.isKit) && parseInverterPhases(p) === 3 && (extractProductPowerKw(p) ?? 0) >= 15,
+    ) ||
+    findFirst((p) => p.cat === 'inverters' && (extractProductPowerKw(p) ?? 0) >= 15);
+  const bizBat =
+    bizInv && bizInv.cat === 'inverters'
+      ? findCompatBattery(bizInv, (kwh) => kwh >= 5) ?? findCompatBattery(bizInv, () => true)
+      : undefined;
   const panel = findFirst((p) => p.cat === 'panels' && parsePanelWatts(p) >= 550);
   const lines: ManagerEquipmentLine[] = [];
   if (bizInv) lines.push({ product: bizInv, qty: 1 });
