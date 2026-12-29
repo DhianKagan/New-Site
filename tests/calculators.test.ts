@@ -7,6 +7,7 @@ import {
   calculateProductPayback,
   calculateSolarConstructor,
   calculateSolarPayback,
+  calculateUnifiedBrandOptions,
   calculateUnifiedSystemEstimate,
   DEFAULT_BUSINESS_TARIFF_UAH,
   DEFAULT_RESIDENTIAL_TARIFF_UAH,
@@ -21,6 +22,10 @@ import {
   ENGINEER_SCENARIO_PRESETS,
   INVERTER_IDLE_WH_PER_HOUR,
 } from '../src/lib/engineerLoads.ts';
+import {
+  checkInverterBatteryCompatibility,
+  normalizeEquipmentBrand,
+} from '../src/lib/productSpecs.ts';
 import { getCatalogReplacementOptions } from '../src/lib/system3dSimulation.ts';
 import type { Product } from '../src/types.ts';
 
@@ -768,12 +773,10 @@ test('calculators show live matched equipment and honest approximate/credit disc
 
 test('all calculators enforce same-brand, same-voltage-class (24V/48V/HV) and reject on-grid/slave mismatches', async () => {
   const {
-    checkInverterBatteryCompatibility,
     extractPhaseCount,
     extractVoltageSystem,
     getEquipmentVoltageClass,
     isSlaveOnlyBattery,
-    normalizeEquipmentBrand,
   } = await import('../src/lib/productSpecs.ts');
   const { buildManagerQuickPresetItems } = await import('../src/lib/managerCalculator.ts');
 
@@ -897,4 +900,101 @@ test('all calculators enforce same-brand, same-voltage-class (24V/48V/HV) and re
     assert.equal(isSlaveOnlyBattery(opt.product), false);
   }
 });
+
+test('calculateUnifiedBrandOptions returns strictly compatible brand options for hybrid mode and switches equipment per brand', () => {
+  const baseInput = {
+    includeInverter: true,
+    includeBattery: true,
+    includePanels: true,
+    tariffType: 'home' as const,
+    monthlyKwh: 600,
+    tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
+    outageHours: 8,
+    criticalSharePct: 100,
+    usdUahRate: 42,
+    products: CATALOG,
+  };
+
+  const options = calculateUnifiedBrandOptions(baseInput);
+  assert.ok(options.length >= 2, `Expected multiple compatible hybrid brands, got ${options.length}`);
+
+  const brandKeys = options.map((o) => o.brandKey);
+  assert.equal(new Set(brandKeys).size, brandKeys.length, 'Brand options must be unique');
+  assert.equal(options[0].isRecommended, true, 'Recommended brand must be listed first');
+  assert.equal(options.filter((o) => o.isRecommended).length, 1, 'Exactly one brand must be marked recommended');
+
+  // Verify every hybrid option keeps inverter, battery, and kit strictly compatible and same-brand
+  for (const opt of options) {
+    const inv = opt.estimate.matchedInverter;
+    const bat = opt.estimate.matchedBattery;
+    assert.ok(inv && bat, `Option ${opt.brandKey} must have both inverter and battery`);
+    assert.equal(normalizeEquipmentBrand(inv.brand), opt.brandKey);
+    const compat = checkInverterBatteryCompatibility(inv, bat);
+    assert.equal(compat.compatible, true, `Brand option ${opt.brandKey} failed compatibility: ${compat.reason}`);
+    if (opt.estimate.matchedKit) {
+      assert.equal(normalizeEquipmentBrand(opt.estimate.matchedKit.brand), opt.brandKey);
+    }
+    assert.equal(opt.totalCostUah, opt.estimate.totalCostUah);
+
+    // Passing preferredBrand explicitly yields the exact same configuration
+    const direct = calculateUnifiedSystemEstimate({ ...baseInput, preferredBrand: opt.brandKey });
+    assert.equal(direct.matchedInverter?.id, inv.id);
+    assert.equal(direct.matchedBattery?.id, bat.id);
+    assert.equal(direct.totalCostUah, opt.totalCostUah);
+  }
+
+  // Brands without a compatible same-brand battery must NOT appear in hybrid mode
+  assert.equal(brandKeys.includes('huawei'), false, 'Huawei should not appear without compatible same-brand battery');
+  assert.equal(brandKeys.includes('solis'), false, 'Solis should not appear without compatible same-brand battery');
+  assert.equal(brandKeys.includes('livoltek'), false, 'Livoltek should not appear without compatible same-brand battery');
+
+  // Default baseline matches the recommended option
+  const baseline = calculateUnifiedSystemEstimate(baseInput);
+  assert.equal(options[0].totalCostUah, baseline.totalCostUah);
+  assert.equal(options[0].estimate.matchedInverter?.id, baseline.matchedInverter?.id);
+});
+
+test('calculateUnifiedBrandOptions expands inverter brands when battery is disabled and groups by battery brand in battery-only mode', () => {
+  const inverterOnly = calculateUnifiedBrandOptions({
+    includeInverter: true,
+    includeBattery: false,
+    includePanels: false,
+    tariffType: 'business',
+    monthlyKwh: 3000,
+    tariffUah: DEFAULT_BUSINESS_TARIFF_UAH,
+    outageHours: 8,
+    usdUahRate: 42,
+    products: CATALOG,
+  });
+  assert.ok(inverterOnly.length >= 3, 'Inverter-only mode should expose additional inverter brands');
+  const invBrands = inverterOnly.map((o) => o.brandKey);
+  assert.ok(
+    invBrands.includes('huawei') || invBrands.includes('solis') || invBrands.includes('livoltek'),
+    `Expected inverter-only brands without batteries to appear, got: ${invBrands.join(', ')}`,
+  );
+  for (const opt of inverterOnly) {
+    assert.equal(opt.estimate.matchedBattery, null);
+    assert.ok(opt.estimate.matchedInverter);
+    assert.equal(normalizeEquipmentBrand(opt.estimate.matchedInverter.brand), opt.brandKey);
+  }
+
+  const batteryOnly = calculateUnifiedBrandOptions({
+    includeInverter: false,
+    includeBattery: true,
+    includePanels: false,
+    tariffType: 'home',
+    monthlyKwh: 500,
+    tariffUah: DEFAULT_RESIDENTIAL_TARIFF_UAH,
+    outageHours: 8,
+    usdUahRate: 42,
+    products: CATALOG,
+  });
+  assert.ok(batteryOnly.length >= 3, 'Battery-only mode should expose multiple battery brands');
+  for (const opt of batteryOnly) {
+    assert.equal(opt.estimate.matchedInverter, null);
+    assert.ok(opt.estimate.matchedBattery);
+    assert.equal(normalizeEquipmentBrand(opt.estimate.matchedBattery.brand), opt.brandKey);
+  }
+});
+
 

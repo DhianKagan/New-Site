@@ -1079,6 +1079,20 @@ export interface UnifiedSystemInput {
   criticalSharePct?: number;
   usdUahRate: number | null;
   products: Product[];
+  preferredBrand?: string;
+}
+
+export interface UnifiedBrandOption {
+  brandKey: string;
+  brandLabel: string;
+  totalCostUah: number;
+  inverterKw: number;
+  batteryKwh: number;
+  panelsKw: number;
+  inStockAll: boolean;
+  hasKit: boolean;
+  isRecommended: boolean;
+  estimate: UnifiedSystemResult;
 }
 
 export interface UnifiedSystemResult {
@@ -1183,11 +1197,13 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
     : 0;
   const batteryModules = includeBattery ? batterySizing.recommendedModules : 0;
 
+  const preferredBrandNorm = input.preferredBrand ? normalizeEquipmentBrand(input.preferredBrand) : '';
+
   // Match inverters (when battery is active, prioritize inverters that have a compatible same-brand & voltage-class battery)
   const batteryPool = visibleProducts.filter(isBatteryModule);
   const preferHybrid = includeBattery || !includePanels;
   const inverterTargetKw = recommendedInverterKw || basePanelsKw;
-  const rankedInverters = visibleProducts
+  const allRankedInverters = visibleProducts
     .filter((p) => p.cat === 'inverters' && p.price > 0)
     .map((p) => ({
       p,
@@ -1213,6 +1229,12 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
       if (a.p.inStock !== b.p.inStock) return a.p.inStock ? -1 : 1;
       return a.p.price - b.p.price;
     });
+
+  const brandFilteredInverters =
+    includeInverter && preferredBrandNorm
+      ? allRankedInverters.filter((x) => normalizeEquipmentBrand(x.p.brand) === preferredBrandNorm)
+      : [];
+  const rankedInverters = brandFilteredInverters.length > 0 ? brandFilteredInverters : allRankedInverters;
 
   const matchedInverter = includeInverter ? (rankedInverters[0]?.p ?? null) : null;
 
@@ -1249,7 +1271,11 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
         })
     : [...batterySizing.matchedOptions];
 
-  const rankedBatteries = compatibleBatteryCandidates;
+  const brandFilteredBatteries =
+    !includeInverter && includeBattery && preferredBrandNorm
+      ? compatibleBatteryCandidates.filter((x) => normalizeEquipmentBrand(x.product.brand) === preferredBrandNorm)
+      : [];
+  const rankedBatteries = brandFilteredBatteries.length > 0 ? brandFilteredBatteries : compatibleBatteryCandidates;
   const chosenBatteryOption = rankedBatteries[0] ?? null;
   const matchedBattery = includeBattery
     ? matchedInverter
@@ -1261,7 +1287,7 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
     : 0;
 
   // Match solar panels
-  const rankedPanels = visibleProducts
+  const allRankedPanels = visibleProducts
     .filter((p) => p.cat === 'panels' && p.price > 0)
     .map((p) => ({ p, watts: parsePanelWatts(p) }))
     .sort((a, b) => {
@@ -1271,6 +1297,12 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
       if (a.p.inStock !== b.p.inStock) return a.p.inStock ? -1 : 1;
       return a.p.price / a.watts - b.p.price / b.watts;
     });
+
+  const brandFilteredPanels =
+    !includeInverter && !includeBattery && includePanels && preferredBrandNorm
+      ? allRankedPanels.filter((x) => normalizeEquipmentBrand(x.p.brand) === preferredBrandNorm)
+      : [];
+  const rankedPanels = brandFilteredPanels.length > 0 ? brandFilteredPanels : allRankedPanels;
 
   const matchedPanel = includePanels ? (rankedPanels[0]?.p ?? null) : null;
   const panelWatts = matchedPanel ? parsePanelWatts(matchedPanel) : 585;
@@ -1416,6 +1448,153 @@ export function calculateUnifiedSystemEstimate(input: UnifiedSystemInput): Unifi
     matchedKit,
     matchedProducts: Array.from(productMap.values()).slice(0, 4),
   };
+}
+
+const CANONICAL_BRAND_LABELS: Record<string, string> = {
+  deye: 'Deye',
+  solax: 'SolaX',
+  dyness: 'Dyness',
+  huawei: 'Huawei',
+  solis: 'Solis',
+  must: 'Must',
+  livoltek: 'Livoltek',
+  felicity: 'Felicity',
+  pylontech: 'Pylontech',
+  byd: 'BYD',
+  jinko: 'Jinko',
+  trina: 'Trina',
+  longi: 'LONGi',
+  ja: 'JA Solar',
+  hanersun: 'Hanersun',
+  canadian: 'Canadian Solar',
+};
+
+function formatBrandDisplayLabel(brandKey: string, rawBrand: string): string {
+  if (CANONICAL_BRAND_LABELS[brandKey]) return CANONICAL_BRAND_LABELS[brandKey];
+  const trimmed = rawBrand.trim();
+  if (trimmed) return trimmed;
+  return brandKey.charAt(0).toUpperCase() + brandKey.slice(1);
+}
+
+/**
+ * Computes all valid, strictly compatible brand configurations for a single
+ * set of calculator parameters (sliders & active component blocks).
+ * Never mixes incompatible inverter and battery brands or voltage classes.
+ */
+export function calculateUnifiedBrandOptions(input: UnifiedSystemInput): UnifiedBrandOption[] {
+  const baseline = calculateUnifiedSystemEstimate({ ...input, preferredBrand: undefined });
+  const { includeInverter, includeBattery, includePanels, safeMonthlyKwh, safeCriticalSharePct } = baseline;
+
+  const visibleProducts = input.products.filter(isProductVisible);
+  const batteryPool = visibleProducts.filter(isBatteryModule);
+
+  const annualConsumptionKwh = safeMonthlyKwh * 12;
+  const dailyKwh = Math.max(1, safeMonthlyKwh / 30);
+  const rawRequiredSolarKw = annualConsumptionKwh / ODESA_ANNUAL_YIELD_PER_KW;
+  const basePanelsKw = PAYBACK_POWER_TIERS.reduce(
+    (best, tier) => (Math.abs(tier - rawRequiredSolarKw) < Math.abs(best - rawRequiredSolarKw) ? tier : best),
+    PAYBACK_POWER_TIERS[0],
+  );
+  const peakCriticalKw = Math.max(3, ((dailyKwh * (safeCriticalSharePct / 100)) / 24) * 3.5);
+  const targetInverterRawKw = Math.max(peakCriticalKw, includePanels ? basePanelsKw * 0.85 : 0);
+  const recommendedInverterKw = includeInverter
+    ? PAYBACK_POWER_TIERS.reduce(
+        (best, tier) =>
+          Math.abs(tier - targetInverterRawKw) < Math.abs(best - targetInverterRawKw) ? tier : best,
+        PAYBACK_POWER_TIERS[0],
+      )
+    : 0;
+  const inverterTargetKw = recommendedInverterKw || basePanelsKw;
+
+  const candidateBrands = new Map<string, string>();
+  const registerBrand = (rawBrand: string) => {
+    const key = normalizeEquipmentBrand(rawBrand);
+    if (!key) return;
+    if (!candidateBrands.has(key)) {
+      candidateBrands.set(key, formatBrandDisplayLabel(key, rawBrand));
+    }
+  };
+
+  if (includeInverter) {
+    visibleProducts
+      .filter((p) => p.cat === 'inverters' && p.price > 0)
+      .filter((p) => (extractProductPowerKw(p) ?? 0) >= Math.max(3, inverterTargetKw * 0.65))
+      .filter((p) => !includeBattery || hasCompatibleBattery(p, batteryPool))
+      .forEach((p) => registerBrand(p.brand));
+  } else if (includeBattery) {
+    batteryPool
+      .filter((p) => p.price > 0)
+      .forEach((p) => registerBrand(p.brand));
+  } else if (includePanels) {
+    visibleProducts
+      .filter((p) => p.cat === 'panels' && p.price > 0)
+      .forEach((p) => registerBrand(p.brand));
+  }
+
+  const recommendedBrandKey = includeInverter && baseline.matchedInverter
+    ? normalizeEquipmentBrand(baseline.matchedInverter.brand)
+    : !includeInverter && includeBattery && baseline.matchedBattery
+      ? normalizeEquipmentBrand(baseline.matchedBattery.brand)
+      : !includeInverter && !includeBattery && includePanels && baseline.matchedPanel
+        ? normalizeEquipmentBrand(baseline.matchedPanel.brand)
+        : '';
+
+  const options: UnifiedBrandOption[] = [];
+
+  for (const [brandKey, brandLabel] of candidateBrands.entries()) {
+    const isRecommended = brandKey === recommendedBrandKey;
+    const estimate = isRecommended
+      ? baseline
+      : calculateUnifiedSystemEstimate({ ...input, preferredBrand: brandKey });
+
+    // Strictly verify brand & inverter-battery compatibility
+    if (includeInverter) {
+      if (!estimate.matchedInverter) continue;
+      if (normalizeEquipmentBrand(estimate.matchedInverter.brand) !== brandKey) continue;
+      if (includeBattery) {
+        if (!estimate.matchedBattery) continue;
+        if (!checkInverterBatteryCompatibility(estimate.matchedInverter, estimate.matchedBattery).compatible) {
+          continue;
+        }
+      }
+    } else if (includeBattery) {
+      if (!estimate.matchedBattery) continue;
+      if (normalizeEquipmentBrand(estimate.matchedBattery.brand) !== brandKey) continue;
+    } else if (includePanels) {
+      if (!estimate.matchedPanel) continue;
+      if (normalizeEquipmentBrand(estimate.matchedPanel.brand) !== brandKey) continue;
+    }
+
+    const activeProducts = [
+      includeInverter ? estimate.matchedInverter : null,
+      includeBattery ? estimate.matchedBattery : null,
+      includePanels ? estimate.matchedPanel : null,
+    ].filter((p): p is Product => Boolean(p));
+
+    const inStockAll = activeProducts.length > 0 && activeProducts.every((p) => p.inStock !== false);
+
+    options.push({
+      brandKey,
+      brandLabel,
+      totalCostUah: estimate.totalCostUah,
+      inverterKw: estimate.matchedInverter
+        ? Math.round((extractProductPowerKw(estimate.matchedInverter) ?? estimate.recommendedInverterKw) * 10) / 10
+        : estimate.recommendedInverterKw,
+      batteryKwh: estimate.recommendedBatteryKwh,
+      panelsKw: estimate.recommendedPanelsKw,
+      inStockAll,
+      hasKit: Boolean(estimate.matchedKit),
+      isRecommended,
+      estimate,
+    });
+  }
+
+  return options.sort((a, b) => {
+    if (a.isRecommended !== b.isRecommended) return a.isRecommended ? -1 : 1;
+    if (a.inStockAll !== b.inStockAll) return a.inStockAll ? -1 : 1;
+    if (a.totalCostUah !== b.totalCostUah) return a.totalCostUah - b.totalCostUah;
+    return a.brandLabel.localeCompare(b.brandLabel);
+  });
 }
 
 

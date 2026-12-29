@@ -42,6 +42,7 @@ import {
   OSCHAD_MAX_TERM_MONTHS,
 } from '../lib/installment.ts';
 import {
+  calculateUnifiedBrandOptions,
   calculateUnifiedSystemEstimate,
   DEFAULT_BUSINESS_TARIFF_UAH,
   DEFAULT_RESIDENTIAL_TARIFF_UAH,
@@ -56,6 +57,15 @@ const System3DVisualizerModal = lazyWithRetry(
   () => import('./System3DVisualizerModal.tsx').then((m) => ({ default: m.System3DVisualizerModal })),
   { componentName: 'System3DVisualizerModal' },
 );
+const CALC_BRAND_LOGOS: Record<string, { src: string; imgClass?: string }> = {
+  deye: { src: '/assets/energocomfort/brand_deye-sm.webp', imgClass: 'h-9 max-w-none w-auto object-contain' },
+  solax: { src: '/assets/energocomfort/brand_solax-sm.webp', imgClass: 'h-3.5 max-w-[68px] w-auto object-contain' },
+  dyness: { src: '/assets/energocomfort/brand_dyness.svg', imgClass: 'h-3.5 max-w-[68px] w-auto object-contain' },
+  huawei: { src: '/assets/energocomfort/brand_huawei.png.webp', imgClass: 'h-3.5 max-w-[68px] w-auto object-contain' },
+  solis: { src: '/assets/energocomfort/brand_solis.png.webp', imgClass: 'h-3.5 max-w-[68px] w-auto object-contain' },
+  jinko: { src: '/assets/energocomfort/brand_jinko.svg', imgClass: 'h-3.5 max-w-[68px] w-auto object-contain' },
+};
+
 const HowItWorks = lazyWithRetry(
   () => import('./HowItWorks.tsx').then((m) => ({ default: m.HowItWorks })),
   { componentName: 'HowItWorks' },
@@ -181,6 +191,7 @@ export function HomeView({
   const [tariffUah, setTariffUah] = useState(DEFAULT_RESIDENTIAL_TARIFF_UAH);
   const [creditTermMonths, setCreditTermMonths] = useState<number>(OSCHAD_MAX_TERM_MONTHS);
   const [stateCompensationPct, setStateCompensationPct] = useState<number>(0);
+  const [selectedBrand, setSelectedBrand] = useState<string | null>(null);
 
   useEffect(() => {
     const syncCalcFromHash = () => {
@@ -311,8 +322,46 @@ export function HomeView({
   // Unified 3-Block System Estimator (strictly UAH pricing, no FX exposure)
   const resolvedUsdRate = usdUahRate && usdUahRate > 0 ? usdUahRate : 42;
 
+  const brandOptions = useMemo(
+    () =>
+      calculateUnifiedBrandOptions({
+        includeInverter,
+        includeBattery,
+        includePanels,
+        tariffType: calcTariffType,
+        monthlyKwh,
+        tariffUah,
+        outageHours,
+        criticalSharePct,
+        usdUahRate: resolvedUsdRate,
+        products: visibleProducts,
+      }),
+    [
+      includeInverter,
+      includeBattery,
+      includePanels,
+      calcTariffType,
+      monthlyKwh,
+      tariffUah,
+      outageHours,
+      criticalSharePct,
+      resolvedUsdRate,
+      visibleProducts,
+    ],
+  );
+
+  const activeBrandOption = useMemo(() => {
+    if (brandOptions.length === 0) return null;
+    if (selectedBrand) {
+      const matched = brandOptions.find((opt) => opt.brandKey === selectedBrand);
+      if (matched) return matched;
+    }
+    return brandOptions.find((opt) => opt.isRecommended) ?? brandOptions[0];
+  }, [brandOptions, selectedBrand]);
+
   const unified = useMemo(
     () =>
+      activeBrandOption?.estimate ??
       calculateUnifiedSystemEstimate({
         includeInverter,
         includeBattery,
@@ -326,6 +375,7 @@ export function HomeView({
         products: visibleProducts,
       }),
     [
+      activeBrandOption,
       includeInverter,
       includeBattery,
       includePanels,
@@ -1206,6 +1256,7 @@ export function HomeView({
                 ? `${tr('Розстрочка 0%', 'Рассрочка 0%')}: 1-й р. ${formatPlainUah(creditPlan.year1MonthlyUah)}/${tr('міс', 'мес')} (${creditTermMonths} ${tr('міс', 'мес')})`
                 : '';
           const summaryNote = [
+            activeBrandOption ? `${tr('Обраний бренд', 'Выбранный бренд')}: ${activeBrandOption.brandLabel}` : '',
             `${tr('Обрані блоки', 'Выбранные блоки')}: ${activeParts.join('; ')}`,
             `${tr('Орієнт. вартість обладнання (без монтажу та дод. обладнання)', 'Ориент. стоимость оборудования (без монтажа и доп. оборудования)')}: ~${totalCostUah.toLocaleString('uk-UA')} ₴`,
             `${tr('Споживання', 'Потребление')}: ${safeMonthlyKwh} ${tr('кВт·год/міс', 'кВт·ч/мес')} · ${tr('Резерв', 'Резерв')}: ${safeOutageHours} ${tr('год', 'ч')} (${unified.safeCriticalSharePct}%)`,
@@ -1376,6 +1427,9 @@ export function HomeView({
         const renderCalculatorPanels = (inModal: boolean) => {
           const prefix = inModal ? 'calc-modal' : 'calc';
           const netAfterCompUah = Math.max(0, totalCostUah - creditPlan.stateCompensationAmountUah);
+          const isCustomBrandSelected = Boolean(
+            activeBrandOption && !activeBrandOption.isRecommended && selectedBrand === activeBrandOption.brandKey,
+          );
 
           return (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
@@ -1726,6 +1780,171 @@ export function HomeView({
                     </div>
                   )}
 
+                  {/* Brand Switcher Mini-Banners (directly between installment sliders and live matched equipment) */}
+                  {brandOptions.length > 0 && (
+                    <div
+                      id={inModal ? 'calc-modal-brand-switcher' : 'calc-brand-switcher'}
+                      className="rounded-xl bg-[#04182e]/45 border border-sky-200/20 p-2.5 sm:p-3 space-y-2"
+                    >
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex flex-wrap items-center gap-2 min-w-0">
+                          <span className="text-[11px] font-extrabold uppercase tracking-wider text-sky-200">
+                            {brandOptions.length > 1
+                              ? tr('Порівняти за брендами', 'Сравнить по брендам')
+                              : tr('Бренд системи', 'Бренд системы')}
+                          </span>
+                          <span className="rounded bg-white/12 border border-sky-200/20 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                            {brandOptions.length}{' '}
+                            {brandOptions.length === 1
+                              ? tr('варіант', 'вариант')
+                              : brandOptions.length < 5
+                                ? tr('варіанти', 'варианта')
+                                : tr('варіантів', 'вариантов')}
+                          </span>
+                        </div>
+                        {isCustomBrandSelected && (
+                          <button
+                            type="button"
+                            onClick={() => setSelectedBrand(null)}
+                            className="text-[10.5px] font-bold text-[#fbbf24] hover:underline cursor-pointer whitespace-nowrap focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbbf24] rounded"
+                          >
+                            {tr('Скинути на оптимальний', 'Сбросить на оптимальный')}
+                          </button>
+                        )}
+                      </div>
+
+                      <div
+                        role="group"
+                        aria-label={tr('Доступні сумісні бренди', 'Доступные совместимые бренды')}
+                        className="flex gap-2 overflow-x-auto pb-1 snap-x snap-mandatory sm:grid sm:grid-cols-2 xl:grid-cols-4 sm:overflow-visible sm:pb-0"
+                      >
+                        {brandOptions.map((opt) => {
+                          const isSelected = activeBrandOption?.brandKey === opt.brandKey;
+                          const logoMeta = CALC_BRAND_LOGOS[opt.brandKey];
+                          const optMonthly =
+                            calcTariffType === 'business'
+                              ? calculateBusiness579Financing({
+                                  priceUah: opt.totalCostUah,
+                                  termMonths: Math.min(60, Math.max(12, creditTermMonths)),
+                                  annualRatePct: 7,
+                                })
+                              : calculateOschadbankInstallment({
+                                  priceUah: opt.totalCostUah,
+                                  termMonths: creditTermMonths,
+                                  stateCompensationPct,
+                                });
+                          const monthlyUah =
+                            'year1MonthlyUah' in optMonthly
+                              ? optMonthly.eligible
+                                ? optMonthly.year1MonthlyUah
+                                : 0
+                              : optMonthly.eligible
+                                ? optMonthly.monthlyPaymentUah
+                                : 0;
+                          const specParts = [
+                            includeInverter && opt.inverterKw > 0 ? `${opt.inverterKw} кВт` : '',
+                            includeBattery && opt.batteryKwh > 0
+                              ? `${opt.batteryKwh} ${tr('кВт·год', 'кВт·ч')}`
+                              : '',
+                            !includeInverter && !includeBattery && includePanels && opt.panelsKw > 0
+                              ? `${opt.panelsKw} кВт`
+                              : '',
+                          ].filter(Boolean);
+
+                          return (
+                            <button
+                              key={opt.brandKey}
+                              id={`${prefix}-brand-${opt.brandKey}`}
+                              type="button"
+                              aria-pressed={isSelected}
+                              onClick={() => {
+                                setSelectedBrand(opt.brandKey);
+                                trackEvent('calculator_used', {
+                                  brand: opt.brandKey,
+                                  action: 'brand_switch',
+                                  tariff_type: calcTariffType,
+                                  total_uah: opt.totalCostUah,
+                                });
+                              }}
+                              className={`shrink-0 w-[148px] sm:w-auto snap-start rounded-lg border px-2 py-2 text-left transition-all cursor-pointer flex flex-col justify-between gap-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#fbbf24] ${
+                                isSelected
+                                  ? 'border-[#fbbf24] bg-amber-400/18 text-white shadow-sm ring-1 ring-[#fbbf24]/50'
+                                  : 'border-sky-200/22 bg-white/8 hover:bg-white/15 hover:border-sky-200/45 text-white'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <div className="h-6 min-w-0 max-w-[82px] rounded bg-white px-1.5 flex items-center justify-center shrink-0 overflow-hidden">
+                                  {logoMeta ? (
+                                    <img
+                                      src={logoMeta.src}
+                                      alt={opt.brandLabel}
+                                      loading="lazy"
+                                      decoding="async"
+                                      className={logoMeta.imgClass ?? 'h-3.5 max-w-[68px] w-auto object-contain'}
+                                    />
+                                  ) : (
+                                    <span className="text-[10px] font-black tracking-tight text-[#07213e] uppercase whitespace-nowrap">
+                                      {opt.brandLabel}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="flex items-center gap-1 shrink-0">
+                                  {opt.isRecommended && (
+                                    <span
+                                      className={`rounded px-1 py-0.5 text-[9px] font-extrabold leading-none whitespace-nowrap ${
+                                        isSelected
+                                          ? 'bg-[#fbbf24] text-[#07213e]'
+                                          : 'bg-amber-300/25 text-amber-200 border border-amber-300/35'
+                                      }`}
+                                    >
+                                      {tr('Топ', 'Топ')}
+                                    </span>
+                                  )}
+                                  <span
+                                    title={
+                                      opt.inStockAll
+                                        ? tr('Усе в наявності', 'Всё в наличии')
+                                        : tr('Частина або все під замовлення', 'Часть или всё под заказ')
+                                    }
+                                    className={`w-2 h-2 rounded-full shrink-0 ${
+                                      opt.inStockAll ? 'bg-emerald-400' : 'bg-amber-400'
+                                    }`}
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="space-y-0.5">
+                                <div className="flex items-baseline justify-between gap-1">
+                                  <span
+                                    className={`font-mono text-xs font-extrabold tabular-nums whitespace-nowrap ${
+                                      isSelected ? 'text-[#fbbf24]' : 'text-white'
+                                    }`}
+                                  >
+                                    ~{opt.totalCostUah.toLocaleString('uk-UA')} ₴
+                                  </span>
+                                </div>
+                                <div className="flex flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 text-[9.5px] leading-tight">
+                                  <span className="text-sky-200/90 font-medium whitespace-nowrap">
+                                    {specParts.join(' · ')}
+                                  </span>
+                                  {monthlyUah > 0 && (
+                                    <span
+                                      className={`font-mono tabular-nums whitespace-nowrap shrink-0 font-bold ${
+                                        isSelected ? 'text-amber-100' : 'text-sky-200'
+                                      }`}
+                                    >
+                                      {formatPlainUah(monthlyUah)}/{tr('міс', 'мес')}
+                                    </span>
+                                  )}
+                                </div>
+                              </div>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+
                   {/* Live Matched Equipment Preview (updates immediately with sliders) */}
                   <div
                     id={inModal ? 'calc-modal-live-equipment' : 'calc-live-equipment'}
@@ -2001,7 +2220,15 @@ export function HomeView({
                   <div id="calc-matched-equipment" className="scroll-mt-24">
                     <div className="ec-glass-plate rounded-2xl px-5 py-3.5 mb-5 flex flex-wrap items-center justify-between gap-2">
                       <h3 className="text-base font-extrabold text-[#07213e]">
-                        {tr('Підібране обладнання та комплекти під обрані компоненти', 'Подобранное оборудование и комплекты под выбранные компоненты')}
+                        {activeBrandOption
+                          ? tr(
+                              `Підібране обладнання та комплекти (${activeBrandOption.brandLabel})`,
+                              `Подобранное оборудование и комплекты (${activeBrandOption.brandLabel})`,
+                            )
+                          : tr(
+                              'Підібране обладнання та комплекти під обрані компоненти',
+                              'Подобранное оборудование и комплекты под выбранные компоненты',
+                            )}
                       </h3>
                       <button
                         type="button"
@@ -2109,7 +2336,12 @@ export function HomeView({
                       <div className="space-y-3 pt-2 border-t border-sky-200/80">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <h3 className="text-sm sm:text-base font-extrabold text-[#07213e]">
-                            {tr('Підібране обладнання під ваш розрахунок', 'Подобранное оборудование под ваш расчёт')}
+                            {activeBrandOption
+                              ? tr(
+                                  `Підібране обладнання (${activeBrandOption.brandLabel})`,
+                                  `Подобранное оборудование (${activeBrandOption.brandLabel})`,
+                                )
+                              : tr('Підібране обладнання під ваш розрахунок', 'Подобранное оборудование под ваш расчёт')}
                           </h3>
                           <button
                             type="button"
